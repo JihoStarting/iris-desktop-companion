@@ -31,6 +31,47 @@ _NEON_F2 = {   # (opcode, U, bit23) -> nama (dua-register FP, bentuk T sz,Q)
 }
 
 
+_NEON_H3 = {   # v99.66: tiga-sama FP16, (U, a, opcode) -> nama
+    (0, 0, 0): "fmaxnm", (0, 0, 1): "fmla", (0, 0, 2): "fadd", (0, 0, 3): "fmulx", (0, 0, 4): "fcmeq", (0, 0, 6): "fmax", (0, 0, 7): "frecps",
+    (0, 1, 0): "fminnm", (0, 1, 1): "fmls", (0, 1, 2): "fsub", (0, 1, 6): "fmin", (0, 1, 7): "frsqrts",
+    (1, 0, 0): "fmaxnmp", (1, 0, 2): "faddp", (1, 0, 3): "fmul", (1, 0, 4): "fcmge", (1, 0, 5): "facge", (1, 0, 6): "fmaxp", (1, 0, 7): "fdiv",
+    (1, 1, 0): "fminnmp", (1, 1, 2): "fabd", (1, 1, 4): "fcmgt", (1, 1, 5): "facgt", (1, 1, 6): "fminp",
+}
+_NEON_H2 = {   # v99.66: dua-register misc FP16 (vektor), (U, a, opcode) -> nama
+    (0, 0, 0x18): "frintn", (0, 0, 0x19): "frintm", (0, 0, 0x1A): "fcvtns", (0, 0, 0x1B): "fcvtms", (0, 0, 0x1C): "fcvtas", (0, 0, 0x1D): "scvtf",
+    (0, 1, 0x0C): "fcmgt", (0, 1, 0x0D): "fcmeq", (0, 1, 0x0E): "fcmlt", (0, 1, 0x0F): "fabs", (0, 1, 0x18): "frintp", (0, 1, 0x19): "frintz",
+    (0, 1, 0x1A): "fcvtps", (0, 1, 0x1B): "fcvtzs", (0, 1, 0x1D): "frecpe",
+    (1, 0, 0x18): "frinta", (1, 0, 0x19): "frintx", (1, 0, 0x1A): "fcvtnu", (1, 0, 0x1B): "fcvtmu", (1, 0, 0x1C): "fcvtau", (1, 0, 0x1D): "ucvtf",
+    (1, 1, 0x0C): "fcmge", (1, 1, 0x0D): "fcmle", (1, 1, 0x0F): "fneg", (1, 1, 0x19): "frinti", (1, 1, 0x1A): "fcvtpu", (1, 1, 0x1B): "fcvtzu",
+    (1, 1, 0x1D): "frsqrte", (1, 1, 0x1F): "fsqrt",
+}
+_NEON_SH3 = {(0, 0, 3): "fmulx", (0, 0, 4): "fcmeq", (0, 0, 7): "frecps", (0, 1, 7): "frsqrts", (1, 0, 4): "fcmge", (1, 0, 5): "facge",
+             (1, 1, 2): "fabd", (1, 1, 4): "fcmgt", (1, 1, 5): "facgt"}          # v99.66: tiga-sama FP16 skalar
+_NEON_SH2 = {(0, 0, 0x1A): "fcvtns", (0, 0, 0x1B): "fcvtms", (0, 0, 0x1C): "fcvtas", (0, 0, 0x1D): "scvtf",
+             (0, 1, 0x0C): "fcmgt", (0, 1, 0x0D): "fcmeq", (0, 1, 0x0E): "fcmlt", (0, 1, 0x1A): "fcvtps", (0, 1, 0x1B): "fcvtzs", (0, 1, 0x1D): "frecpe", (0, 1, 0x1F): "frecpx",
+             (1, 0, 0x1A): "fcvtnu", (1, 0, 0x1B): "fcvtmu", (1, 0, 0x1C): "fcvtau", (1, 0, 0x1D): "ucvtf",
+             (1, 1, 0x0C): "fcmge", (1, 1, 0x0D): "fcmle", (1, 1, 0x1A): "fcvtpu", (1, 1, 0x1B): "fcvtzu", (1, 1, 0x1D): "frsqrte"}   # v99.66: dua-register misc FP16 skalar
+
+
+def _neon_three_same_h(w: int):
+    q, u, a, op = (w >> 30) & 1, (w >> 29) & 1, (w >> 23) & 1, (w >> 11) & 7
+    nm = _NEON_H3.get((u, a, op))
+    if nm is None:
+        return None
+    t = "8h" if q else "4h"
+    rd, rn, rm = w & 31, (w >> 5) & 31, (w >> 16) & 31
+    return nm, "%s, %s, %s" % (_neon_v(rd, t), _neon_v(rn, t), _neon_v(rm, t)), None
+
+
+def _neon_two_misc_h(w: int):
+    q, u, a, op = (w >> 30) & 1, (w >> 29) & 1, (w >> 23) & 1, (w >> 12) & 31
+    nm = _NEON_H2.get((u, a, op))
+    if nm is None:
+        return None
+    t = "8h" if q else "4h"
+    return nm, "%s, %s%s" % (_neon_v(w & 31, t), _neon_v((w >> 5) & 31, t), ", #0.0" if op in (0x0C, 0x0D, 0x0E) else ""), None
+
+
 def _neon_v(n: int, t: str) -> str:
     return "v%d.%s" % (n, t)
 
@@ -158,7 +199,12 @@ def _neon_across(w: int):
     q, u, size, op = (w >> 30) & 1, (w >> 29) & 1, (w >> 22) & 3, (w >> 12) & 31
     rd, rn = w & 31, (w >> 5) & 31
     if op in (0x0C, 0x0F):
-        if not u or not q or (size & 1):
+        if not u:                                                              # v99.66: FMAXNMV / FMINNMV / FMAXV / FMINV FP16 (U = 0, size 0x / 1x tanpa bit 22)
+            if size & 1:
+                return None
+            nm = {(0x0C, 0): "fmaxnmv", (0x0C, 2): "fminnmv", (0x0F, 0): "fmaxv", (0x0F, 2): "fminv"}.get((op, size & 2))
+            return (nm, "h%d, %s" % (rd, _neon_v(rn, "8h" if q else "4h")), None) if nm else None
+        if not q or (size & 1):
             return None
         nm = {(0x0C, 0): "fmaxnmv", (0x0C, 2): "fminnmv", (0x0F, 0): "fmaxv", (0x0F, 2): "fminv"}.get((op, size & 2))
         return (nm, "s%d, %s" % (rd, _neon_v(rn, "4s")), None) if nm else None
@@ -268,7 +314,7 @@ def _neon_shift_imm(w: int):
             return ("sxtl", "uxtl")[u] + sf, "%s, %s" % (dst, src), None
         return ("sshll", "ushll")[u] + sf, "%s, %s, #%d" % (dst, src, left), None
     if op in (0x1C, 0x1F):                                                     # SCVTF/UCVTF / FCVTZS/FCVTZU fixed-point
-        if hb not in (2, 3) or (hb == 3 and not q):
+        if hb not in (1, 2, 3) or (hb == 3 and not q):                         # v99.66: hb = 1 -> FP16 (4h / 8h)
             return None
         nm = (("scvtf", "ucvtf") if op == 0x1C else ("fcvtzs", "fcvtzu"))[u]
         t = _NEON_T[(hb, q)]
@@ -463,12 +509,16 @@ def _a64_neon(w: int):
                 return _neon_two_misc(w)
             if (w >> 17) & 15 == 8:
                 return _neon_across(w)
+            if (w >> 17) & 15 == 12 and (w >> 22) & 1:                         # v99.66: dua-register misc FP16
+                return _neon_two_misc_h(w)
             return None
         if not b21 and (w >> 15) & 1 == 0:
             q, u, op2 = (w >> 30) & 1, (w >> 29) & 1, (w >> 22) & 3
             rd, rn, rm = w & 31, (w >> 5) & 31, (w >> 16) & 31
             if b10:
-                return _neon_copy(w) if (w >> 21) & 7 == 0 else None
+                if (w >> 21) & 7 == 0:
+                    return _neon_copy(w)
+                return _neon_three_same_h(w) if (w >> 21) & 3 == 2 and not (w >> 14) & 1 else None     # v99.66: tiga-sama FP16
             if (w >> 10) & 3 == 2 and not u:                                   # ZIP / UZP / TRN
                 nm = {1: "uzp1", 2: "trn1", 3: "zip1", 5: "uzp2", 6: "trn2", 7: "zip2"}.get((w >> 12) & 7)
                 if not nm or (op2 == 3 and not q):
@@ -516,7 +566,11 @@ def _a64_neon(w: int):
                 return None
             if (w >> 19) & 15:
                 return _neon_shift_imm(w)
-            return _neon_modimm(w) if not (w >> 11) & 1 else None
+            if not (w >> 11) & 1:
+                return _neon_modimm(w)
+            if not (w >> 29) & 1 and (w >> 12) & 15 == 15:                     # v99.66: FMOV (vektor, imediat) half: op = 0, cmode = 1111, o2 = 1
+                return "fmov", "%s, %s" % (_neon_v(w & 31, "8h" if (w >> 30) & 1 else "4h"), _neon_fpimm((((w >> 16) & 7) << 5) | ((w >> 5) & 31))), None
+            return None
         return _neon_indexed(w)
     if (w & 0xBF000000) in (0x0C000000, 0x0D000000):
         return _neon_ldst(w)
@@ -545,6 +599,11 @@ def _neon_scalar(w: int):
         op = (w >> 12) & 31 if (w >> 21) & 1 else None
         b21, lo = (w >> 21) & 1, (w >> 10) & 3
         if not b21:
+            if (w >> 21) & 3 == 2 and (w >> 10) & 1 and not (w >> 14) & 3:      # v99.66: tiga-sama FP16 skalar (bit 22 = 1, bit 21 = 0, bit 15:14 = 00)
+                nm = _NEON_SH3.get((u, (w >> 23) & 1, (w >> 11) & 7))
+                return (nm, "h%d, h%d, h%d" % (rd, rn, rm), None) if nm else None
+            if u and (w >> 15) & 1 and (w >> 10) & 1 and size in (1, 2) and not (w >> 12) & 7:   # v99.66: SQRDMLAH / SQRDMLSH skalar (tiga-sama extra; bit 11 = 0 / 1)
+                return ("sqrdmlah", "sqrdmlsh")[(w >> 11) & 1], "%s%d, %s%d, %s%d" % (L[size], rd, L[size], rn, L[size], rm), None
             if not u and (w >> 10) & 1 and not (w >> 15) & 1 and (w >> 21) & 7 == 0 and (w >> 11) & 15 == 0:   # DUP skalar (alias MOV)
                 imm5 = (w >> 16) & 31
                 k = (imm5 & -imm5).bit_length() - 1 if imm5 else 9
@@ -568,6 +627,9 @@ def _neon_scalar(w: int):
         if lo == 2:
             sub = (w >> 17) & 15
             op = (w >> 12) & 31
+            if sub == 12 and (w >> 22) & 1:                                    # v99.66: dua-register misc FP16 skalar
+                nm = _NEON_SH2.get((u, (w >> 23) & 1, op))
+                return (nm, "h%d, h%d%s" % (rd, rn, ", #0.0" if op in (0x0C, 0x0D, 0x0E) else ""), None) if nm else None
             if sub == 0:                                                       # dua-register misc
                 if op in (0x12, 0x14):                                         # SQXTUN / SQXTN / UQXTN
                     if size == 3 or (op == 0x12 and not u):
@@ -591,12 +653,20 @@ def _neon_scalar(w: int):
                 return (nm, "%s%d, %s%d" % (L[size], rd, L[size], rn), None) if nm else None
             if sub == 8:                                                       # berpasangan
                 op = (w >> 12) & 31
+                if not u and not size & 1:                                     # v99.66: FADDP / FMAXP / FMINP / FMAXNMP / FMINNMP FP16 (U = 0)
+                    nm = {(0x0C, 0): "fmaxnmp", (0x0C, 2): "fminnmp", (0x0D, 0): "faddp", (0x0F, 0): "fmaxp", (0x0F, 2): "fminp"}.get((op, size & 2))
+                    return (nm, "h%d, v%d.2h" % (rd, rn), None) if nm else None
                 if not u and op == 0x1B and size == 3:
                     return "addp", "d%d, v%d.2d" % (rd, rn), None
                 nm = {(0x0C, 0): "fmaxnmp", (0x0C, 2): "fminnmp", (0x0D, 0): "faddp", (0x0F, 0): "fmaxp", (0x0F, 2): "fminp"}.get((op, size & 2))
                 if u and nm:
                     return nm, ("d%d, v%d.2d" if size & 1 else "s%d, v%d.2s") % (rd, rn), None
             return None
+        if lo == 0:                                                            # v99.66: tiga-beda skalar SQDMLAL / SQDMLSL / SQDMULL
+            nm = {9: "sqdmlal", 11: "sqdmlsl", 13: "sqdmull"}.get((w >> 12) & 15)
+            if u or not nm or size not in (1, 2):
+                return None
+            return nm, "%s%d, %s%d, %s%d" % ("sd"[size - 1], rd, L[size], rn, L[size], rm), None
         return None
     # ---- 01 U 11111: shift imm / indexed
     if (w >> 10) & 1:
@@ -619,12 +689,15 @@ def _neon_scalar(w: int):
         if op in (0x10, 0x11, 0x12, 0x13) and hb <= 2:
             nm = {0x10: (None, "sqshrun"), 0x11: (None, "sqrshrun"), 0x12: ("sqshrn", "uqshrn"), 0x13: ("sqrshrn", "uqrshrn")}[op][u]
             return (nm, "%s%d, %s%d, #%d" % (L[hb], rd, L[hb + 1], rn, right), None) if nm else None
-        if op in (0x1C, 0x1F) and hb in (2, 3):
+        if op in (0x1C, 0x1F) and hb in (1, 2, 3):                             # v99.66: hb = 1 -> h
             nm = (("scvtf", "ucvtf") if op == 0x1C else ("fcvtzs", "fcvtzu"))[u]
             return nm, "%s%d, %s%d, #%d" % (L[hb], rd, L[hb], rn, right), None
         return None
     op, l, m, h = (w >> 12) & 15, (w >> 21) & 1, (w >> 20) & 1, (w >> 11) & 1
     rm4 = (w >> 16) & 15
+    if size == 0 and op in (1, 5, 9):                                          # v99.66: FMLA / FMLS / FMUL / FMULX skalar FP16 (indexed)
+        nm = {(1, 0): "fmla", (5, 0): "fmls", (9, 0): "fmul", (9, 1): "fmulx"}.get((op, u))
+        return (nm, "h%d, h%d, v%d.h[%d]" % (rd, rn, rm4, (h << 2) | (l << 1) | m), None) if nm else None
     if size == 1:
         rmm, idx, el = rm4, (h << 2) | (l << 1) | m, "h"
     elif size == 2:
@@ -636,6 +709,8 @@ def _neon_scalar(w: int):
     if op in (1, 5, 9) and size >= 2:
         nm = {(1, 0): "fmla", (5, 0): "fmls", (9, 0): "fmul", (9, 1): "fmulx"}.get((op, u))
         return (nm, "%s%d, %s%d, v%d.%s[%d]" % (el, rd, el, rn, rmm, el, idx), None) if nm else None
+    if u and size in (1, 2) and op in (0x0D, 0x0F):                            # v99.66: SQRDMLAH / SQRDMLSH skalar (indexed)
+        return ("sqrdmlah" if op == 0x0D else "sqrdmlsh"), "%s%d, %s%d, v%d.%s[%d]" % (el, rd, el, rn, rmm, el, idx), None
     if not u and size in (1, 2):
         nm = {0x0C: "sqdmulh", 0x0D: "sqrdmulh"}.get(op)
         if nm:

@@ -12,7 +12,8 @@ _A64_CC = ("eq", "ne", "hs", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt
 _A64_SH = ("lsl", "lsr", "asr", "ror")
 _A64_EXT = ("uxtb", "uxth", "uxtw", "uxtx", "sxtb", "sxth", "sxtw", "sxtx")
 _A64_BAR = {1: "oshld", 2: "oshst", 3: "osh", 5: "nshld", 6: "nshst", 7: "nsh", 9: "ishld", 10: "ishst", 11: "ish", 13: "ld", 14: "st", 15: "sy"}
-_A64_HINT = {0: "nop", 1: "yield", 2: "wfe", 3: "wfi", 4: "sev", 5: "sevl", 7: "xpaclri", 24: "paciaz", 25: "paciasp", 26: "pacibz", 27: "pacibsp",
+_A64_HINT = {0: "nop", 1: "yield", 2: "wfe", 3: "wfi", 4: "sev", 5: "sevl", 7: "xpaclri", 8: "pacia1716", 10: "pacib1716", 12: "autia1716", 14: "autib1716",
+             16: "esb", 17: "psb csync", 18: "tsb csync", 20: "csdb", 24: "paciaz", 25: "paciasp", 26: "pacibz", 27: "pacibsp",
              28: "autiaz", 29: "autiasp", 30: "autibz", 31: "autibsp", 32: "bti", 34: "bti c", 36: "bti j", 38: "bti jc"}
 _A64_SYSREG = {(3, 3, 13, 0, 2): "tpidr_el0", (3, 3, 13, 0, 3): "tpidrro_el0", (3, 3, 4, 2, 0): "nzcv", (3, 3, 4, 2, 1): "daif", (3, 3, 4, 4, 0): "fpcr",
                (3, 3, 4, 4, 1): "fpsr", (3, 3, 14, 0, 2): "cntvct_el0", (3, 3, 14, 0, 0): "cntfrq_el0", (3, 0, 0, 0, 0): "midr_el1", (3, 0, 4, 2, 2): "currentel",
@@ -113,6 +114,8 @@ def _a64_dis(w: int, pc: int):
     rd, rn, rm = w & 31, (w >> 5) & 31, (w >> 16) & 31
     sf = (w >> 31) & 1
     R = _a64_r
+    if (w & 0x1E000000) == 0x04000000:                                         # v99.69: SVE (op0 = 0010); belum didukung -> .word
+        return _a64_sve(w) or bad
     top = w & 0x1C000000
     # ---------------------------------------------------------------- cabang / sistem
     if top == 0x14000000:
@@ -186,6 +189,8 @@ def _a64_dis(w: int, pc: int):
             return "adr", "%s, %s" % (R(rd, 1), _a64_tgt(t)), None
         if (w & 0x1F000000) == 0x11000000:                                     # ADD / SUB imediat
             op, S, sh, imm = (w >> 30) & 1, (w >> 29) & 1, (w >> 22) & 3, (w >> 10) & 0xFFF
+            if sh == 2 and sf and not S and not (w >> 14) & 3:                 # v99.67: ADDG / SUBG (MTE)
+                return ("subg" if op else "addg"), "%s, %s, %s, %s" % (R(rd, 1, True), R(rn, 1, True), _a32_imm(((w >> 16) & 63) << 4), _a32_imm((w >> 10) & 15)), None
             if sh > 1:
                 return bad
             if not op and not S and not sh and not imm and (rd == 31 or rn == 31):
@@ -320,6 +325,10 @@ def _a64_ldst(w: int, pc: int, bad):
         opc, idx, L = (w >> 30) & 3, (w >> 23) & 3, (w >> 22) & 1
         rt2 = (w >> 10) & 31
         imm = _a64_sx((w >> 15) & 0x7F, 7)
+        if not V and opc == 1 and not L and idx:                               # v99.67: STGP (MTE)
+            if idx in (1, 3) and rn != 31 and rn in (rt, rt2):
+                return bad
+            return "stgp", "%s, %s, %s" % (_a64_r(rt, 1), _a64_r(rt2, 1), _a64_mem(rn, imm << 4, {1: "post", 2: "off", 3: "pre"}[idx])), None
         if V:
             if opc == 3:
                 return bad
@@ -340,6 +349,15 @@ def _a64_ldst(w: int, pc: int, bad):
         off = imm << sc
         mode = {0: "off", 1: "post", 2: "off", 3: "pre"}[idx]
         return nm, "%s, %s, %s" % (_a64_rt(rt, kind), _a64_rt(rt2, kind), _a64_mem(rn, off, mode)), None
+    if (w & 0xFF200000) == 0xD9200000:                                         # v99.67: MTE load / store tag (STG / STZG / ST2G / STZ2G / LDG / STGM / STZGM / LDGM)
+        mopc, op2, mimm = (w >> 22) & 3, (w >> 10) & 3, _a64_sx((w >> 12) & 0x1FF, 9)
+        if op2 == 0:
+            if mopc == 1:
+                return "ldg", "%s, %s" % (_a64_r(rt, 1), _a64_mem(rn, mimm << 4)), None
+            if mimm:
+                return bad
+            return ("stzgm", None, "stgm", "ldgm")[mopc], "%s, [%s]" % (_a64_r(rt, 1), _a64_r(rn, 1, True)), None
+        return ("stg", "stzg", "st2g", "stz2g")[mopc], "%s, %s" % (_a64_r(rt, 1, True), _a64_mem(rn, mimm << 4, {1: "post", 2: "off", 3: "pre"}[op2])), None
     if (w & 0x3B000000) not in (0x38000000, 0x39000000):
         return bad
     opc = (w >> 22) & 3
@@ -386,6 +404,11 @@ def _a64_ldst(w: int, pc: int, bad):
         if rt == 31 and not A:
             return "st" + ops[op3] + ("l" if Rr else "") + sfx, "%s, %s" % (_a64_r(rs_, sfv), mem), None
         return "ld" + ops[op3] + al + sfx, "%s, %s, %s" % (_a64_r(rs_, sfv), _a64_r(rt, sfv), mem), None
+    if b21 and size == 3 and not V and b1110 in (1, 3):                        # v99.67: LDRAA / LDRAB (PAC, offset / pra-indeks)
+        if b1110 == 3 and rn == rt and rn != 31:
+            return bad
+        ldoff = _a64_sx((((w >> 22) & 1) << 9) | ((w >> 12) & 0x1FF), 10) << 3
+        return ("ldrab" if (w >> 23) & 1 else "ldraa"), "%s, %s" % (_a64_r(rt, 1), _a64_mem(rn, ldoff, "pre" if b1110 == 3 else "off")), None
     if b21:
         return bad
     imm = _a64_sx((w >> 12) & 0x1FF, 9)
@@ -498,10 +521,33 @@ def _a64_dpreg(w: int, bad):
         if op31 in (2, 6) and not o0 and ra == 31:
             return ("smulh" if op31 == 2 else "umulh"), "%s, %s, %s" % (R(rd, 1), R(rn, 1), R(rm, 1)), None
         return bad
+    if (w & 0xFFE0FC00) == 0xBAC00000:                                         # v99.67: SUBPS / CMPP (MTE)
+        if rd == 31:
+            return "cmpp", "%s, %s" % (R(rn, 1, True), R(rm, 1, True)), None
+        return "subps", "%s, %s, %s" % (R(rd, 1), R(rn, 1, True), R(rm, 1, True)), None
     if (w & 0x5FE00000) == 0x1AC00000 and not (w >> 29) & 1:                  # DIV / geser variabel
         opc = (w >> 10) & 0x3F
+        if sf and opc == 0:                                                    # v99.67: SUBP / IRG / GMI (MTE), PACGA
+            return "subp", "%s, %s, %s" % (R(rd, 1), R(rn, 1, True), R(rm, 1, True)), None
+        if sf and opc == 4:
+            return "irg", "%s, %s%s" % (R(rd, 1, True), R(rn, 1, True), "" if rm == 31 else ", " + R(rm, 1)), None
+        if sf and opc == 5:
+            return "gmi", "%s, %s, %s" % (R(rd, 1), R(rn, 1, True), R(rm, 1)), None
+        if sf and opc == 12:
+            return "pacga", "%s, %s, %s" % (R(rd, 1), R(rn, 1), R(rm, 1, True)), None
+        if 16 <= opc <= 23 and (sf == 1) == ((opc & 3) == 3):                  # v99.67: CRC32 / CRC32C
+            return "crc32" + ("c" if opc >= 20 else "") + "bhwx"[opc & 3], "%s, %s, %s" % (R(rd, 0), R(rn, 0), R(rm, sf)), None
         nm = {2: "udiv", 3: "sdiv", 8: "lsl", 9: "lsr", 10: "asr", 11: "ror"}.get(opc)
         return (nm, "%s, %s, %s" % (R(rd, sf), R(rn, sf), R(rm, sf)), None) if nm else bad
+    if (w & 0xFFFF0000) == 0xDAC10000:                                         # v99.68: PAC data 1-sumber (PACIA .. AUTDB, bentuk Z, XPACI / XPACD)
+        opc = (w >> 10) & 0x3F
+        if opc <= 7:
+            return ("pacia", "pacib", "pacda", "pacdb", "autia", "autib", "autda", "autdb")[opc], "%s, %s" % (R(rd, 1), R(rn, 1, True)), None
+        if opc <= 15 and rn == 31:
+            return ("paciza", "pacizb", "pacdza", "pacdzb", "autiza", "autizb", "autdza", "autdzb")[opc - 8], R(rd, 1), None
+        if opc in (16, 17) and rn == 31:
+            return ("xpaci", "xpacd")[opc - 16], R(rd, 1), None
+        return bad
     if (w & 0x5FE00000) == 0x5AC00000 and not (w >> 29) & 1 and rm == 0:      # RBIT / REV / CLZ / CLS
         opc = (w >> 10) & 0x3F
         if opc == 0:
@@ -535,12 +581,26 @@ def _a64_fp(w: int, bad):
         o1, o0, ra = (w >> 21) & 1, (w >> 15) & 1, (w >> 10) & 31
         nm = (("fmadd", "fmsub"), ("fnmadd", "fnmsub"))[o1][o0]
         return nm, "%s%d, %s%d, %s%d, %s%d" % (L, rd, L, rn, L, rm, L, ra), None
+    if (w & 0x7F200000) == 0x1E000000:                                         # v99.66: FP <-> fixed-point (SCVTF / UCVTF / FCVTZS / FCVTZU, s / d / h)
+        sf, rmode, opc, sc = (w >> 31) & 1, (w >> 19) & 3, (w >> 16) & 7, (w >> 10) & 63
+        L = _A64_FPL[ft]
+        if not L or (not sf and not sc >> 5):
+            return bad
+        if rmode == 0 and opc in (2, 3):
+            return ("scvtf" if opc == 2 else "ucvtf"), "%s%d, %s, #%d" % (L, rd, _a64_r(rn, sf), 64 - sc), None
+        if rmode == 3 and opc in (0, 1):
+            return ("fcvtzs" if opc == 0 else "fcvtzu"), "%s, %s%d, #%d" % (_a64_r(rd, sf), L, rn, 64 - sc), None
+        return bad
     if (w & 0x7F200000) != 0x1E200000:
         return bad
     L = _A64_FPL[ft]
     if (w & 0x7F20FC00) == 0x1E200000:                                         # FP <-> integer
         sf = (w >> 31) & 1
         rmode, opc = (w >> 19) & 3, (w >> 16) & 7
+        if ft == 2 and sf and rmode == 1 and opc in (6, 7):                    # v99.66: FMOV Xd, Vn.D[1] / FMOV Vd.D[1], Xn
+            return ("fmov", "%s, v%d.d[1]" % (_a64_r(rd, 1), rn), None) if opc == 6 else ("fmov", "v%d.d[1], %s" % (rd, _a64_r(rn, 1)), None)
+        if ft == 1 and not sf and rmode == 3 and opc == 6:                     # v99.66: FJCVTZS
+            return "fjcvtzs", "%s, d%d" % (_a64_r(rd, 0), rn), None
         if not L:
             return bad
         fr, gr = "%s%d" % (L, rn), _a64_r(rd, sf)
@@ -549,7 +609,7 @@ def _a64_fp(w: int, bad):
         if rmode == 0 and opc in (0, 1, 4, 5):
             return ("fcvtns", "fcvtnu", None, None, "fcvtas", "fcvtau")[opc], "%s, %s" % (gr, fr), None
         if rmode == 0 and opc in (6, 7):
-            if (L == "s" and sf) or (L == "d" and not sf) or L == "h":
+            if (L == "s" and sf) or (L == "d" and not sf):                      # v99.66: FP16 <-> W / X sah (sf = 0 dan 1)
                 return bad
             if opc == 6:
                 return "fmov", "%s, %s" % (gr, fr), None
@@ -560,6 +620,10 @@ def _a64_fp(w: int, bad):
         return bad
     if not L:
         return bad
+    if (w & 0xFF201FE0) == 0x1E201000:                                         # v99.66: FMOV (skalar, imediat) s / d / h
+        return "fmov", "%s%d, %s" % (L, rd, _neon_fpimm((w >> 13) & 255)), None
+    if (w & 0xFF200C00) == 0x1E200400:                                         # v99.66: FCCMP / FCCMPE
+        return ("fccmpe" if (w >> 4) & 1 else "fccmp"), "%s%d, %s%d, #%d, %s" % (L, rn, L, rm, w & 15, _A64_CC[(w >> 12) & 15]), None
     if (w & 0xFF20FC07) == 0x1E202000:                                         # FCMP / FCMPE
         o = (w >> 3) & 3
         nm = "fcmpe" if o & 2 else "fcmp"
@@ -576,6 +640,10 @@ def _a64_fp(w: int, bad):
         return nm[o], "%s%d, %s%d, %s%d" % (L, rd, L, rn, L, rm), None
     if (w & 0xFF207C00) == 0x1E204000:                                         # 1 sumber
         o = (w >> 15) & 0x3F
+        if o == 6:                                                             # v99.66: BFCVT Hd, Sn
+            return ("bfcvt", "h%d, s%d" % (rd, rn), None) if ft == 1 else bad
+        if 16 <= o <= 19 and ft < 2:                                           # v99.66: FRINT32Z / 32X / 64Z / 64X
+            return ("frint32z", "frint32x", "frint64z", "frint64x")[o - 16], "%s%d, %s%d" % (L, rd, L, rn), None
         if o in (4, 5, 7):
             dst = {4: "s", 5: "d", 7: "h"}[o]
             return (("fcvt", "%s%d, %s%d" % (dst, rd, L, rn), None) if dst != L else bad)
