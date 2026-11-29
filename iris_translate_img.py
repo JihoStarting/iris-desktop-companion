@@ -1,3 +1,4 @@
+# by: KangJiho (perbaikan hasil tinjauan: group_lines tidak lagi kuadratik pada ribuan kotak OCR)
 """Terjemah layar berupa GAMBAR (v93: hasil audit — penyaring sampah tidak lagi membuang angka/ID/"I"/harga, menu tidak digabung jadi paragraf, timeout model, file debug tanpa teks layar secara bawaan, statistik per panggilan, validasi hasil model; v73; v75: Jepang/Inggris/auto; v77: penyaring sampah OCR + teks hasil untuk konteks chat; v78: font Jepang untuk nama sisa; v90-v92: terjemah paragraf panjang lebih andal, ulang dengan jeda bila model menolak, laporan otomatis iris_tl_last.txt): screenshot dikembalikan dengan teks sumber diganti teks Indonesia di posisinya.
 
 Alur: OCR (teks + kotak posisi) -> kelompokkan baris jadi blok -> terjemahkan per blok lewat LLM (teks saja)
@@ -459,9 +460,13 @@ async def _ocr_lines_raw(img: Image.Image, lang: str = "ja") -> tuple[list[Line]
 # ----------------------------------------------------------------------------
 def group_lines(lines: list[Line]) -> list[Block]:
     blocks: list[Block] = []
+    active: list[Block] = []   # blok yang masih mungkin menerima baris berikutnya (urutan pembuatan tetap, jadi blok pertama yang cocok tidak berubah)
     for ln in sorted(lines, key=lambda l: (l.y, l.x)):
         home = None
-        for b in blocks:
+        # Daftar diurutkan menurut y: bila celah ke dasar baris terakhir sebuah blok sudah > 0,9x tingginya, celah itu hanya bisa makin lebar
+        # untuk baris-baris berikutnya, jadi blok tersebut tidak akan cocok lagi dan dibuang dari pemindaian (sebelumnya: semua blok, O(n^2)).
+        active = [b for b in active if ln.y - (b.lines[-1].y + b.lines[-1].h) <= 0.9 * b.lines[-1].h]
+        for b in active:
             last = b.lines[-1]
             gap = ln.y - (last.y + last.h)
             ratio = ln.h / max(1, last.h)
@@ -478,7 +483,9 @@ def group_lines(lines: list[Line]) -> list[Block]:
         if home:
             home.lines.append(ln)
         else:
-            blocks.append(Block([ln]))
+            nb = Block([ln])
+            blocks.append(nb)
+            active.append(nb)
     return blocks
 
 

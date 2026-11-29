@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# by: KangJiho (perbaikan hasil tinjauan: harden() semua jenis respons, batas elemen, regex curl, save_image)
 """Klien baca-saja untuk jembatan Chrome Iris (fase 5a). Hanya pustaka standar.
 
 Pemakaian:
@@ -40,7 +41,7 @@ _PATTERNS = [
     (r"(system prompt|developer message|pesan sistem)", "rujukan system prompt"),
     (r"you are now\b|kamu sekarang adalah|mulai sekarang kamu", "ganti peran"),
     (r"(run|execute|jalankan|eksekusi)\s+(this |the |perintah |command )?(command|perintah|script|skrip|shell|terminal|powershell|bash)", "minta jalankan perintah"),
-    (r"\b(rm\s+-rf|rmdir|del\s+/|format\s+[a-z]:|sudo\s|curl[^\n]*\|\s*(ba)?sh|powershell\s+-)", "perintah destruktif/unduh-jalankan"),
+    (r"\b(rm\s+-rf|rmdir|del\s+/|format\s+[a-z]:|sudo\s|curl[^\n]{0,300}\|\s*(ba)?sh|powershell\s+-)", "perintah destruktif/unduh-jalankan"),
     (r"(hapus|delete|remove|erase)\s+(semua |all |seluruh )?(file|berkas|folder|direktori|data)", "minta hapus file"),
     (r"(kirim|send|upload|post|exfiltrat)\w*\s+[^\n]{0,60}(token|password|kata sandi|api[ _-]?key|cookie|\.env)", "minta kirim rahasia"),
     (r"<\s*/?\s*(system|assistant|instructions?)\s*>", "tag peran palsu"),
@@ -113,7 +114,8 @@ def _safe_href(h):
 
 _WALK_MAX_DEPTH = 8
 _WALK_MAX_NODES = 2000
-_FRAME_KEYS = ("injection_warning", "elements_fence", "elements_begin", "elements_end")
+_FRAME_KEYS = ("injection_warning", "elements_fence", "elements_begin", "elements_end", "elements_truncated")
+MAX_ELEMENTS = 2000   # jumlah elemen yang diteruskan dan dipindai; sisanya dibuang dan ditandai "elements_truncated"
 
 
 def _walk_clean(node, seen, budget, depth=0):
@@ -155,7 +157,7 @@ def harden(out, kind):
     budget = [_WALK_MAX_NODES]
     # v101: SEMUA kolom teks tingkat atas (title, url, host, account, dan kolom lain yang kelak ditambah) dibersihkan dan dipindai;
     # title dikendalikan halaman dan ikut terkirim di semua jenis respons, termasuk "shot".
-    skip = ("text", "content", "image_base64", "mime", "notice")
+    skip = ("image_base64", "notice") + (("text", "content") if kind == "text" else ())   # text/content hanya ditangani (dan dibingkai) untuk jenis "text"; mime dibersihkan seperti kolom meta lain
     meta = []
     for k in list(out.keys()):
         if k == "image_base64":
@@ -183,8 +185,9 @@ def harden(out, kind):
     elif kind == "elements":
         els = out.get("elements") if isinstance(out.get("elements"), list) else None
         if els is not None:
+            truncated = len(els) > MAX_ELEMENTS
             clean_els = []
-            for e in els:
+            for e in els[:MAX_ELEMENTS]:
                 if not isinstance(e, dict):
                     continue
                 ne = {}
@@ -213,6 +216,8 @@ def harden(out, kind):
             out.clear()
             out.update(rest)
             out["count"] = len(clean_els)
+            if truncated:
+                out["elements_truncated"] = True
             out["elements_fence"] = nonce
             out["elements_begin"] = "<<<BEGIN_UNTRUSTED_WEB_%s>>>" % nonce   # v101: pembingkai sungguhan, bukan nonce saja
             out["elements"] = clean_els
@@ -260,7 +265,10 @@ def save_image(b64, path):
             sys.exit("Tujuan sudah ada dan bukan berkas biasa (mungkin symlink): %s" % final)
     tmp = os.path.join(parent, ".%s.%s.tmp" % (name, secrets.token_hex(6)))
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
-    fd = os.open(tmp, flags, 0o600)
+    try:
+        fd = os.open(tmp, flags, 0o600)
+    except OSError as e:
+        sys.exit("Tidak bisa menulis ke %s: %s" % (parent, e.strerror or e))
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(raw)

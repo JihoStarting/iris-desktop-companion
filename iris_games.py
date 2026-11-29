@@ -1,3 +1,4 @@
+# by: KangJiho (perbaikan hasil tinjauan: varian jawaban yang membocor di pertanyaan dibuang di parse_teka)
 """iris_games.py: game teka-teki (なぞなぞ) untuk Iris.
 
 Modul ini hanya berisi logika permainan dan tidak tahu apa pun soal
@@ -35,7 +36,7 @@ import threading
 import time
 import unicodedata
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -417,6 +418,11 @@ def parse_teka(raw, bahasa: str, id_baru: str) -> tuple[Optional[Teka], str]:
         return None, "jawaban muncul di pertanyaan"
     if any(_bocor(teka.jawaban[0], h) for h in teka.petunjuk[:2]):
         return None, "petunjuk membocorkan jawaban"
+    # cocok() menerima SEMUA varian, jadi varian yang kata-katanya sudah ada di pertanyaan sama saja membocorkan jawaban:
+    # pemain menang hanya dengan menyalin kata dari soal. Varian seperti itu dibuang (teka-teki tetap dipakai).
+    aman = tuple(v for v in teka.varian if not _bocor(v, teka.pertanyaan))
+    if aman != teka.varian:
+        teka = replace(teka, varian=aman)
     return teka, ""
 
 
