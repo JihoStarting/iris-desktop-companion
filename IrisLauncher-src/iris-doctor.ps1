@@ -14,6 +14,9 @@ Opsi:
   -Distro     nama distro WSL (bawaan: Ubuntu)
   -MinFreeGB  di bawah ini disk diberi WARN (bawaan: 15)
   -RamWarnPct di atas ini RAM sistem diberi WARN (bawaan: 85)
+  -Simpan     <jalur berkas>: simpan salinan laporan ke berkas teks, dengan nilai sensitif DISENSOR (token / kunci / sandi, nama
+              pengguna di jalur, URL berkredensial, string acak panjang). Aman dibagikan, tapi baca sekali sebelum dikirim.
+              Ini satu-satunya hal yang ditulis doctor, dan hanya bila diminta.
 
 Kode keluar: 0 kalau tidak ada GAGAL, 1 kalau ada.
 Catatan: WSL yang mati (setelah Iris Stop atau Iris Hermes) dilaporkan INFO, bukan GAGAL; node yang tidak ada hanya WARN.
@@ -24,29 +27,45 @@ param(
   [string]$Proyek = $PSScriptRoot,
   [ValidatePattern('^[A-Za-z0-9._-]+$')][string]$Distro = 'Ubuntu',
   [int]$MinFreeGB = 15,
-  [int]$RamWarnPct = 85
+  [int]$RamWarnPct = 85,
+  [string]$Simpan = ''
 )
 
 # Tier A: samakan penyandian keluaran konsol dengan yang dibaca launcher (UTF-8, tanpa BOM). Dibungkus try: tanpa konsol
 # (proses tersembunyi / dialihkan) PowerShell 5.1 bisa melempar "handle tidak valid".
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
 
+# Jalur penuh program sistem (bukan nama telanjang): nama telanjang dicari lewat PATH / folder lain sehingga bisa dibelokkan berkas tiruan.
+function Resolve-Sys([string]$Exe) {
+  foreach ($p in @((Join-Path ([Environment]::SystemDirectory) $Exe), (Join-Path ([Environment]::GetFolderPath('Windows')) ('Sysnative\' + $Exe)))) {
+    if ($p -and (Test-Path -LiteralPath $p)) { return $p }
+  }
+  return $Exe
+}
+$IrisWsl = Resolve-Sys 'wsl.exe'
+$IrisTaskkill = Resolve-Sys 'taskkill.exe'
+$IrisPs = Join-Path $PSHOME 'powershell.exe'
+if (-not (Test-Path -LiteralPath $IrisPs)) { $IrisPs = 'powershell.exe' }
+
 $ErrorActionPreference = 'Continue'
 if ([string]::IsNullOrWhiteSpace($Proyek)) { $Proyek = (Get-Location).Path }
 
 # ---------------------------------------------------------------- pembantu
 $script:cnt = @{ OK = 0; INFO = 0; WARN = 0; GAGAL = 0 }
+$script:lap = New-Object System.Collections.ArrayList   # salinan teks laporan (untuk -Simpan)
 
 function Say([string]$Level, [string]$Msg, [string]$Hint = '') {
   $script:cnt[$Level] = $script:cnt[$Level] + 1
   $colors = @{ OK = 'Green'; INFO = 'Gray'; WARN = 'Yellow'; GAGAL = 'Red' }
   Write-Host ('[{0,-5}] {1}' -f $Level, $Msg) -ForegroundColor $colors[$Level]
-  if ($Hint) { Write-Host ('        -> ' + $Hint) -ForegroundColor DarkGray }
+  [void]$script:lap.Add(('[{0,-5}] {1}' -f $Level, $Msg))
+  if ($Hint) { Write-Host ('        -> ' + $Hint) -ForegroundColor DarkGray; [void]$script:lap.Add('        -> ' + $Hint) }
 }
 
 function Head([string]$Title) {
   Write-Host ''
   Write-Host ('== ' + $Title) -ForegroundColor Cyan
+  [void]$script:lap.Add(''); [void]$script:lap.Add('== ' + $Title)
 }
 
 function Test-Http([string]$Url, [int]$TimeoutSec = 4) {
@@ -132,18 +151,59 @@ function Get-WslListeners([string[]]$Lines) {
 
 function Get-FreeText([double]$Bytes) { return ('{0:N1} GB' -f ($Bytes / 1GB)) }
 
+# ---------------------------------------------------------------- penyensor dan penyimpan laporan (-Simpan)
+# Berlapis: (1) nilai persis dari variabel .env bernama TOKEN/KEY/SECRET/PASSWORD, (2) pola umum (kunci sk-..., Bearer, "token=...",
+# kredensial di URL, string acak panjang), (3) jalur pribadi (profil Windows dan nama pengguna). Heuristik: bukan jaminan, jadi baca dulu.
+$script:disensor = '[DISEMBUNYIKAN]'
+function Redact-Teks([string]$t) {
+  if (-not $t) { return $t }
+  foreach ($k in @($cfgEnv.Keys)) {
+    $v = [string]$cfgEnv[$k]
+    if ($k -match '(?i)TOKEN|KEY|SECRET|PASS|CREDENTIAL|AUTH' -and $v.Length -ge 6) { $t = $t.Replace($v, $script:disensor) }
+  }
+  # Skema Bearer/Basic dulu, supaya nilainya ikut tersensor (bukan hanya kata "Bearer" yang dianggap nilai)
+  $t = [regex]::Replace($t, '(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}', '$1 ' + $script:disensor)
+  $t = [regex]::Replace($t, '(?i)((?:token|api[_-]?key|secret|password|passwd|authorization|bearer|cookie)\s*[=:]\s*)[^\s,;]+', '$1' + $script:disensor)
+  $t = [regex]::Replace($t, '\bsk-[A-Za-z0-9_-]{12,}', $script:disensor)
+  $t = [regex]::Replace($t, '(?i)(://)[^/\s:@]+:[^@\s]+@', '$1' + $script:disensor + '@')
+  $t = [regex]::Replace($t, '(?i)([?&](?:key|token|api_key|apikey|access_token)=)[^&\s]+', '$1' + $script:disensor)
+  $t = [regex]::Replace($t, '(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{40,}(?![A-Za-z0-9_-])', $script:disensor)
+  foreach ($pf in @($env:USERPROFILE, $HOME)) {
+    if ($pf -and $pf.Length -gt 3) { $t = [regex]::Replace($t, [regex]::Escape($pf), '%USERPROFILE%', 'IgnoreCase') }
+  }
+  if ($env:USERNAME -and $env:USERNAME.Length -ge 3) { $t = [regex]::Replace($t, '(?i)(?<=[\\/])' + [regex]::Escape($env:USERNAME) + '(?=[\\/]|$)', '<pengguna>') }
+  if ($linuxUser -and $linuxUser.Length -ge 3) { $t = [regex]::Replace($t, '(?i)(?<=[\\/ ])' + [regex]::Escape($linuxUser) + '(?=[\\/ :]|$)', '<pengguna-wsl>') }
+  return $t
+}
+
+function Simpan-Laporan {
+  if (-not $Simpan) { return }
+  try {
+    $isi = (@($script:lap) | ForEach-Object { Redact-Teks ([string]$_) }) -join "`r`n"
+    $enc = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($Simpan, $isi + "`r`n", $enc)
+    Write-Host ('Laporan (disensor) disimpan: ' + $Simpan) -ForegroundColor White
+    Write-Host 'Baca sekali sebelum dibagikan: penyensoran bersifat heuristik.' -ForegroundColor DarkGray
+  } catch {
+    Write-Host ('Gagal menyimpan laporan: ' + $_.Exception.Message) -ForegroundColor Red
+  }
+}
+
 # ---------------------------------------------------------------- kepala
 Write-Host ''
 Write-Host 'Iris doctor (hanya membaca, tidak mengubah apa pun)' -ForegroundColor White
 Write-Host ('Waktu    : ' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
 Write-Host ('PowerShell: ' + $PSVersionTable.PSVersion.ToString())
 Write-Host ('Proyek   : ' + $Proyek)
+[void]$script:lap.Add('Iris doctor'); [void]$script:lap.Add('Waktu    : ' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
+[void]$script:lap.Add('PowerShell: ' + $PSVersionTable.PSVersion.ToString()); [void]$script:lap.Add('Proyek   : ' + $Proyek)
 
 # ---------------------------------------------------------------- 1. proyek
 Head '1. Folder proyek'
 if (-not (Test-Path -LiteralPath $Proyek)) {
   Say 'GAGAL' ('Folder proyek tidak ditemukan: ' + $Proyek) 'Jalankan skrip dari folder proyek, atau pakai -Proyek <jalur>.'
   Write-Host ''
+  Simpan-Laporan
   exit 1
 }
 $core = @('server.py', 'main.js', 'preload.js', 'index.html', 'package.json', 'requirements.txt')
@@ -340,7 +400,7 @@ if (-not $wslExe) {
   Say 'GAGAL' 'wsl.exe tidak ditemukan' 'Aktifkan fitur WSL di Windows.'
 } else {
   $raw = ''
-  try { $raw = ((& wsl.exe -l -v 2>&1) | Out-String) -replace "`0", '' } catch { $raw = '' }
+  try { $raw = ((& $IrisWsl -l -v 2>&1) | Out-String) -replace "`0", '' } catch { $raw = '' }
   $m = [regex]::Match($raw, '(?m)^\s*\*?\s*' + [regex]::Escape($Distro) + '\s+(\S+)\s+(\d)')
   if (-not $m.Success) {
     Say 'GAGAL' ('Distro "' + $Distro + '" tidak ditemukan') 'Cek nama dengan: wsl -l -v, lalu pakai -Distro <nama>.'
@@ -357,7 +417,7 @@ else { Say 'INFO' 'Sesi penjaga WSL (sleep infinity) tidak ada' }
 
 $wslLines = @()
 if ($wslRunning) {
-  try { $wslLines = @((& wsl.exe -d $Distro -- ss -ltn 2>&1) | ForEach-Object { [string]$_ }) } catch { $wslLines = @() }
+  try { $wslLines = @((& $IrisWsl -d $Distro -- ss -ltn 2>&1) | ForEach-Object { [string]$_ }) } catch { $wslLines = @() }
   $lst = Get-WslListeners $wslLines
   if ($lst.Count -eq 0) {
     Say 'WARN' 'Daftar port di dalam WSL tidak terbaca' 'Perintah ss mungkin tidak ada di distro.'
@@ -410,15 +470,15 @@ try {
 function Get-UserUnit([string]$DistroName, [string]$Unit) {
   $act = ''
   $en = ''
-  try { $act = (((& wsl.exe -d $DistroName -- systemctl --user is-active $Unit 2>&1) | Out-String).Trim() -split "`r?`n")[0].Trim() } catch { $act = '' }
-  try { $en = (((& wsl.exe -d $DistroName -- systemctl --user is-enabled $Unit 2>&1) | Out-String).Trim() -split "`r?`n")[0].Trim() } catch { $en = '' }
+  try { $act = (((& $IrisWsl -d $DistroName -- systemctl --user is-active $Unit 2>&1) | Out-String).Trim() -split "`r?`n")[0].Trim() } catch { $act = '' }
+  try { $en = (((& $IrisWsl -d $DistroName -- systemctl --user is-enabled $Unit 2>&1) | Out-String).Trim() -split "`r?`n")[0].Trim() } catch { $en = '' }
   $exists = ($en -match '^(enabled|disabled|static|indirect|linked|masked|alias|generated)')
   return [pscustomobject]@{ Unit = $Unit; Active = $act; Enabled = $en; Exists = $exists }
 }
 
 if ($wslRunning) {
   $linuxUser = ''
-  try { $linuxUser = (((& wsl.exe -d $Distro -- whoami 2>&1) | Out-String).Trim() -split "`r?`n")[0].Trim() } catch { $linuxUser = '' }
+  try { $linuxUser = (((& $IrisWsl -d $Distro -- whoami 2>&1) | Out-String).Trim() -split "`r?`n")[0].Trim() } catch { $linuxUser = '' }
   foreach ($u in @('hermes-gateway', 'voicevox', '9router')) {
     $st = Get-UserUnit $Distro $u
     if ($st.Exists -and $st.Active -eq 'active' -and $st.Enabled -eq 'enabled') {
@@ -444,12 +504,12 @@ if ($wslRunning) {
   }
   if ($linuxUser -ne '') {
     $lg = ''
-    try { $lg = (((& wsl.exe -d $Distro -- loginctl show-user $linuxUser -p Linger 2>&1) | Out-String).Trim() -split "`r?`n")[0].Trim() } catch { $lg = '' }
+    try { $lg = (((& $IrisWsl -d $Distro -- loginctl show-user $linuxUser -p Linger 2>&1) | Out-String).Trim() -split "`r?`n")[0].Trim() } catch { $lg = '' }
     if ($lg -eq 'Linger=yes') { Say 'OK' ('Linger aktif untuk ' + $linuxUser + ' (unit user naik tanpa sesi login)') }
     elseif ($lg -ne '') { Say 'WARN' ('Linger belum aktif untuk ' + $linuxUser + ' (' + $lg + ')') ('Unit user tidak naik sendiri tanpa sesi login. Perbaikan (mengubah sistem, jalankan sendiri): wsl -d ' + $Distro + ' -- sudo loginctl enable-linger ' + $linuxUser) }
   }
   $kaLines = @()
-  try { $kaLines = @((& wsl.exe -d $Distro -- pgrep -af voicevox_keepalive.sh 2>&1) | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^\d+\s' }) } catch { $kaLines = @() }
+  try { $kaLines = @((& $IrisWsl -d $Distro -- pgrep -af voicevox_keepalive.sh 2>&1) | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^\d+\s' }) } catch { $kaLines = @() }
   if ($kaLines.Count -gt 0) {
     Say 'INFO' 'voicevox_keepalive.sh masih berjalan (skrip lama untuk VOICEVOX Windows)' 'VOICEVOX kini unit systemd; skrip itu bisa menyalakan VOICEVOX Windows kedua bila mesin Linux lambat naik. Jangan dijalankan lagi setelah peluncur siap.'
   }
@@ -560,9 +620,69 @@ if ($os) {
 $vm = Get-Process -Name vmmemWSL, vmmem -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($vm) { Say 'INFO' ('Memori WSL (' + $vm.ProcessName + '): sekitar ' + [math]::Round($vm.WorkingSet64 / 1MB) + ' MB') }
 
+
+# ---------------------------------------------------------------- 10. GPU / DirectML (VOICEVOX Windows)
+# Tier B: VOICEVOX mode Windows bisa diam-diam jatuh ke CPU (driver lama, DirectML.dll tidak ada, varian mesin CPU-only, atau iris-start
+# mengulang tanpa --use_gpu setelah GPU gagal naik). Hasilnya tetap jalan, hanya jauh lebih lambat, jadi tidak ada galat yang terlihat.
+Head '10. GPU / DirectML (VOICEVOX Windows)'
+$vvDirG = Join-Path $Proyek 'vv-engine'
+if (-not (Test-Path -LiteralPath (Join-Path $vvDirG 'run.exe'))) {
+  Say 'INFO' 'vv-engine\run.exe tidak ada: VOICEVOX jalan di WSL (tanpa GPU), bagian ini dilewati'
+} else {
+  $gpus = @()
+  try { $gpus = @(Get-CimInstance Win32_VideoController -ErrorAction Stop) } catch { $gpus = @() }
+  $nyata = @($gpus | Where-Object { $_.Name -and $_.Name -notmatch '(?i)basic (display|render)|remote|virtual|mirror|indirect|parsec|citrix|vnc' })
+  if ($gpus.Count -eq 0) {
+    Say 'INFO' 'Daftar adaptor video tidak terbaca (Win32_VideoController)'
+  } elseif ($nyata.Count -eq 0) {
+    Say 'WARN' 'Tidak ada GPU fisik yang terdeteksi (hanya adaptor dasar/virtual): VOICEVOX akan memakai CPU' 'Pasang driver GPU dari produsen (NVIDIA / AMD / Intel), lalu jalankan doctor lagi.'
+  } else {
+    foreach ($g in $nyata) {
+      $tgl = ''
+      try { if ($g.DriverDate) { $tgl = ', driver ' + ([datetime]$g.DriverDate).ToString('yyyy-MM-dd') } } catch { $tgl = '' }
+      $st = [string]$g.Status
+      $txt = ('GPU: ' + $g.Name + ' (v' + $g.DriverVersion + $tgl + ')')
+      $umur = $null
+      try { if ($g.DriverDate) { $umur = ((Get-Date) - ([datetime]$g.DriverDate)).TotalDays } } catch { $umur = $null }
+      if ($st -and $st -ne 'OK') { Say 'WARN' ($txt + ' - status ' + $st) 'Driver bermasalah: perbarui atau pasang ulang driver GPU.' }
+      elseif ($umur -ne $null -and $umur -gt 1095) { Say 'INFO' ($txt + ' - driver berumur lebih dari 3 tahun') 'Driver lama bisa membuat DirectML gagal dan VOICEVOX jatuh ke CPU. Pertimbangkan memperbarui.' }
+      else { Say 'OK' $txt }
+    }
+  }
+  $dml = @()
+  try { $dml = @(Get-ChildItem -LiteralPath $vvDirG -Filter 'DirectML.dll' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1) } catch { $dml = @() }
+  $dmlSys = Test-Path -LiteralPath (Join-Path $env:WINDIR 'System32\DirectML.dll')
+  if ($dml.Count -gt 0 -or $dmlSys) {
+    $dari = 'vv-engine'; if ($dml.Count -eq 0) { $dari = 'System32' }
+    Say 'OK' ('DirectML.dll tersedia (' + $dari + ')')
+  } else {
+    Say 'WARN' 'DirectML.dll tidak ditemukan di vv-engine maupun System32: kemungkinan varian mesin CPU-only' 'Pasang varian DirectML dari rilis VOICEVOX Engine (aset windows-directml), atau abaikan bila memang ingin CPU.'
+  }
+  $vvProc = @()
+  try { $vvProc = @(Get-CimInstance Win32_Process -Filter "Name='run.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($vvDirG + '\', [System.StringComparison]::OrdinalIgnoreCase) }) } catch { $vvProc = @() }
+  if ($vvProc.Count -eq 0) {
+    Say 'INFO' 'Mesin VOICEVOX Windows sedang tidak berjalan, mode GPU/CPU-nya tidak bisa diperiksa'
+  } else {
+    $pakaiGpu = @($vvProc | Where-Object { $_.CommandLine -match '--use_gpu' }).Count -gt 0
+    if ($pakaiGpu) { Say 'OK' 'Mesin VOICEVOX berjalan dengan --use_gpu' }
+    else { Say 'WARN' 'Mesin VOICEVOX berjalan TANPA --use_gpu (mode CPU)' 'Penyebab umum: opsi -TanpaGPU, atau iris-start mengulang tanpa GPU setelah GPU gagal naik. Lihat iris-voicevox.err.log, lalu Stop dan Start lagi setelah driver diperbaiki.' }
+  }
+  $errLog = Join-Path $Proyek 'iris-voicevox.err.log'
+  if (Test-Path -LiteralPath $errLog) {
+    $baris = @()
+    try { $baris = @(Get-Content -LiteralPath $errLog -Tail 300 -ErrorAction Stop | Where-Object { $_ -match '(?i)directml|dml|gpu|cuda|onnx' -and $_ -match '(?i)fail|error|not (found|supported|available)|fallback|unable|cannot' } | Select-Object -Last 3) } catch { $baris = @() }
+    if ($baris.Count -gt 0) {
+      Say 'WARN' 'Log mesin menyebut galat terkait GPU/DirectML (heuristik, 3 baris terakhir):' 'Kalau VOICEVOX terasa lambat, ini penyebab yang mungkin.'
+      foreach ($b in $baris) { $x = ([string]$b).Trim(); if ($x.Length -gt 160) { $x = $x.Substring(0, 160) }; Write-Host ('        | ' + $x) -ForegroundColor DarkGray; [void]$script:lap.Add('        | ' + $x) }
+    }
+  }
+}
+
 # ---------------------------------------------------------------- ringkasan
 Write-Host ''
 Write-Host ('Ringkasan: {0} OK, {1} INFO, {2} WARN, {3} GAGAL' -f $script:cnt.OK, $script:cnt.INFO, $script:cnt.WARN, $script:cnt.GAGAL) -ForegroundColor White
-Write-Host 'Doctor tidak mengubah apa pun. Tempel keluaran ini (tanpa token) kalau minta bantuan.' -ForegroundColor DarkGray
+Write-Host 'Doctor tidak mengubah apa pun. Tempel keluaran ini (tanpa token) kalau minta bantuan, atau pakai -Simpan <berkas> untuk salinan yang disensor.' -ForegroundColor DarkGray
 Write-Host ''
+[void]$script:lap.Add(''); [void]$script:lap.Add(('Ringkasan: {0} OK, {1} INFO, {2} WARN, {3} GAGAL' -f $script:cnt.OK, $script:cnt.INFO, $script:cnt.WARN, $script:cnt.GAGAL))
+Simpan-Laporan
 if ($script:cnt.GAGAL -gt 0) { exit 1 } else { exit 0 }

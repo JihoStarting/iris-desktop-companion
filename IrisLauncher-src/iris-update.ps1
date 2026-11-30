@@ -23,7 +23,9 @@ Cara tiap komponen di-update:
              terakhir; -Aksi pulihkan mengembalikannya)
   router   : npm install -g 9router@latest di dalam WSL (npm yang sama dengan yang memasang 9Router)
   hermes   : hermes update (bawaan Hermes) di dalam WSL
-  server   : pip install --upgrade -r requirements.txt di .venv (paket yang di-pin dengan == dilewati)
+  server   : bila <Proyek>\requirements.lock.txt ada: pip install --require-hashes --no-deps -r requirements.lock.txt di .venv (versi terkunci,
+             hash SHA-256 diperiksa pip; naik versi = buat ulang lock, lihat Check-ServerLock). Tanpa lock: pip install --upgrade -r requirements.txt
+             (TANPA verifikasi hash; ada peringatan)
   overlay  : npm update di folder proyek (hanya naik dalam rentang versi package.json)
   apt      : apt-get update + upgrade di WSL sebagai root (wsl -u root, tanpa password)
   launcher : unduh IrisLauncher*.exe dari rilis terbaru GitHub, periksa SHA-256 (WAJIB) dan ProductName, tukar exe (yang lama jadi .old);
@@ -51,11 +53,25 @@ param(
 # (proses tersembunyi / dialihkan) PowerShell 5.1 bisa melempar "handle tidak valid".
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
 
+# Jalur penuh program sistem (bukan nama telanjang): nama telanjang dicari lewat PATH / folder lain sehingga bisa dibelokkan berkas tiruan.
+function Resolve-Sys([string]$Exe) {
+  foreach ($p in @((Join-Path ([Environment]::SystemDirectory) $Exe), (Join-Path ([Environment]::GetFolderPath('Windows')) ('Sysnative\' + $Exe)))) {
+    if ($p -and (Test-Path -LiteralPath $p)) { return $p }
+  }
+  return $Exe
+}
+$IrisWsl = Resolve-Sys 'wsl.exe'
+$IrisTaskkill = Resolve-Sys 'taskkill.exe'
+$IrisPs = Join-Path $PSHOME 'powershell.exe'
+if (-not (Test-Path -LiteralPath $IrisPs)) { $IrisPs = 'powershell.exe' }
+
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
 if ($Proyek) { $Proyek = $Proyek.TrimEnd('\') }
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 } catch { }
 
+# Kunci PUBLIK RSA (XML) penandatangan rilis launcher; hasil 'iris-sign.ps1 -Init'. Kosong = update launcher dinonaktifkan.
+$LauncherPubKeyXml = ''
 $Semua = @('voicevox', 'router', 'hermes', 'server', 'overlay', 'apt', 'launcher', 'wsl')
 $script:NewVer = @{}
 $SvcScript = Join-Path $PSScriptRoot 'iris-service.ps1'
@@ -167,18 +183,47 @@ function Test-WslJalan {
   if ($WslState -eq 'run') { return $true }
   if ($WslState -eq 'mati') { return $false }
   $raw = ''
-  try { $raw = ((& wsl.exe -l -v 2>&1) | Out-String) -replace "`0", '' } catch { $raw = '' }
+  try { $raw = ((& $IrisWsl -l -v 2>&1) | Out-String) -replace "`0", '' } catch { $raw = '' }
   return [regex]::IsMatch($raw, '(?m)^\s*\*?\s*' + [regex]::Escape($Distro) + '\s+Running')
 }
 
 # Panggil iris-service.ps1 (nyalakan/matikan satu layanan), keluarannya ikut ke log.
 function Svc([string]$Svc, [string]$Cmd) {
-  $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $SvcScript, '-Nama', $Svc, '-Aksi', $Cmd,
-    '-Distro', $Distro, '-TungguDetik', [string]$TungguDetik)
-  if ($Proyek) { $a += @('-Proyek', $Proyek) }
+  $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $SvcScript + '"'), '-Nama', $Svc, '-Aksi', $Cmd,
+    '-Distro', ('"' + $Distro + '"'), '-TungguDetik', [string]$TungguDetik)
+  if ($Proyek) { $a += @('-Proyek', ('"' + $Proyek + '"')) }
   if ($TanpaGPU) { $a += '-TanpaGPU' }
-  & powershell.exe @a 2>&1 | ForEach-Object { Write-Host ('   ' + (Strip-Ansi ([string]$_))) }
-  return ($LASTEXITCODE -eq 0)
+  # Jangan baca lewat pipa (`& ps | ForEach-Object`): server.py/overlay yang dinyalakan layanan mewarisi ujung pipa itu,
+  # sehingga pembacaan tidak pernah EOF selama server.py hidup -> update "macet" setelah "server.py siap".
+  # Pakai berkas sementara + tunggu proses induknya saja, lalu tampilkan keluaran sambil berjalan.
+  $tmpO = Join-Path $env:TEMP ('iris-svc-' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + '.out')
+  $tmpE = $tmpO + '.err'
+  $code = 1
+  try {
+    $p = Start-Process -FilePath $IrisPs -ArgumentList $a -WindowStyle Hidden -PassThru `
+      -RedirectStandardOutput $tmpO -RedirectStandardError $tmpE
+    $st = @{ pos = 0L }
+    $show = {
+      param($f)
+      try {
+        $fs = New-Object System.IO.FileStream($f, 'Open', 'Read', 'ReadWrite')
+        try {
+          $fs.Seek($st.pos, 'Begin') | Out-Null
+          $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8)
+          $txt = $sr.ReadToEnd()
+          $st.pos = $fs.Position
+          foreach ($l in ($txt -split "`r?`n")) { if ($l.Trim().Length -gt 0) { Write-Host ('   ' + (Strip-Ansi $l)) } }
+        } finally { $fs.Dispose() }
+      } catch { }
+    }
+    while (-not $p.WaitForExit(500)) { & $show $tmpO }
+    & $show $tmpO
+    $st.pos = 0L; & $show $tmpE
+    $code = $p.ExitCode
+  } finally {
+    Remove-Item -LiteralPath $tmpO, $tmpE -Force -ErrorAction SilentlyContinue
+  }
+  return ($code -eq 0)
 }
 
 # Jalankan skrip bash di WSL lewat berkas sementara (aman dari urusan tanda kutip). stdin dikosongkan.
@@ -190,7 +235,7 @@ function Invoke-Wsl([string]$Script, [switch]$Live, [string]$User = '') {
   $buf = New-Object System.Collections.ArrayList
   $wa = @('-d', $Distro)
   if ($User) { $wa += @('-u', $User) }
-  & wsl.exe @wa -- bash -c $cmd 2>&1 | ForEach-Object {
+  & $IrisWsl @wa -- bash -c $cmd 2>&1 | ForEach-Object {
     $l = Strip-Ansi ([string]$_)
     [void]$buf.Add($l)
     if ($Live -and $l.Trim().Length -gt 0) { Write-Host ('   ' + $l) }
@@ -242,10 +287,30 @@ function Stop-ProsesDiFolder([string]$Dir, [int]$BatasDetik = 10) {
   while (((Get-Date) - $t0).TotalSeconds -lt $BatasDetik) {
     $sisa = & $cari
     if ($sisa.Count -eq 0) { return $true }
-    foreach ($p in $sisa) { & taskkill.exe /PID $p.ProcessId /T /F 2>&1 | Out-Null }
+    foreach ($p in $sisa) { & $IrisTaskkill /PID $p.ProcessId /T /F 2>&1 | Out-Null }
     Start-Sleep -Milliseconds 500
   }
   return ((& $cari).Count -eq 0)
+}
+
+# Verifikasi tanda tangan RSA terpisah (aset rilis IrisLauncher.exe.sig, base64, SHA-256). Digest GitHub saja tidak cukup: ia dihitung dari
+# berkas yang diunggah, jadi akun/rilis yang dibobol tetap lolos. Hanya pemegang kunci pribadi yang bisa membuat tanda tangan yang cocok.
+function Test-LauncherSignature([string]$Path, $Rel) {
+  if (-not $LauncherPubKeyXml) { throw 'Kunci publik penandatangan belum diisi ($LauncherPubKeyXml di iris-update.ps1); update launcher dinonaktifkan.' }
+  $sa = @($Rel.assets | Where-Object { $_.name -eq 'IrisLauncher.exe.sig' }) | Select-Object -First 1
+  if (-not $sa) { throw 'Rilis tidak punya IrisLauncher.exe.sig; update dibatalkan.' }
+  if ([long]$sa.size -gt 4096) { throw 'IrisLauncher.exe.sig terlalu besar; update dibatalkan.' }
+  $b64 = (Get-Web $sa.browser_download_url 20000 '*/*').Trim()
+  $sig = $null
+  try { $sig = [Convert]::FromBase64String($b64) } catch { throw 'Format IrisLauncher.exe.sig tidak valid; update dibatalkan.' }
+  $rsa = New-Object System.Security.Cryptography.RSACryptoServiceProvider
+  $ok = $false
+  try {
+    $rsa.FromXmlString($LauncherPubKeyXml)
+    $ok = $rsa.VerifyData([System.IO.File]::ReadAllBytes($Path), 'SHA256', $sig)
+  } finally { $rsa.Dispose() }
+  if (-not $ok) { throw 'Tanda tangan IrisLauncher.exe TIDAK cocok dengan kunci penulis; update dibatalkan.' }
+  Write-Host '  tanda tangan RSA cocok'
 }
 
 function Hist([string]$Key, [string]$V0, [string]$V1, [string]$Hasil) {
@@ -374,7 +439,7 @@ function Get-Ver([string]$Key) {
   try {
     switch ($Key) {
       'wsl' {
-        $raw = ((& wsl.exe --version 2>&1) | Out-String) -replace "`0", ''
+        $raw = ((& $IrisWsl --version 2>&1) | Out-String) -replace "`0", ''
         $m = [regex]::Match($raw, '\d+\.\d+\.\d+(\.\d+)?')
         if ($m.Success) { return $m.Value }
         return ''
@@ -401,7 +466,7 @@ function Get-Ver([string]$Key) {
 # ------------------------------------------------------------ pemeriksaan
 function Check-Wsl {
   $raw = ''
-  try { $raw = ((& wsl.exe --version 2>&1) | Out-String) -replace "`0", '' } catch { $raw = '' }
+  try { $raw = ((& $IrisWsl --version 2>&1) | Out-String) -replace "`0", '' } catch { $raw = '' }
   $m = [regex]::Match($raw, '\d+\.\d+\.\d+(\.\d+)?')
   $ins = ''
   if ($m.Success) { $ins = $m.Value }
@@ -435,7 +500,9 @@ function Check-Hermes {
   if ($m.Success) { $ins = $m.Value }
   $rc = Get-Tag $r.Lines 'RC'
   $out = Get-Tag $r.Lines 'OUT'
-  if ($rc -eq '0') { Emit 'hermes' $ins '' 'terbaru' $out }
+  # 'hermes update --check' bisa keluar dengan kode 0 walau teksnya bilang ada update (mis. "Update available: N commits behind"); teks dipercaya lebih dulu.
+  if ((($rc -eq '0') -or ($rc -eq '1')) -and ($out -match '(?i)update available|commits? behind')) { Emit 'hermes' $ins '' 'update' $out }
+  elseif ($rc -eq '0') { Emit 'hermes' $ins '' 'terbaru' $out }
   elseif ($rc -eq '1') { Emit 'hermes' $ins '' 'update' $out }
   else { Emit 'hermes' $ins '' 'galat' ('hermes update --check gagal: ' + $out) }
 }
@@ -456,7 +523,8 @@ function Check-Apt {
 }
 
 function Check-Launcher {
-  if (-not $LauncherRepo) { Emit 'launcher' $LauncherVersion '' 'skip' 'Repo GitHub launcher belum diisi di Pengaturan'; return }
+  if (-not $LauncherRepo) { Emit 'launcher' $LauncherVersion '' 'skip' 'Update otomatis launcher dinonaktifkan'; return }
+  if (-not $LauncherPubKeyXml) { Emit 'launcher' $LauncherVersion '' 'skip' 'Update launcher nonaktif: kunci publik penandatangan belum diisi (lihat iris-sign.ps1)'; return }
   $lat = ''
   try { $r = Get-GhRelease $LauncherRepo; $lat = ([string]$r.tag_name).TrimStart('v') } catch {
     Emit 'launcher' $LauncherVersion '' 'galat' ('Rilis launcher tidak terbaca dari ' + $LauncherRepo + ' (belum ada rilis / repo salah / internet?)')
@@ -532,12 +600,51 @@ function Req-Names([string]$Path) {
   return $names
 }
 
+# Mode lock: paket Python dikunci di requirements.lock.txt (versi persis + hash). Cek = bandingkan pip freeze dengan lock.
+# Naik versi dilakukan penulis dengan membuat ulang lock, mis.:
+#   uv pip compile requirements.txt --universal --generate-hashes --python-version 3.10 -o requirements.lock.txt
+function Check-ServerLock([string]$Py, [string]$Rq, [string]$Lk) {
+  $pins = @{}
+  foreach ($ln in (Get-Content -LiteralPath $Lk -ErrorAction SilentlyContinue)) {
+    $m = [regex]::Match([string]$ln, '^([A-Za-z0-9][A-Za-z0-9_.\-]*)==([^\s;\\]+)')
+    if (-not $m.Success) { continue }
+    $n = $m.Groups[1].Value.ToLower().Replace('_', '-').Replace('.', '-')
+    if (-not $pins.ContainsKey($n)) { $pins[$n] = @() }
+    $pins[$n] += $m.Groups[2].Value
+  }
+  if ($pins.Count -eq 0) { Emit 'server' '' '' 'galat' 'requirements.lock.txt tidak berisi paket yang dikenal'; return }
+  $raw = ''
+  try { $raw = ((& $Py -m pip freeze --disable-pip-version-check 2>$null) | Out-String) } catch { }
+  if (-not $raw.Trim()) { Emit 'server' '' '' 'galat' 'pip freeze gagal'; return }
+  $ins = @{}
+  foreach ($ln in ($raw -split "`r?`n")) {
+    $m = [regex]::Match($ln, '^([A-Za-z0-9][A-Za-z0-9_.\-]*)==(\S+)\s*$')
+    if ($m.Success) { $ins[$m.Groups[1].Value.ToLower().Replace('_', '-').Replace('.', '-')] = $m.Groups[2].Value }
+  }
+  $beda = @()
+  foreach ($k in $pins.Keys) {
+    if ($ins.ContainsKey($k) -and ($pins[$k] -notcontains $ins[$k])) { $beda += ($k + ' ' + $ins[$k] + '>' + ($pins[$k] -join '/')) }
+  }
+  foreach ($k in (Req-Names $Rq).Keys) {
+    if ((-not $ins.ContainsKey($k)) -and $pins.ContainsKey($k)) { $beda += ($k + ' belum terpasang') }
+  }
+  if ($beda.Count -gt 0) {
+    $tampil = ($beda | Select-Object -First 3) -join ', '
+    if ($beda.Count -gt 3) { $tampil += ', ...' }
+    Emit 'server' '' '' 'update' ([string]$beda.Count + ' paket beda dari lock: ' + $tampil)
+  } else {
+    Emit 'server' '' '' 'terbaru' 'Sesuai requirements.lock.txt (versi terkunci, berhash)'
+  }
+}
+
 function Check-Server {
   if (-not $Proyek) { Emit 'server' '' '' 'skip' 'Folder proyek belum diatur'; return }
   $py = Join-Path $Proyek '.venv\Scripts\python.exe'
   $rq = Join-Path $Proyek 'requirements.txt'
   if (-not (Test-Path -LiteralPath $py)) { Emit 'server' '' '' 'tidakada' '.venv belum dibuat'; return }
   if (-not (Test-Path -LiteralPath $rq)) { Emit 'server' '' '' 'skip' 'requirements.txt tidak ada'; return }
+  $lk = Join-Path $Proyek 'requirements.lock.txt'
+  if (Test-Path -LiteralPath $lk) { Check-ServerLock $py $rq $lk; return }
   $req = Req-Names $rq
   $raw = ''
   try { $raw = ((& $py -m pip list --outdated --format=json --disable-pip-version-check --retries 1 --timeout 10 2>$null) | Out-String).Trim() } catch { }
@@ -671,10 +778,6 @@ function Find-7z {
     (Join-Path ${env:ProgramFiles(x86)} '7-Zip\7z.exe')
   )
   foreach ($c in $cand) { if ($c -and (Test-Path -LiteralPath $c)) { return $c } }
-  $g = Get-Command 7z.exe -ErrorAction SilentlyContinue
-  if ($g) { return $g.Source }
-  $g = Get-Command 7za.exe -ErrorAction SilentlyContinue
-  if ($g) { return $g.Source }
   return $null
 }
 
@@ -866,8 +969,15 @@ function Update-Server {
   if (-not $snapOk) { Write-Host 'PERINGATAN: snapshot paket Python gagal dibuat; pemulihan otomatis tidak tersedia untuk update ini.' }
   $was = ((Get-HttpCode $UrlServer) -gt 0)
   if ($was) { Write-Host 'Mematikan server.py sebentar...'; [void](Svc 'server' 'mati') }
-  Write-Host 'Menjalankan pip install --upgrade -r requirements.txt ...'
-  & $py -m pip install --upgrade -r $rq --disable-pip-version-check 2>&1 | ForEach-Object { Write-Host ('   ' + (Strip-Ansi ([string]$_))) }
+  $lk = Join-Path $Proyek 'requirements.lock.txt'
+  if (Test-Path -LiteralPath $lk) {
+    Write-Host 'Menjalankan pip install --require-hashes -r requirements.lock.txt (versi terkunci; hash diperiksa pip) ...'
+    & $py -m pip install --require-hashes --no-deps -r $lk --disable-pip-version-check --timeout 60 --retries 5 2>&1 | ForEach-Object { Write-Host ('   ' + (Strip-Ansi ([string]$_))) }
+  } else {
+    Write-Host 'PERINGATAN: requirements.lock.txt tidak ada; paket diambil versi terbaru TANPA verifikasi hash (buat lock untuk mengunci).'
+    Write-Host 'Menjalankan pip install --upgrade -r requirements.txt ...'
+    & $py -m pip install --upgrade -r $rq --disable-pip-version-check --timeout 60 --retries 5 2>&1 | ForEach-Object { Write-Host ('   ' + (Strip-Ansi ([string]$_))) }
+  }
   $ok = ($LASTEXITCODE -eq 0)
   if (-not $ok -and $snapOk) {
     Write-Host 'pip gagal; mengembalikan paket ke versi sebelum update...'
@@ -949,7 +1059,7 @@ function Update-Apt {
 }
 
 function Update-Launcher {
-  if (-not $LauncherRepo) { Write-Host 'GAGAL: repo GitHub launcher belum diisi di Pengaturan.'; return $false }
+  if (-not $LauncherRepo) { Write-Host 'GAGAL: update otomatis launcher dinonaktifkan (repo rilis tidak diatur).'; return $false }
   if (-not $Launcher -or -not (Test-Path -LiteralPath $Launcher)) { Write-Host 'GAGAL: jalur IrisLauncher.exe tidak diketahui.'; return $false }
   $rel = Get-GhRelease $LauncherRepo
   $tag = ([string]$rel.tag_name).TrimStart('v')
@@ -966,6 +1076,7 @@ function Update-Launcher {
   if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Force }
   Download-File $asset.browser_download_url $new ([long]$asset.size)
   try { Test-Digest $new $asset.digest $asset.name -Wajib } catch { Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue; throw }
+  try { Test-LauncherSignature $new $rel } catch { Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue; throw }
   $hdr = New-Object byte[] 2
   $fs = [System.IO.File]::OpenRead($new)
   try { [void]$fs.Read($hdr, 0, 2) } finally { $fs.Close() }
@@ -981,6 +1092,12 @@ function Update-Launcher {
   if ($pn -ne 'Iris Launcher') {
     Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue
     Write-Host ('GAGAL: berkas unduhan bukan Iris Launcher (ProductName: "' + $pn + '").')
+    return $false
+  }
+  # Pencegah downgrade: exe yang ditandatangani tapi lama tidak boleh dipasang sebagai 'update'.
+  if ((Judge $LauncherVersion $fv) -ne 'update') {
+    Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue
+    Write-Host ('GAGAL: versi di dalam exe (' + $fv + ') tidak lebih baru dari yang terpasang (' + $LauncherVersion + '); dibatalkan.')
     return $false
   }
   if ((Judge $fv $tag) -eq 'update') {
@@ -1049,12 +1166,12 @@ function Update-Wsl {
     [void](Svc 'wsl' 'mati')
   }
   Write-Host 'Menjalankan wsl --update ...'
-  $out = ((& wsl.exe --update 2>&1) | Out-String) -replace "`0", ''
+  $out = ((& $IrisWsl --update 2>&1) | Out-String) -replace "`0", ''
   $ok = ($LASTEXITCODE -eq 0)
   foreach ($l in ($out -split "`r?`n")) { if ($l.Trim().Length -gt 0) { Write-Host ('   ' + (Strip-Ansi $l)) } }
   if (-not $ok) {
     Write-Host 'Mencoba wsl --update --web-download ...'
-    $out = ((& wsl.exe --update --web-download 2>&1) | Out-String) -replace "`0", ''
+    $out = ((& $IrisWsl --update --web-download 2>&1) | Out-String) -replace "`0", ''
     $ok = ($LASTEXITCODE -eq 0)
     foreach ($l in ($out -split "`r?`n")) { if ($l.Trim().Length -gt 0) { Write-Host ('   ' + (Strip-Ansi $l)) } }
   }
@@ -1096,7 +1213,7 @@ function Check-Parallel {
     if ($LauncherRepo) { $a += (' -LauncherRepo "' + $LauncherRepo + '"') }
     try {
       $psi = New-Object System.Diagnostics.ProcessStartInfo
-      $psi.FileName = 'powershell.exe'
+      $psi.FileName = $IrisPs
       $psi.Arguments = $a
       $psi.UseShellExecute = $false
       $psi.CreateNoWindow = $true

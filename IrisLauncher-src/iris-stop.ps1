@@ -29,6 +29,44 @@ param(
 # (proses tersembunyi / dialihkan) PowerShell 5.1 bisa melempar "handle tidak valid".
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
 
+# Jalur penuh program sistem (bukan nama telanjang): nama telanjang dicari lewat PATH / folder lain sehingga bisa dibelokkan berkas tiruan.
+function Resolve-Sys([string]$Exe) {
+  foreach ($p in @((Join-Path ([Environment]::SystemDirectory) $Exe), (Join-Path ([Environment]::GetFolderPath('Windows')) ('Sysnative\' + $Exe)))) {
+    if ($p -and (Test-Path -LiteralPath $p)) { return $p }
+  }
+  return $Exe
+}
+$IrisWsl = Resolve-Sys 'wsl.exe'
+$IrisTaskkill = Resolve-Sys 'taskkill.exe'
+$IrisPs = Join-Path $PSHOME 'powershell.exe'
+if (-not (Test-Path -LiteralPath $IrisPs)) { $IrisPs = 'powershell.exe' }
+
+# True bila proses ($ProcId) memang server.py milik proyek ini: python.exe dari .venv proyek (atau anak dari python.exe itu, karena
+# venv Windows memakai peluncur yang memanggil python dasar) dengan "server.py" di baris perintahnya.
+function Test-IrisServer([int]$ProcId) {
+  try {
+    if (-not $Proyek) { return $false }
+    $py = Join-Path $Proyek '.venv\Scripts\python.exe'
+    $p = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $ProcId) -ErrorAction Stop
+    if (-not $p -or -not $p.CommandLine -or ($p.CommandLine -notlike '*server.py*')) { return $false }
+    if ($p.ExecutablePath -and ($p.ExecutablePath -ieq $py)) { return $true }
+    $pp = Get-CimInstance Win32_Process -Filter ('ProcessId=' + [int]$p.ParentProcessId) -ErrorAction SilentlyContinue
+    if ($pp -and $pp.ExecutablePath -and ($pp.ExecutablePath -ieq $py)) { return $true }
+  } catch { }
+  return $false
+}
+
+# Dipakai sebelum mematikan proses di :8765: hanya server.py proyek ini (venv proyek, atau jalur server.py proyek di baris perintah).
+function Test-IrisServerKill($Proc) {
+  if (-not $Proc -or -not $Proc.CommandLine) { return $false }
+  if ($Proc.CommandLine -notlike '*server.py*') { return $false }
+  if (Test-IrisServer ([int]$Proc.ProcessId)) { return $true }
+  if ($Proyek -and $Proc.CommandLine.IndexOf(($Proyek + '\server.py'), [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
+  Write-Host ('PERINGATAN: proses di :8765 (PID ' + $Proc.ProcessId + ') bukan server.py proyek ini; tidak dimatikan.')
+  return $false
+}
+
+
 if (-not $Proyek) { $Proyek = (Get-Location).Path }
 $Proyek = $Proyek.TrimEnd('\')
 $prefix = $Proyek + '\'
@@ -38,17 +76,17 @@ $prefix = $Proyek + '\'
 # Mengembalikan $true bila seluruh WSL dimatikan, $false bila hanya distro Iris.
 function Stop-WslAman {
   $raw = ''
-  try { $raw = ((& wsl.exe -l -v 2>&1) | Out-String) -replace "`0", '' } catch { $raw = '' }
+  try { $raw = ((& $IrisWsl -l -v 2>&1) | Out-String) -replace "`0", '' } catch { $raw = '' }
   $lain = @()
   foreach ($m in [regex]::Matches($raw, '(?m)^\s*\*?\s*(\S+)\s+Running\b')) {
     if ($m.Groups[1].Value -ne $Distro) { $lain += $m.Groups[1].Value }
   }
   if ($lain.Count -gt 0) {
     Write-Host ('Distro lain masih jalan (' + ($lain -join ', ') + '): WSL tidak di-shutdown, hanya ' + $Distro + ' yang dihentikan.')
-    & wsl.exe --terminate $Distro 2>$null | Out-Null
+    & $IrisWsl --terminate $Distro 2>$null | Out-Null
     return $false
   }
-  & wsl.exe --shutdown 2>$null | Out-Null
+  & $IrisWsl --shutdown 2>$null | Out-Null
   return $true
 }
 
@@ -67,8 +105,8 @@ $ada = $false
 $dengar = Get-NetTCPConnection -LocalPort 8765 -State Listen -ErrorAction SilentlyContinue
 foreach ($c in $dengar) {
   $proc = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $c.OwningProcess)
-  if ($proc -and $proc.CommandLine -like '*server.py*') {
-    & taskkill.exe /PID $c.OwningProcess /T /F | Out-Null
+  if ($proc -and (Test-IrisServerKill $proc)) {
+    & $IrisTaskkill /PID $c.OwningProcess /T /F | Out-Null
     $ada = $true
   }
 }
@@ -95,12 +133,12 @@ if ($vvProc.Count -gt 0) {
 
 # 3. Layanan WSL: hanya kalau WSL memang sedang jalan (jangan membangunkan WSL hanya untuk mematikannya)
 $raw = ''
-try { $raw = ((& wsl.exe -l -v 2>&1) | Out-String) -replace "`0", '' } catch { $raw = '' }
+try { $raw = ((& $IrisWsl -l -v 2>&1) | Out-String) -replace "`0", '' } catch { $raw = '' }
 $wslJalan = [regex]::IsMatch($raw, '(?m)^\s*\*?\s*' + [regex]::Escape($Distro) + '\s+Running')
 
 if ($wslJalan) {
   Write-Host 'Menghentikan Hermes, 9Router, VOICEVOX (maks 75 detik)...'
-  & wsl.exe -d $Distro -- timeout 75 systemctl --user stop hermes-gateway 9router voicevox 2>$null
+  & $IrisWsl -d $Distro -- timeout 75 systemctl --user stop hermes-gateway 9router voicevox 2>$null
   Write-Host 'Layanan WSL dihentikan'
 } else {
   Write-Host 'WSL memang sudah mati'

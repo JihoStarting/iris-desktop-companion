@@ -563,6 +563,7 @@ namespace IrisLauncher
     class Settings
     {
         public string Proyek = "";
+        public bool ProyekDariFolderExe = false;   // true: Proyek BELUM dikonfirmasi pengguna, diambil dari folder exe (lihat Load dan MainForm)
         public string Distro = "Ubuntu";
         public int TungguDetik = 90;
         public bool Penjaga = true;
@@ -571,7 +572,6 @@ namespace IrisLauncher
         public bool KonfirmasiStop = true;
         public bool AutoStart = false;
         public bool TutupMatikan = true;   // menutup launcher ikut mematikan semua layanan Iris
-        public string LauncherRepo = "";   // pemilik/repo GitHub tempat rilis IrisLauncher.exe (untuk update launcher sendiri)
         public bool CekUpdate = true;      // cek update komponen di latar belakang saat launcher dibuka
         public bool VoiceGpu = true;       // VOICEVOX Windows (vv-engine): true = GPU (DirectML), false = CPU
         public bool MinimalKeTray = true;        // v1.1: minimalkan = sembunyi ke ikon tray
@@ -630,7 +630,6 @@ namespace IrisLauncher
                             case "tutupmatikan": s.TutupMatikan = B(v, s.TutupMatikan); break;
                             case "vvgpu": s.VoiceGpu = B(v, s.VoiceGpu); break;
                             case "cekupdate": s.CekUpdate = B(v, s.CekUpdate); break;
-                            case "launcherrepo": s.LauncherRepo = v; break;
                             case "minimalketray": s.MinimalKeTray = B(v, s.MinimalKeTray); break;
                             case "tutupketray": s.TutupKeTray = B(v, s.TutupKeTray); break;
                             case "mulaidenganwindows": s.MulaiDenganWindows = B(v, s.MulaiDenganWindows); break;
@@ -646,13 +645,13 @@ namespace IrisLauncher
 
             // Berkas settings.ini bisa diedit tangan; nilainya masuk ke baris perintah PowerShell, jadi periksa lagi di sini.
             if (!System.Text.RegularExpressions.Regex.IsMatch(s.Distro, @"^[A-Za-z0-9._-]+$")) s.Distro = "Ubuntu";
-            if (s.LauncherRepo.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(s.LauncherRepo, @"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")) s.LauncherRepo = "";
             foreach (char ch in s.Proyek) { if (ch == '"' || ch < ' ') { s.Proyek = ""; break; } }
 
             if (!IsProject(s.Proyek))
             {
                 string exeDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\', '/');
-                if (IsProject(exeDir)) s.Proyek = exeDir;
+                // Jangan langsung dipercaya: folder exe bisa saja hasil unduhan/ekstrak yang tidak dikenal. MainForm meminta konfirmasi dulu.
+                if (IsProject(exeDir)) { s.Proyek = exeDir; s.ProyekDariFolderExe = true; }
             }
             return s;
         }
@@ -673,7 +672,6 @@ namespace IrisLauncher
             l.Add("tutupmatikan=" + (TutupMatikan ? "1" : "0"));
             l.Add("vvgpu=" + (VoiceGpu ? "1" : "0"));
             l.Add("cekupdate=" + (CekUpdate ? "1" : "0"));
-            l.Add("launcherrepo=" + LauncherRepo);
             l.Add("minimalketray=" + (MinimalKeTray ? "1" : "0"));
             l.Add("tutupketray=" + (TutupKeTray ? "1" : "0"));
             l.Add("mulaidenganwindows=" + (MulaiDenganWindows ? "1" : "0"));
@@ -704,7 +702,7 @@ namespace IrisLauncher
             base.OnHandleCreated(e);
             AppInfo.Chrome(Handle);
         }
-        TextBox tbProyek, tbDistro, tbRepo;
+        TextBox tbProyek, tbDistro;
         NumericUpDown nudTunggu;
         CheckBox cbPenjaga, cbOverlay, cbKonfirm, cbAuto, cbTutup;
         CheckBox cbTray, cbXTray, cbWin, cbNotif, cbPulih, cbRotasi, cbHotkey, cbCekUpd;
@@ -775,9 +773,6 @@ namespace IrisLauncher
             cbRotasi = C("Rapikan log besar (> 5 MB) dan hapus arsip log > 14 hari", s.RotasiLog, 20, y); y += 28;
             cbHotkey = C("Pintasan global Ctrl+Alt+I: tampilkan / sembunyikan launcher", s.Hotkey, 20, y); y += 28;
             cbCekUpd = C("Cek update komponen otomatis saat launcher dibuka (butuh internet)", s.CekUpdate, 20, y); y += 32;
-            Label lrepo = L("Repo GitHub rilis Iris Launcher untuk update sendiri (contoh: namamu/IrisLauncher; kosongkan bila tidak dipakai)", 20, y);
-            lrepo.MaximumSize = new Size(560, 0); Controls.Add(lrepo); y += 44;
-            tbRepo = T(s.LauncherRepo, 20, y, 440); Controls.Add(tbRepo); y += 44;
 
             Button ok = new RBtn(); ok.Text = "Simpan"; ok.SetBounds(360, y, 110, 34);
             Flat(ok, Theme.BtnStart); ok.Click += Simpan;
@@ -859,8 +854,6 @@ namespace IrisLauncher
             string distro = tbDistro.Text.Trim();
             if (proyek.Contains("\"")) { MessageBox.Show(this, "Folder proyek tidak boleh berisi tanda kutip.", "Pengaturan"); return; }
             if (!Regex.IsMatch(distro, @"^[A-Za-z0-9._-]+$")) { MessageBox.Show(this, "Nama distro hanya boleh huruf, angka, titik, minus, dan garis bawah (contoh: Ubuntu).", "Pengaturan"); return; }
-            string repo = tbRepo.Text.Trim();
-            if (repo.Length > 0 && !Regex.IsMatch(repo, @"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")) { MessageBox.Show(this, "Repo GitHub harus berbentuk pemilik/nama-repo (contoh: namamu/IrisLauncher).", "Pengaturan"); return; }
             if (!Settings.IsProject(proyek))
             {
                 DialogResult r = MessageBox.Show(this, "server.py tidak ditemukan di folder itu. Tetap simpan?", "Pengaturan", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
@@ -872,7 +865,7 @@ namespace IrisLauncher
             s.StopSemua = rbSemua.Checked; s.KonfirmasiStop = cbKonfirm.Checked; s.AutoStart = cbAuto.Checked; s.TutupMatikan = cbTutup.Checked;
             s.VoiceGpu = rbGpu.Checked;
             s.MinimalKeTray = cbTray.Checked; s.TutupKeTray = cbXTray.Checked; s.MulaiDenganWindows = cbWin.Checked;
-            s.Notifikasi = cbNotif.Checked; s.AutoPulih = cbPulih.Checked; s.RotasiLog = cbRotasi.Checked; s.Hotkey = cbHotkey.Checked; s.CekUpdate = cbCekUpd.Checked; s.LauncherRepo = repo;
+            s.Notifikasi = cbNotif.Checked; s.AutoPulih = cbPulih.Checked; s.RotasiLog = cbRotasi.Checked; s.Hotkey = cbHotkey.Checked; s.CekUpdate = cbCekUpd.Checked;
             Result = s;
             DialogResult = DialogResult.OK;
             Close();
@@ -1324,6 +1317,16 @@ namespace IrisLauncher
         {
             this.startTray = startTray;
             cfg = Settings.Load();
+            if (cfg.ProyekDariFolderExe)
+            {
+                // Launcher akan menjalankan server.py, Electron, run.exe dan npm dari folder proyek; jangan otomatis memercayai folder exe.
+                DialogResult dr = MessageBox.Show(
+                    "Folder proyek belum diatur, dan folder tempat IrisLauncher.exe berada berisi server.py:\r\n\r\n" + cfg.Proyek +
+                    "\r\n\r\nLauncher akan menjalankan server.py, Electron, dan program lain dari folder ini. Pakai folder ini hanya bila kamu memercayainya.\r\n\r\nPakai folder ini sebagai proyek?",
+                    "Iris Launcher", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                if (dr == DialogResult.Yes) { cfg.ProyekDariFolderExe = false; try { cfg.Save(); } catch { } }
+                else { cfg.Proyek = ""; cfg.ProyekDariFolderExe = false; }
+            }
             if (startTray) WindowState = FormWindowState.Minimized;
 
             Text = "Iris Launcher " + AppInfo.Version;
@@ -2423,7 +2426,7 @@ namespace IrisLauncher
             if (p == null) return;
             try
             {
-                Process k = Process.Start(new ProcessStartInfo(AppInfo.Sys32("taskkill.exe"), "/PID " + p.Id + " /T /F") { CreateNoWindow = true, UseShellExecute = false });
+                Process.Start(new ProcessStartInfo(AppInfo.Sys32("taskkill.exe"), "/PID " + p.Id + " /T /F") { CreateNoWindow = true, UseShellExecute = false });
                 Log("Dibatalkan oleh pengguna.");
             }
             catch (Exception ex) { Log("[GAGAL] " + ex.Message); }
@@ -2631,7 +2634,6 @@ namespace IrisLauncher
                 + " -TungguDetik " + cfg.TungguDetik;
             if (!cfg.VoiceGpu) a += " -TanpaGPU";
             a += " -Launcher " + Q(Application.ExecutablePath) + " -LauncherVersion " + Q(AppInfo.Version);
-            if (!string.IsNullOrEmpty(cfg.LauncherRepo)) a += " -LauncherRepo " + Q(cfg.LauncherRepo);
             return a;
         }
 
@@ -2941,7 +2943,7 @@ namespace IrisLauncher
             try
             {
                 Settings s = Settings.Load();
-                if (!Settings.IsProject(s.Proyek)) return;
+                if (s.ProyekDariFolderExe || !Settings.IsProject(s.Proyek)) return;   // folder exe yang belum dikonfirmasi tidak dipercaya
                 Res.EnsureScripts();
                 ProcessStartInfo psi = new ProcessStartInfo();
                 psi.FileName = AppInfo.PowerShellExe();

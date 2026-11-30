@@ -23,6 +23,18 @@ param(
 # (proses tersembunyi / dialihkan) PowerShell 5.1 bisa melempar "handle tidak valid".
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
 
+# Jalur penuh program sistem (bukan nama telanjang): nama telanjang dicari lewat PATH / folder lain sehingga bisa dibelokkan berkas tiruan.
+function Resolve-Sys([string]$Exe) {
+  foreach ($p in @((Join-Path ([Environment]::SystemDirectory) $Exe), (Join-Path ([Environment]::GetFolderPath('Windows')) ('Sysnative\' + $Exe)))) {
+    if ($p -and (Test-Path -LiteralPath $p)) { return $p }
+  }
+  return $Exe
+}
+$IrisWsl = Resolve-Sys 'wsl.exe'
+$IrisTaskkill = Resolve-Sys 'taskkill.exe'
+$IrisPs = Join-Path $PSHOME 'powershell.exe'
+if (-not (Test-Path -LiteralPath $IrisPs)) { $IrisPs = 'powershell.exe' }
+
 $Unit = 'hermes-gateway'
 $Url  = 'http://127.0.0.1:8642/health'
 
@@ -54,17 +66,17 @@ function Get-HttpCode([string]$U, [int]$TimeoutMs = 3000) {
 # Mengembalikan $true bila seluruh WSL dimatikan, $false bila hanya distro Iris.
 function Stop-WslAman {
   $raw = ''
-  try { $raw = ((& wsl.exe -l -v 2>&1) | Out-String) -replace "`0", '' } catch { $raw = '' }
+  try { $raw = ((& $IrisWsl -l -v 2>&1) | Out-String) -replace "`0", '' } catch { $raw = '' }
   $lain = @()
   foreach ($m in [regex]::Matches($raw, '(?m)^\s*\*?\s*(\S+)\s+Running\b')) {
     if ($m.Groups[1].Value -ne $Distro) { $lain += $m.Groups[1].Value }
   }
   if ($lain.Count -gt 0) {
     Write-Host ('Distro lain masih jalan (' + ($lain -join ', ') + '): WSL tidak di-shutdown, hanya ' + $Distro + ' yang dihentikan.')
-    & wsl.exe --terminate $Distro 2>$null | Out-Null
+    & $IrisWsl --terminate $Distro 2>$null | Out-Null
     return $false
   }
-  & wsl.exe --shutdown 2>$null | Out-Null
+  & $IrisWsl --shutdown 2>$null | Out-Null
   return $true
 }
 
@@ -85,8 +97,8 @@ else { $mau = 'nyala' }
 # ------------------------------------------------------------ MATI
 if ($mau -eq 'mati') {
   if ($hidup) {
-    Write-Host 'Mematikan Hermes (maks 12 detik)...'
-    & wsl.exe -d $Distro -- timeout 75 systemctl --user stop $Unit 2>$null
+    Write-Host 'Mematikan Hermes (maks 75 detik)...'
+    & $IrisWsl -d $Distro -- timeout 75 systemctl --user stop $Unit 2>$null
     Write-Host 'Hermes dihentikan.' -ForegroundColor Cyan
   } else {
     Write-Host 'Hermes memang sudah mati.'
@@ -119,7 +131,7 @@ if ($hidup) {
 }
 
 Write-Host 'Membangunkan WSL...'
-& wsl.exe -d $Distro -- true 2>$null
+& $IrisWsl -d $Distro -- true 2>$null
 if ($LASTEXITCODE -ne 0) {
   Write-Host "WSL $Distro tidak bisa dijalankan." -ForegroundColor Red
   exit 1
@@ -127,13 +139,13 @@ if ($LASTEXITCODE -ne 0) {
 
 if (-not $TanpaPenjaga) {
   if ((Get-Penjaga).Count -eq 0) {
-    Start-Process -FilePath 'wsl.exe' -ArgumentList @('-d', $Distro, '--', 'sleep', 'infinity') -WindowStyle Hidden | Out-Null
+    Start-Process -FilePath $IrisWsl -ArgumentList @('-d', $Distro, '--', 'sleep', 'infinity') -WindowStyle Hidden | Out-Null
     Write-Host 'Sesi penjaga WSL dibuka (tersembunyi).'
   }
 }
 
 Write-Host 'Menyalakan unit hermes-gateway...'
-& wsl.exe -d $Distro -- systemctl --user start $Unit 2>$null
+& $IrisWsl -d $Distro -- systemctl --user start $Unit 2>$null
 Write-Host 'Menunggu Hermes naik...'
 $t0 = Get-Date
 while (((Get-Date) - $t0).TotalSeconds -lt $TungguDetik) {

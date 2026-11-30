@@ -11,4 +11,4 @@ for /f "tokens=1-3 delims=." %%a in ("%VERFULL%") do set "VER=%%a.%%b.%%c"
   /resource:iris-hermes.ps1,iris-hermes.ps1 /resource:iris-doctor.ps1,iris-doctor.ps1 /resource:iris-service.ps1,iris-service.ps1 /resource:iris-update.ps1,iris-update.ps1 ^
   /resource:logo.png,logo.png /resource:iris.ico,iris.ico ^
   IrisLauncher.cs
-if errorlevel 1 (echo GAGAL membangun. & pause) else (echo Selesai: IrisLauncher.exe versi %VER% - tag rilis GitHub harus v%VER% & certutil -hashfile IrisLauncher.exe SHA256 & timeout /t 8)
+if errorlevel 1 (echo GAGAL membangun. & pause) else (echo Selesai: IrisLauncher.exe versi %VER% - tag rilis GitHub harus v%VER% & certutil -hashfile IrisLauncher.exe SHA256 & echo Rilis: jalankan iris-sign.ps1 -Exe IrisLauncher.exe lalu unggah IrisLauncher.exe.sig bersama exe & timeout /t 8)
