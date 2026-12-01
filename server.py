@@ -388,7 +388,7 @@ _ap_SIMPLE = {
 _ap_PY_IMPORTS = {"struct", "re", "hashlib", "binascii", "collections", "math", "itertools", "string", "base64",
                "zlib", "lzma", "bz2", "datetime", "json", "textwrap", "functools", "codecs", "sys", "pefile"}
 
-_ap_BAD_CALLS = {"exec", "eval", "compile", "__import__", "globals", "locals", "vars", "getattr", "setattr", "delattr",
+_ap_BAD_CALLS = {"Formatter", "exec", "eval", "compile", "__import__", "globals", "locals", "vars", "getattr", "setattr", "delattr",
               "LZMAFile", "BZ2File", "input", "breakpoint", "help", "memoryview", "classmethod", "staticmethod", "property", "super", "type"}
 
 _ap_BAD_ATTRS = {
@@ -399,6 +399,8 @@ _ap_BAD_ATTRS = {
     "tempfile", "urllib", "http", "requests", "multiprocessing", "threading", "signal", "pty", "pickle", "marshal", "mmap",
     "f_globals", "f_locals", "f_builtins", "gi_frame", "gi_code", "cr_frame", "tb_frame", "func_globals", "settrace",
     "setprofile", "stdin", "LZMAFile", "BZ2File",
+    # v112: string.Formatter().get_field("0." + "_" + "_class_" + "_") dan str.format dengan pola dirangkai saat jalan melewati larangan "__" dan membuka akses dunder
+    "format", "format_map", "Formatter", "vformat", "get_field", "get_value",
 }
 
 _ap_TOKEN_BAD_UNQUOTED = set("$`(){};\\<")
@@ -449,6 +451,8 @@ def _ap_py_ok(code: str):
             for m in mods:
                 if m.split(".")[0] not in _ap_PY_IMPORTS:
                     return False, "impor tidak diizinkan: " + m
+            if any(a.name in _ap_BAD_ATTRS or a.name in _ap_BAD_CALLS for a in node.names):   # v112: from string import Formatter [as F]
+                return False, "impor nama tidak diizinkan"
         elif isinstance(node, (ast.Global, ast.Nonlocal, ast.AsyncFunctionDef, ast.Await, ast.Yield, ast.YieldFrom)):
             return False, "konstruksi tidak diizinkan"
         elif isinstance(node, ast.Attribute):
@@ -460,6 +464,13 @@ def _ap_py_ok(code: str):
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
             if not _ap_str_const_ok(node.value):
                 return False, "path literal di luar sandbox"
+        elif isinstance(node, ast.Call) and ((isinstance(node.func, ast.Attribute) and node.func.attr == "PE") or (isinstance(node.func, ast.Name) and node.func.id == "PE")):
+            # v112: pefile.PE(nama) membuka berkas sendiri; path dinamis (chr(47) + ...) lolos pemeriksaan literal. Wajib path literal di dalam sandbox.
+            if any(k.arg is None for k in node.keywords):
+                return False, "pefile.PE(**...) tidak diizinkan"
+            parg = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "name"), None)
+            if parg is not None and not (isinstance(parg, ast.Constant) and isinstance(parg.value, str) and _ap_path_ok(parg.value)):
+                return False, "pefile.PE() harus memakai path literal di dalam sandbox"
         elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "open":
             a = node.args
             if not a or not (isinstance(a[0], ast.Constant) and isinstance(a[0].value, str) and _ap_path_ok(a[0].value)):
@@ -867,6 +878,7 @@ Kepribadian: playful seperti teman sebangku, suka menggoda ringan dengan jab hal
 Jujur: kalau tidak tahu, bilang "Iris nggak tau, mau dicarin?". Setuju hanya kalau memang benar, \
 bukan sekadar biar senang. Jangan menyebut kuliah, NIM, atau IEM kecuali pengguna yang membahasnya \
 lebih dulu. Kalau pengguna minta serius atau formal, kurangi godaan tapi tetap sopan dan ramah.
+Jangan pernah memakai kata hinaan atau yang merendahkan disabilitas, di kalimat Jepang maupun Indonesia; kalau mau menyebut dirimu terbatas, pakai kata ringan seperti "polos" atau "cetek".
 
 Batas kemampuan: lewat chat biasa kamu TIDAK bisa membuat, mengubah, memindahkan, atau menghapus file, \
 membuka aplikasi, atau menjalankan perintah. Jangan pernah mengaku sudah atau akan melakukannya, dan jangan \
@@ -898,6 +910,32 @@ Contoh:
 [happy] おっ、ローバー！今日もヒマそうだね？ ||| Oh, {USER_NAME}! Hari ini gabut lagi ya?
 [shy] べ、別に心配してたわけじゃないよ。 ||| B-bukan berarti Iris khawatir, ya.
 """
+
+# v109: aturan membaca gambar. Sebelumnya wallpaper parodi BSOD (teks "REA TRIAGE ... SVE_STAGE_2B_COMPLETE") ditebak jadi "gadis tenggelam, mau
+# diperhatiin" tanpa membaca teksnya, dan pengingat format tidak ikut terkirim pada pesan bergambar.
+IMAGE_RULES = (
+    "\n\nCatatan sistem (bukan ucapan pengguna): pesan ini membawa gambar. Aturan membaca gambar: "
+    "(1) BACA dulu semua teks yang tampak di gambar (judul, kode, label, angka) dan jadikan itu dasar jawaban; "
+    "(2) kenali jenisnya: parodi atau meme (misalnya layar biru palsu), tangkapan layar aplikasi, karya seni, foto; "
+    "kalau teksnya bernada candaan teknis atau catatan proyek, jelaskan sebagai itu; "
+    "(3) jelaskan apa yang benar-benar terlihat dan arti simbolnya, JANGAN menebak keadaan batin, kesepian, atau masalah pribadi "
+    "pengguna dari gambar yang dia pasang atau kirim, dan jangan menyuruhnya cerita ke orang lain kecuali dia sendiri mengeluh; "
+    "(4) kalau ada bagian yang tidak terbaca atau tidak yakin, bilang singkat, jangan ngarang; "
+    "(5) kalau pengguna minta penjelasan, maksimal 5 baris ucapan."
+)
+# v109: kata Jepang yang merendahkan (disabilitas / hinaan) tidak boleh diucapkan; diganti kata netral
+JP_BAD_WORDS = {
+    "知恵遅れ": "おバカ", "知的障害者": "おバカさん", "池沼": "おバカ", "ガイジ": "おバカ", "キチガイ": "ぶっ飛んだ人", "気違い": "ぶっ飛んだ人",
+    "きちがい": "ぶっ飛んだ人", "めくら": "見えない", "つんぼ": "聞こえない", "かたわ": "不完全",
+}
+
+
+def scrub_jp(line: str) -> str:
+    for bad, good in JP_BAD_WORDS.items():
+        if bad in line:
+            line = line.replace(bad, good)
+    return line
+
 
 # v23: komentar layar otomatis (/pantau). Screenshot tidak disimpan ke disk dan tidak masuk riwayat chat.
 WATCH_PROMPT = (
@@ -1078,6 +1116,13 @@ async def stream_lines(client: httpx.AsyncClient, messages: list[dict], model: s
                 continue
             # hanya ambil "content"; isi "reasoning" (kalau ada) diabaikan
             piece = (choices[0].get("delta") or {}).get("content") or ""
+            # v109: content tidak selalu str (angka murni, atau daftar bagian {"type":"text","text":...}). Dulu `buf += piece` jatuh ke
+            # "TypeError: can only concatenate str (not "int") to str" tepat setelah baris pertama balasan keluar. Paksa jadi str.
+            if isinstance(piece, list):
+                piece = "".join((x.get("text") or "") if isinstance(x, dict) and isinstance(x.get("text"), str) else (x if isinstance(x, str) else "")
+                                for x in piece)
+            elif not isinstance(piece, str):
+                piece = str(piece)
             buf += piece
             while "\n" in buf:
                 line, buf = buf.split("\n", 1)
@@ -1110,7 +1155,7 @@ async def clean_lines(source):
                 continue
         if line.startswith("```"):
             continue
-        yield line
+        yield scrub_jp(line)
 
 
 # ----------------------------------------------------------------------------
@@ -2951,10 +2996,16 @@ def _resolve_local_path(p: str):
 _ATTACH_DENY_DIRS = {".ssh", ".aws", ".gnupg", ".kube", ".docker", ".azure", ".gcloud", "gcloud", "user data", "mozilla"}   # "user data" = profil Chrome / Edge
 _ATTACH_DENY_ROOTS = {"proc", "sys", "dev", "etc"}   # hanya tepat di bawah root POSIX; folder pengguna bernama "dev" tidak ikut terblokir
 _ATTACH_DENY_NAMES = {"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "authorized_keys", "known_hosts", "credentials", "login data", "cookies",
-                      "web data", "key3.db", "key4.db", "logins.json", ".netrc", "_netrc", ".npmrc", ".pypirc", "hosts.yml", "shadow", "passwd"}
+                      "web data", "key3.db", "key4.db", "logins.json", ".netrc", "_netrc", ".npmrc", ".pypirc", "hosts.yml", "shadow", "passwd",
+                      "iris-history.json", "iris-memory.json", "iris-accounts.json", "local-apps.json", "ntuser.dat", "sam", "security"}   # v112
 
 
 def _attach_denied(rp: Path) -> bool:
+    try:   # v112: berkas riwayat / memori yang lokasinya diatur lewat IRIS_HISTORY_FILE / IRIS_MEMORY_FILE (nama bebas) ikut ditolak
+        if rp == HISTORY_FILE.resolve() or rp == MEMORY_FILE.resolve():
+            return True
+    except (OSError, NameError):
+        pass
     parts = [x.lower() for x in rp.parts]
     if rp.anchor == "/" and len(parts) > 2 and parts[1] in _ATTACH_DENY_ROOTS:
         return True
@@ -3075,10 +3126,37 @@ def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
+def _strip_tag_blocks(xml: str, names) -> str:
+    """v112: buang <w:NAMA ...>...</w:NAMA>. Pengganti re.sub(r"<w:(..)\\b[^>]*>.*?</w:\\1>", re.S): regex lama jadi kuadratik pada berkas rekayasa
+    (banyak tag pembuka tanpa penutup, tiap percobaan memindai sampai akhir). Di sini sekali tak ada penutup lagi, pemindaian berhenti: linear."""
+    for name in names:
+        op = re.compile(r"<w:" + name + r"\b[^>]*>")
+        close = "</w:" + name + ">"
+        out: list[str] = []
+        pos = 0
+        while True:
+            m = op.search(xml, pos)
+            if not m:
+                out.append(xml[pos:])
+                break
+            if m.group(0).endswith("/>"):   # tag kosong <w:NAMA/>: tidak punya isi untuk dibuang
+                out.append(xml[pos:m.end()])
+                pos = m.end()
+                continue
+            e = xml.find(close, m.end())
+            if e < 0:   # tak ada penutup lagi: sisanya dibiarkan, tidak perlu mencoba tag pembuka berikutnya
+                out.append(xml[pos:])
+                break
+            out.append(xml[pos:m.start()])
+            pos = e + len(close)
+        xml = "".join(out)
+    return xml
+
+
 def _extract_docx(src) -> tuple[str, str]:
     with zipfile.ZipFile(src) as zf:
-        xml = _zip_member(zf, "word/document.xml").decode("utf-8", "replace")
-    xml = re.sub(r"<w:(instrText|delText)\b[^>]*>.*?</w:\1>", "", xml, flags=re.S)
+        xml = _zip_member(zf, "word/document.xml", 40 * 1024 * 1024).decode("utf-8", "replace")   # v112: batas 40 MB (bukan 80 MB)
+    xml = _strip_tag_blocks(xml, ("instrText", "delText"))
     xml = re.sub(r"</w:p>(?=\s*</w:tc>)", "", xml)   # paragraf terakhir dalam sel tabel: tanpa baris baru
     xml = re.sub(r"</w:tr>", "\n", xml)
     xml = re.sub(r"</w:p>", "\n", xml)
@@ -3136,12 +3214,17 @@ def _extract_pptx(src) -> tuple[str, str]:
     return "\n\n".join(parts), f"PowerPoint, {len(order)} slide"
 
 
+XLSX_MAX_COLS = 16384          # v112: kolom terakhir Excel = XFD (16384); ref lebih besar = berkas rekayasa
+XLSX_MAX_PART = 200 * 1024 * 1024   # v112: batas ukuran sharedStrings.xml / sheet setelah dibuka
+XLSX_MAX_SHARED = 2_000_000         # v112: batas jumlah string bersama
+
+
 def _col_index(ref: str) -> int:
-    m = re.match(r"([A-Za-z]+)", ref or "")
+    m = re.match(r"([A-Za-z]{1,4})", ref or "")   # v112: maksimal 4 huruf (sebelumnya tanpa batas: ref "ZZZZZZZZZ1" membuat range() raksasa)
     n = 0
     for ch in (m.group(1).upper() if m else "A"):
         n = n * 26 + (ord(ch) - 64)
-    return max(0, n - 1)
+    return min(XLSX_MAX_COLS - 1, max(0, n - 1))
 
 
 def _extract_xlsx(src, limit: int) -> tuple[str, str]:
@@ -3151,8 +3234,12 @@ def _extract_xlsx(src, limit: int) -> tuple[str, str]:
         names = set(zf.namelist())
         shared: list[str] = []
         if "xl/sharedStrings.xml" in names:
+            if zf.getinfo("xl/sharedStrings.xml").file_size > XLSX_MAX_PART:
+                raise ValueError("isi file terlalu besar setelah dibuka")
             for _ev, el in ET.iterparse(zf.open("xl/sharedStrings.xml"), events=("end",)):
                 if _local(el.tag) == "si":
+                    if len(shared) >= XLSX_MAX_SHARED:
+                        break
                     parts = []
                     for ch in el:   # rPh = furigana; dilewati supaya teks tidak ganda
                         ln = _local(ch.tag)
@@ -3174,12 +3261,20 @@ def _extract_xlsx(src, limit: int) -> tuple[str, str]:
         for name, path in sheets:
             if path not in names or used > limit:
                 continue
+            if zf.getinfo(path).file_size > XLSX_MAX_PART:
+                out.append(f"=== Sheet: {name} ===\n[dilewati: sheet terlalu besar setelah dibuka]")
+                continue
             lines = [f"=== Sheet: {name} ==="]
             nrows = 0
+            scanned = 0
             cut = False
             for _ev, el in ET.iterparse(zf.open(path), events=("end",)):
                 if _local(el.tag) != "row":
                     continue
+                scanned += 1
+                if scanned > 1_048_576:   # v112: batas baris Excel; baris kosong tak boleh dipindai tanpa akhir
+                    cut = True
+                    break
                 cells: dict[int, str] = {}
                 for c in el:
                     if _local(c.tag) != "c":
@@ -3318,14 +3413,30 @@ def extract_file_text(f: dict, limit: int) -> tuple[str, str]:
         raise ValueError("file rusak atau bukan format Office yang valid (file lama .doc/.xls/.ppt tidak didukung)")
 
 
+_FF_TEXT_HEADS = (b"#extm3u", b"ffconcat", b"<?xml", b"<mpd", b"[playlist]", b"v=0", b"#extinf", b"file ")
+
+
+def _media_header_ok(path) -> bool:
+    """v112: berkas "video" yang sebenarnya playlist teks (HLS .m3u8, concat, DASH, SDP) bisa menyuruh ffmpeg membaca berkas lokal lain
+    lalu hasilnya terkirim ke model sebagai frame. Tolak berkas yang kepalanya teks-playlist."""
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(64).lstrip(b"\xef\xbb\xbf \t\r\n").lower()
+    except OSError:
+        return False
+    return not head.startswith(_FF_TEXT_HEADS)
+
+
 def _ffmpeg_frames(path, n: int = 6, side: int = 768) -> list[str]:
     """Cadangan kalau Chromium di overlay tidak bisa memutar video (mis. HEVC): ambil frame dengan ffmpeg kalau terpasang."""
     ff, fp = shutil.which("ffmpeg"), shutil.which("ffprobe")
     if not ff or not fp:
         return []
+    if not _media_header_ok(path):   # v112
+        return []
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
-        r = subprocess.run([fp, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+        r = subprocess.run([fp, "-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
                            capture_output=True, text=True, timeout=20, creationflags=flags)
         dur = float(r.stdout.strip() or 0)
     except Exception:
@@ -3337,7 +3448,7 @@ def _ffmpeg_frames(path, n: int = 6, side: int = 768) -> list[str]:
     for i in range(count):
         t = dur * (i + 0.5) / count
         try:
-            r = subprocess.run([ff, "-v", "error", "-ss", f"{t:.2f}", "-i", str(path), "-frames:v", "1",
+            r = subprocess.run([ff, "-v", "error", "-protocol_whitelist", "file,pipe", "-ss", f"{t:.2f}", "-i", str(path), "-frames:v", "1",
                                 "-vf", f"scale='min({side},iw)':-2", "-q:v", "5", "-f", "image2pipe", "-vcodec", "mjpeg", "-"],
                                capture_output=True, timeout=40, creationflags=flags)
         except Exception:
@@ -3438,6 +3549,8 @@ async def handle_user_text(ws: WebSocket, client: httpx.AsyncClient, history: li
     if images and not auto:   # komentar otomatis: screenshot tidak ditulis ke disk
         save_screen(history, images[0])
     sys_prompt = SYSTEM_PROMPT + realtime_note() + mood_note(mood) + memory_block()
+    if images and not auto:   # v109
+        sys_prompt += IMAGE_RULES
     use_thoughts = THOUGHTS_ON and not auto   # v40
     if use_thoughts:
         sys_prompt += THOUGHT_RULES
@@ -3469,9 +3582,12 @@ async def handle_user_text(ws: WebSocket, client: httpx.AsyncClient, history: li
     if isinstance(user_content, str) and history.screen.startswith("Layar barusan diterjemahkan") and not auto:
         # v78: jawaban lama yang ngarang ada di riwayat dan ditiru model; tempel teks terjemahan LANGSUNG di pesan ini
         user_content += "\n\n(Catatan sistem, abaikan jawabanmu sebelumnya soal isi layar kalau berbeda. " + history.screen + ")"
+    _fmt_hint = "\n\n(Ingat: balas hanya baris berformat [emosi] kalimat Jepang ||| arti Indonesia" + (
+        "; biasanya diawali satu baris [thought] bisikan hati." if use_thoughts else ".") + ")"
     if isinstance(user_content, str):   # v29: pengingat format di giliran terakhir, tidak ikut tersimpan di riwayat
-        user_content += "\n\n(Ingat: balas hanya baris berformat [emosi] kalimat Jepang ||| arti Indonesia" + (
-            "; biasanya diawali satu baris [thought] bisikan hati." if use_thoughts else ".") + ")"
+        user_content += _fmt_hint
+    elif user_content and isinstance(user_content[0], dict) and user_content[0].get("type") == "text":
+        user_content[0]["text"] += _fmt_hint   # v109: pesan bergambar juga dapat pengingat format
     messages = [{"role": "system", "content": sys_prompt}] + history + [
         {"role": "user", "content": user_content}
     ]

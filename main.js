@@ -94,6 +94,7 @@ const ACCT_DEFAULT = { akun: [
   { nama: 'google', link: null, partisi: 'persist:fase0' },   // memakai login hasil uji fase 0
   null, null, null,
 ] };
+let webLastCloseWhy = '';   // diagnostik /tanya: siapa terakhir melepas panel
 let webPanel = null, webAcct = null, webLast = 1, webExtra = 0, webHover = false, lastIgnoreReq = true;
 const WEB_OFF_X = -(WEB_W_MAX + WEB_MARGIN);   // di luar tepi kiri jendela (terpotong): posisi awal / akhir animasi
 let webX = WEB_MARGIN, webAnimIv = null, webClosing = false, webOpenT = null;
@@ -376,9 +377,14 @@ function parkWebView(full) {
   for (const cw of [...webPopups]) { try { if (!cw.isDestroyed()) cw.close(); } catch { /* abaikan */ } }
   if (!webPanel) return;
   const v = webPanel, a = webAcct; webPanel = null;
+  webLastCloseWhy = 'park <- ' + String(new Error().stack).split('\n').slice(2, 5).map((x) => x.trim().replace(/\(.*[\\/]/, '(')).join(' <- '); if (webBusy) console.warn('Chrome: panel dilepas saat tugas berjalan:', webLastCloseWhy);
+  let audible = false;   // v114: tab yang sedang bersuara (lagu / video) tetap bersuara saat panel disembunyikan; tab yang diam tetap dibisukan
+  try { audible = !v.__dead && !v.webContents.isDestroyed() && v.webContents.isCurrentlyAudible(); } catch { /* abaikan */ }
   try { if (win && !win.isDestroyed()) win.contentView.removeChildView(v); } catch { /* abaikan */ }
   if (v.__dead || v.webContents.isDestroyed() || !a) { destroyWebView(v, a); return; }
-  try { v.webContents.setAudioMuted(true); } catch { /* abaikan */ }
+  try { v.webContents.setAudioMuted(!audible); } catch { /* abaikan */ }
+  try { if (audible && typeof v.webContents.setBackgroundThrottling === 'function') v.webContents.setBackgroundThrottling(false); } catch { /* abaikan */ }   // pemutar tidak tersendat saat tersembunyi
+  if (audible) console.log('Chrome: tab ' + a.nama + ' tetap bersuara di latar belakang.');
   webParked.delete(a.partisi); webParked.set(a.partisi, { view: v, acct: a });
   while (webParked.size > (full ? WEB_KEEP : WEB_KEEP - 1)) {   // full = tidak ada tab aktif lagi (tutup panel)
    
@@ -398,6 +404,7 @@ function disposeWebView() {
   webParked.clear();
   if (!webPanel) return;
   const v = webPanel; webPanel = null;
+  webLastCloseWhy = 'dispose <- ' + String(new Error().stack).split('\n').slice(2, 5).map((x) => x.trim().replace(/\(.*[\\/]/, '(')).join(' <- '); if (webBusy) console.warn('Chrome: panel dibuang saat tugas berjalan:', webLastCloseWhy);
   destroyWebView(v, webAcct);
 }
 // Fase 4: keadaan panel dikirim ke renderer untuk pil akun di dock (nomor + nama akun aktif, chip akun lain, tombol tutup).
@@ -430,7 +437,9 @@ function closeWebPanel(reason, now) {
     return;
   }
   if (webClosing) return;
-  if (reason === 'sembunyi') parkWebView(true); else disposeWebView();   // sembunyi: tab tetap hidup (parkir); tutup / hemat / reset membuang semua
+  let audibleNow = false; try { audibleNow = !!webPanel && !webPanel.webContents.isDestroyed() && webPanel.webContents.isCurrentlyAudible(); } catch { /* abaikan */ }
+  // v117: ✕ / tutup saat tugas berjalan atau musik sedang main = disembunyikan (tetap hidup / bersuara). Tutup lagi saat tidak ada yang berjalan = dibuang.
+  if (reason === 'sembunyi' || ((webBusy || audibleNow) && reason !== 'hemat' && reason !== 'reset' && reason !== 'tutup')) parkWebView(true); else disposeWebView();   // v122: 'tutup' (✕ dan /chrome tutup) selalu membuang SEMUA tab, juga yang sedang bersuara atau punya tugas   // v116: ditutup saat tugas /tanya berjalan = disembunyikan supaya tugas selesai   // sembunyi: tab tetap hidup (parkir); tutup / hemat / reset membuang semua
   webAcct = null; webHover = false; webX = webHome();
   applyIgnore();
   sendWebState(reason);
@@ -525,7 +534,7 @@ function buildWebView(acct, target, switching, existing) {
 
 // Navigasi panel (panel tidak punya tombol): /chrome mundur|maju|muat|beranda, Alt+Panah kiri/kanan, F5 atau Ctrl+R, dan tombol mundur/maju mouse.
 const WEB_NAVS = { mundur: 'back', back: 'back', kembali: 'back', maju: 'forward', forward: 'forward', muat: 'reload', reload: 'reload', beranda: 'home', home: 'home' };
-const WEB_RESERVED = new Set(['sembunyi', 'hide', 'reset', 'tutup', 'close', 'daftar', 'list', 'ram', 'baca', 'elemen', 'jembatan', 'semua', 'baru', 'perintah', 'bantuan', 'help', 'ke', 'go', 'besar', 'kecil', 'ukuran', ...Object.keys(WEB_NAVS)]);
+const WEB_RESERVED = new Set(['sembunyi', 'hide', 'reset', 'tutup', 'close', 'daftar', 'list', 'ram', 'baca', 'elemen', 'jembatan', 'semua', 'baru', 'perintah', 'bantuan', 'help', 'ke', 'go', 'besar', 'kecil', 'ukuran', 'diam', 'senyap', 'klik', 'click', 'isi', 'ketik', 'type', 'enter', 'tab', 'esc', 'gulir', 'scroll', 'tunggu', 'ya', 'tidak', 'stop', 'tanya', 'cari', 'putar', 'cek', ...Object.keys(WEB_NAVS)]);
 function webNav(action) {
   if (!webPanel || webPanel.webContents.isDestroyed()) return false;
   const wc = webPanel.webContents, h = wc.navigationHistory;
@@ -595,6 +604,7 @@ async function webReadElements() {
     ...(o && o.name ? { name: String(o.name).slice(0, 40) } : {}), ...(o && o.tag && /^(input|textarea|select)$/.test(o.tag) ? { password: !!o.password } : {}),
     x: Number(o && o.x) || 0, y: Number(o && o.y) || 0,
   }));
+  webElemCache = { url: safeUrl(wc.getURL()), list: clean.map((o) => ({ tag: o.tag, text: o.text, type: o.type || '', password: !!o.password })) };   // v113: dasar nomor untuk /web klik / isi
   return { ...webReadState(), count: clean.length, elements: clean };
 }
 async function webReadShot() {
@@ -645,6 +655,453 @@ function startWebBridge() {
   bridgeSrv.on('error', (e) => { bridgeInfo = 'galat: ' + (e && e.message); console.warn('Jembatan Chrome: ' + bridgeInfo); bridgeSrv = null; });
   bridgeSrv.listen(BRIDGE_PORT, '127.0.0.1', () => { bridgeInfo = 'nyala di 127.0.0.1:' + BRIDGE_PORT + ' (baca saja, bertoken)'; console.log('Jembatan Chrome: ' + bridgeInfo); });
 }
+let webElemCache = null;   // daftar elemen terakhir (dari webReadElements): {url, list:[{tag,text,type,password}]}
+/* ---------- v113: kendali panel /chrome lewat ketikan ----------
+   /web klik 7 | isi 3 <teks> | ketik <teks> | enter | tab | esc | gulir bawah [n] | tunggu <detik> | baca | elemen
+   /web tanya claude: <pertanyaan> | cari <kata> | putar <kata>   (adapter situs: claude.ai, Google, YouTube)
+   Aturan keamanan:
+   - Aksi hanya masuk lewat IPC 'web-panel' dari jendela overlay (cek e.sender). Jembatan HTTP untuk Hermes TETAP baca saja; tidak ada rute aksi di sana.
+   - Nomor elemen diambil dari daftar terakhir (/web elemen); sebelum bertindak elemen dipindai ulang dan harus sama (tag + teks), kalau tidak aksi dibatalkan.
+   - Tidak pernah mengetik di kolom kata sandi / kode sekali pakai / kartu bayar (dicek pada elemen dan pada elemen yang sedang fokus).
+   - Klik yang tampak sensitif (kirim, bayar, hapus, login, konfirmasi) menunggu /web ya (30 detik) atau /web tidak.
+   - Adapter terkunci ke domainnya sendiri (claude.ai, google.com, youtube.com) dan batal kalau halaman pindah domain atau panel berganti / ditutup.
+   - Satu tugas adapter pada satu waktu, ada batas waktu, dan /web stop membatalkan. Log terminal hanya memuat nama aksi dan domain, tanpa teks yang diketik.
+   - Jawaban dari situs adalah DATA (untrusted): renderer membungkusnya sebagai data dan mengirimnya sebagai chat biasa, bukan tugas agen. */
+const WEB_ACT_VERBS = new Set(['klik', 'click', 'isi', 'ketik', 'type', 'enter', 'tab', 'esc', 'gulir', 'scroll', 'tunggu', 'ya', 'tidak', 'stop', 'tanya', 'cari', 'putar', 'cek']);
+const WEB_SENSITIVE_RE = /\b(bayar|beli|checkout|buy|pay|purchase|order|hapus|delete|remove|kirim|submit|send|login|log in|sign in|masuk|konfirmasi|confirm|transfer)\b/i;
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+let webConfirm = null;
+let webStopAt = 0;      // waktu /web stop terakhir (menghentikan rangkaian beberapa akun)   // {until, desc, run}
+let webBusy = null;      // {cancel, label, wc, check()}
+
+// Dipanggil dari page: elemen ke-N dengan filter yang SAMA dengan WEB_ELEMS_JS (supaya nomornya cocok); scroll = bawa ke tengah layar dulu
+const webPickJs = (n, scroll) => `(function(){try{
+var N=${n | 0},SC=${scroll ? 'true' : 'false'};
+var out=0,q=document.querySelectorAll('a[href],button,input,select,textarea,[role=button],[role=link],[contenteditable=true]');
+for(var i=0;i<q.length&&out<120;i++){var e=q[i];
+var r=e.getBoundingClientRect(); if(!r.width||!r.height)continue;
+var st=getComputedStyle(e); if(st.visibility==='hidden'||st.display==='none')continue;
+out++; if(out!==N)continue;
+if(SC){try{e.scrollIntoView({block:'center',inline:'center',behavior:'instant'})}catch(x){e.scrollIntoView()}r=e.getBoundingClientRect();}
+var tag=e.tagName.toLowerCase(),type=(e.getAttribute('type')||'').toLowerCase();
+var ed=(e.isContentEditable||tag==='input'||tag==='textarea'||tag==='select');
+var t=String((ed?'':e.innerText)||e.getAttribute('aria-label')||e.getAttribute('title')||e.getAttribute('placeholder')||e.getAttribute('name')||'').replace(/\\s+/g,' ').trim().slice(0,80);
+var ac=String(e.getAttribute('autocomplete')||'').toLowerCase();
+return {tag:tag,type:type,text:t,editable:!!ed,secret:(type==='password'||/cc-|one-time-code|current-password|new-password/.test(ac)),x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};
+}return null}catch(e){return null}})()`;
+const WEB_ACTIVE_JS = `(function(){try{var a=document.activeElement;if(!a||a===document.body)return{ed:false};
+var t=String((a.getAttribute&&a.getAttribute('type'))||'').toLowerCase(),ac=String((a.getAttribute&&a.getAttribute('autocomplete'))||'').toLowerCase();
+return{ed:!!(a.isContentEditable||/^(input|textarea)$/i.test(a.tagName)),secret:(t==='password'||/cc-|one-time-code|current-password|new-password/.test(ac))}}catch(e){return{ed:false}}})()`;
+const webScrollJs = (dir) => `(function(){try{var d=${dir > 0 ? 1 : -1};var e=document.elementFromPoint(innerWidth/2,innerHeight/2);
+while(e&&e!==document.body&&e!==document.documentElement){var s=getComputedStyle(e);if(/(auto|scroll)/.test(s.overflowY)&&e.scrollHeight>e.clientHeight+4)break;e=e.parentElement}
+if(!e||e===document.body||e===document.documentElement)e=document.scrollingElement||document.documentElement;
+var b=e.scrollTop;e.scrollBy({top:d*Math.round(innerHeight*0.8),behavior:'instant'});
+return{moved:e.scrollTop!==b,top:Math.round(e.scrollTop),max:Math.round(e.scrollHeight-e.clientHeight)}}catch(x){return null}})()`;
+
+const webHostOf = (wc) => { try { return new URL(wc.getURL()).hostname.toLowerCase(); } catch { return ''; } };
+const hostIs = (h, d) => h === d || h.endsWith('.' + d);
+function webKey(wc, key) {
+  wc.sendInputEvent({ type: 'keyDown', keyCode: key });
+  if (key === 'Enter') wc.sendInputEvent({ type: 'char', keyCode: 'Enter' });
+  wc.sendInputEvent({ type: 'keyUp', keyCode: key });
+}
+function webClickXY(wc, x, y) {
+  try { wc.focus(); } catch { /* abaikan */ }
+  wc.sendInputEvent({ type: 'mouseMove', x, y });
+  wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+  wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+}
+const webLog = (wc, s) => console.log('Web aksi: ' + s + ' (' + (webHostOf(wc) || '?') + (webAcct ? ', akun ' + webAcct.nama : '') + ')');
+
+async function webResolve(wc, n) {
+  const cache = webElemCache;
+  if (!cache || !cache.list[n - 1]) return { err: 'Belum ada elemen nomor ' + n + ' di daftar. Ketik /web elemen dulu.' };
+  if (cache.url !== safeUrl(wc.getURL())) return { err: 'Halaman sudah berpindah sejak daftar terakhir. Ketik /web elemen lagi.' };
+  const el = await withTimeout(wc.executeJavaScript(webPickJs(n, true)), 5000);
+  if (!el) return { err: 'Elemen ' + n + ' sudah tidak ada. Ketik /web elemen lagi.' };
+  const c = cache.list[n - 1];
+  if (c.tag !== el.tag || String(c.text || '').slice(0, 40) !== String(el.text || '').slice(0, 40)) {
+    return { err: 'Elemen ' + n + ' berubah (tadi "' + (c.text || c.tag) + '", sekarang "' + (el.text || el.tag) + '"). Ketik /web elemen lagi.' };
+  }
+  return { el };
+}
+async function webClickDo(wc, n) {
+  const r = await webResolve(wc, n);
+  if (r.err) return { ok: false, msg: r.err };
+  webClickXY(wc, r.el.x, r.el.y);
+  webLog(wc, 'klik ' + n + ' <' + r.el.tag + '>');
+  return { ok: true, msg: 'Klik ' + n + (r.el.text ? ' "' + r.el.text.slice(0, 40) + '"' : ' <' + r.el.tag + '>') };
+}
+// ketik ke elemen yang sedang fokus; ditolak kalau kolom rahasia / bukan kolom isian
+async function webTypeFocused(wc, text) {
+  const a = await withTimeout(wc.executeJavaScript(WEB_ACTIVE_JS), 3000);
+  if (!a || !a.ed) return { ok: false, msg: 'Tidak ada kolom isian yang aktif. Pakai /web isi <nomor> <teks> (nomor dari /web elemen).' };
+  if (a.secret) return { ok: false, msg: 'Itu kolom kata sandi / kode / kartu. Iris tidak mengetik di sana; isi sendiri di panel.' };
+  wc.insertText(String(text).slice(0, 2000));
+  webLog(wc, 'ketik ' + String(text).length + ' karakter');
+  return { ok: true, msg: 'Diketik (' + String(text).length + ' karakter).' };
+}
+async function webWaitLoad(wc, ctl, ms) {
+  const t0 = Date.now();
+  await sleepMs(300);
+  while (Date.now() - t0 < ms) { ctl.check(); if (!wc.isLoading()) break; await sleepMs(200); }
+  await sleepMs(900);
+}
+async function webGoto(wc, ctl, url) {
+  if (!webPanelUrlOk(url)) throw new Error('alamat ditolak');
+  wc.loadURL(url).catch(() => {});
+  await webWaitLoad(wc, ctl, 25000);
+  ctl.armed = true;   // sejak halaman adapter termuat, pindah domain = batal
+}
+async function webRun(label, domain, fn) {
+  let wc; try { wc = webReadReady(); } catch { return { ok: false, msg: 'Panel belum dibuka. Ketik /chrome dulu (pilih akun yang sudah login).' }; }
+  if (webBusy) return { ok: false, msg: 'Masih mengerjakan: ' + webBusy.label + '. Ketik /web stop untuk membatalkan.' };
+  const ctl = { cancel: false, armed: false, label, wc, check() {
+    if (ctl.cancel) throw new Error('dibatalkan');
+    if (ctl.wc.isDestroyed()) throw new Error('panel ditutup (tab dibuang)');
+    // v116: panel disembunyikan / diganti akun = tab diparkir tapi masih hidup, tugas jalan terus di latar belakang
+    const alive = webPanel ? webPanel.webContents === ctl.wc : [...webParked.values()].some((p) => p.view.webContents === ctl.wc);
+    if (!alive) throw new Error('panel berganti atau ditutup (' + (webLastCloseWhy || 'tidak diketahui') + ')');
+    if (domain && ctl.armed && webHostOf(ctl.wc) && !hostIs(webHostOf(ctl.wc), domain)) throw new Error('halaman pindah domain (' + webHostOf(ctl.wc) + '), dibatalkan');
+  } };
+  webBusy = ctl;
+  try { if (domain === 'claude.ai' && typeof wc.setBackgroundThrottling === 'function') wc.setBackgroundThrottling(false); } catch { /* abaikan */ }
+  try { return await fn(wc, ctl); } catch (e) { return { ok: false, msg: 'Gagal (' + label + '): ' + String((e && e.message) || e) }; } finally { if (webBusy === ctl) webBusy = null; try { if (domain === 'claude.ai' && !wc.isDestroyed() && typeof wc.setBackgroundThrottling === 'function' && !wc.isCurrentlyAudible()) wc.setBackgroundThrottling(true); } catch { /* abaikan */ } }
+}
+
+// ---- adapter: claude.ai ----
+const CLAUDE_EDITOR_JS = `(function(){var e=document.querySelector('div.ProseMirror[contenteditable="true"],div[contenteditable="true"][role="textbox"],textarea');if(!e)return false;e.focus();return true})()`;
+const CLAUDE_SEND_JS = `(function(){var b=document.querySelector('button[aria-label*="Send" i],button[aria-label*="Kirim" i],button[data-testid*="send" i]');if(!b||b.disabled)return null;var r=b.getBoundingClientRect();if(!r.width)return null;return{x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)}})()`;
+// v118: kirim ulang lewat klik JS, HANYA kalau kotak prompt masih berisi teks (artinya pesan belum terkirim; kalau sudah terkirim kotaknya kosong, jadi tidak mungkin dobel)
+const CLAUDE_RETRY_JS = `(function(){var e=document.querySelector('div.ProseMirror[contenteditable="true"],div[contenteditable="true"][role="textbox"],textarea');if(!e)return 'noeditor';if(!String(e.innerText||e.value||'').trim())return 'empty';var b=document.querySelector('button[aria-label*="Send" i],button[aria-label*="Kirim" i],button[data-testid*="send" i]');if(!b||b.disabled)return 'nobutton';b.click();return 'clicked'})()`;
+const CLAUDE_STATE_JS = `(function(){var stop=!!document.querySelector('button[aria-label*="Stop" i],button[aria-label*="Berhenti" i]');
+var s=['.font-claude-response','[data-testid="assistant-message"]','div[data-is-streaming]'],t='';
+for(var i=0;i<s.length;i++){var l=document.querySelectorAll(s[i]);if(l.length){t=String(l[l.length-1].innerText||'').trim();if(t)break}}
+return{stop:stop,len:t.length,text:t.slice(0,6000)}})()`;
+async function webAskClaude(wc, ctl, q) {
+  await webGoto(wc, ctl, 'https://claude.ai/new');
+  ctl.check();
+  if (/\/(login|logout|signup)/i.test(new URL(wc.getURL()).pathname)) throw new Error('akun ini belum login di claude.ai. Login dulu lewat /chrome, lalu ulangi');
+  let ready = false;
+  for (let i = 0; i < 30 && !ready; i++) { ctl.check(); ready = await withTimeout(wc.executeJavaScript(CLAUDE_EDITOR_JS), 3000).catch(() => false); if (!ready) await sleepMs(500); }
+  if (!ready) throw new Error('kotak prompt claude.ai tidak ditemukan (tampilan situs mungkin berubah)');
+  const act = await withTimeout(wc.executeJavaScript(WEB_ACTIVE_JS), 3000);
+  if (!act || !act.ed || act.secret) throw new Error('kolom prompt tidak aman / tidak aktif');
+  try { wc.selectAll(); wc.delete(); } catch { /* abaikan */ }   // v118: buang draf sisa (percobaan sebelumnya yang gagal terkirim) supaya pertanyaan tidak dobel
+  await sleepMs(150);
+  wc.insertText(q);
+  webLog(wc, 'tanya claude ' + q.length + ' karakter');
+  await sleepMs(500);
+  const send = await withTimeout(wc.executeJavaScript(CLAUDE_SEND_JS), 3000).catch(() => null);
+  if (send) webClickXY(wc, send.x, send.y); else webKey(wc, 'Enter');
+  // tunggu: mulai (tombol Stop muncul / jawaban ada), lalu selesai (Stop hilang dan teks stabil 2 kali berturut-turut)
+  const t0 = Date.now(); let started = false, retried = false, calm = 0, last = -1, st = null;
+  while (Date.now() - t0 < 180000) {
+    ctl.check();
+    await sleepMs(700);
+    st = await withTimeout(wc.executeJavaScript(CLAUDE_STATE_JS), 4000).catch(() => null);
+    if (!st) continue;
+    if (st.stop || st.len > 0) started = true;
+    if (!started && !retried && Date.now() - t0 > 6000) { retried = true; const rr = await withTimeout(wc.executeJavaScript(CLAUDE_RETRY_JS), 3000).catch(() => ''); webLog(wc, 'kirim ulang: ' + rr); }
+    if (!started && Date.now() - t0 > 25000) throw new Error('pesan tampaknya tidak terkirim (tidak ada tanda jawaban setelah 25 detik)');
+    if (started && !st.stop && st.len > 0 && st.len === last) calm++; else calm = 0;
+    last = st.len;
+    if (calm >= 2) break;
+  }
+  if (!st || !st.text) throw new Error('jawaban tidak terbaca (tampilan claude.ai mungkin berubah) atau waktu habis');
+  return { ok: true, msg: 'Claude menjawab (' + st.len + ' karakter).', page: { site: 'claude', question: q, text: st.text, truncated: st.len > st.text.length } };
+}
+// ---- adapter: Google ----
+const GOOGLE_RESULTS_JS = `(function(){var r=document.querySelector('#search')||document.querySelector('#rso')||document.body;return String(r.innerText||'').replace(/\\n{3,}/g,'\\n\\n').trim().slice(0,5000)})()`;
+async function webSearchGoogle(wc, ctl, q) {
+  await webGoto(wc, ctl, 'https://www.google.com/search?q=' + encodeURIComponent(q));
+  ctl.check();
+  const text = await withTimeout(wc.executeJavaScript(GOOGLE_RESULTS_JS), 5000).catch(() => '');
+  if (!text || text.length < 40) throw new Error('hasil pencarian kosong (mungkin halaman verifikasi / persetujuan Google; cek panelnya)');
+  webLog(wc, 'cari google');
+  return { ok: true, msg: 'Hasil pencarian Google dibaca.', page: { site: 'google', question: q, text, truncated: false } };
+}
+// ---- adapter: YouTube (buka hasil pertama) ----
+const YT_FIRST_JS = `(function(){var l=[].slice.call(document.querySelectorAll('ytd-video-renderer a#video-title'));for(var i=0;i<l.length;i++){var h=String(l[i].href||'');if(/\\/watch\\?v=/.test(h))return{href:h,title:String(l[i].getAttribute('title')||l[i].innerText||'').trim().slice(0,120)}}return null})()`;
+async function webPlayYoutube(wc, ctl, q) {
+  await webGoto(wc, ctl, 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q));
+  let hit = null;
+  for (let i = 0; i < 24 && !hit; i++) { ctl.check(); hit = await withTimeout(wc.executeJavaScript(YT_FIRST_JS), 3000).catch(() => null); if (!hit) await sleepMs(500); }
+  if (!hit) throw new Error('tidak ada hasil video yang terbaca');
+  let u; try { u = new URL(hit.href); } catch { throw new Error('alamat video tidak valid'); }
+  if (!hostIs(u.hostname.toLowerCase(), 'youtube.com') || !webPanelUrlOk(u.href)) throw new Error('alamat video ditolak');
+  webLog(wc, 'putar youtube');
+  wc.loadURL(u.href).catch(() => {});
+  try { wc.setAudioMuted(false); if (typeof wc.setBackgroundThrottling === 'function') wc.setBackgroundThrottling(false); } catch { /* abaikan */ }   // v117: panel disembunyikan di tengah tugas -> tab diparkir dalam keadaan bisu; buka bisunya
+  return { ok: true, msg: 'Memutar: ' + (hit.title || 'video pertama') };
+}
+
+// Pindah ke akun itu (kalau belum tampil) dan tunggu panelnya benar-benar terbentuk. Tab lama yang sedang bersuara tetap bersuara (lihat parkWebView).
+async function webEnsureAccount(acct, target) {
+  if (!acct) throw new Error('akun tidak ada');
+  if (!win || win.isDestroyed()) throw new Error('jendela overlay tidak tersedia');
+  const here = () => webPanel && !webClosing && !webOpenT && webAcct && webAcct.partisi === acct.partisi && !webPanel.webContents.isDestroyed();
+  if (here()) return;
+  openWebPanel(acct, target || 'https://claude.ai/new', false);
+  const t0 = Date.now();
+  while (Date.now() - t0 < 15000) { await sleepMs(250); if (here()) return; }
+  throw new Error('panel akun ' + acct.nama + ' tidak terbuka');
+}
+// v115: /tanya, /cari, /putar membuka panel sendiri kalau belum terbuka (tanpa /chrome dulu)
+const webIsClaudeAcct = (a) => { let h = ''; try { h = new URL((a && a.link) || '').hostname; } catch { /* abaikan */ } return !!a && (/^c\d+$/.test(a.nama) || /(^|\.)claude\.ai$/i.test(h)); };   // v119
+// v120: setelah tugas selesai, panel yang terlihat kembali ke tab semula (kalau panel masih terbuka; kalau pengguna menyembunyikannya, dibiarkan)
+function webRestoreTab(prev) {
+  try {
+    if (!prev || !win || win.isDestroyed() || !webPanelIsUp()) return;
+    if (webAcct && webAcct.partisi === prev.partisi) return;
+    openWebPanel(prev, prev.link || NEWTAB_URL, true);
+  } catch { /* abaikan */ }
+}
+const webPanelIsUp = () => !!webPanel && !webClosing && !webOpenT && !webPanel.webContents.isDestroyed();
+async function webAutoOpen(target) {
+  if (webPanelIsUp()) return;
+  const L = loadAccounts(); if (L.error) throw new Error(L.error);
+  const list = L.akun || [];
+  const last = list[webLast - 1];   // v119: akun non-claude diutamakan, supaya /tanya c1 tidak menimpa tab musik / pencarian
+  const acct = (last && !webIsClaudeAcct(last) ? last : null) || list.find((a) => a && !webIsClaudeAcct(a)) || last || list.find(Boolean);
+  if (!acct) throw new Error('belum ada akun. Buat dengan: /akun tambah <nama> <link awal>');
+  await webEnsureAccount(acct, target);
+}
+// v118: /web cek [claude|google|youtube] = uji selector adapter tanpa mengirim apa pun; webRunRetry = satu kali coba ulang otomatis untuk kegagalan sementara
+const CLAUDE_CHECK_JS = `(function(){function q(s){return document.querySelectorAll(s).length}return{editor:q('div.ProseMirror[contenteditable="true"],div[contenteditable="true"][role="textbox"],textarea'),send:q('button[aria-label*="Send" i],button[aria-label*="Kirim" i],button[data-testid*="send" i]')}})()`;
+const CLAUDE_DRAFT_LEN_JS = `(function(){var e=document.querySelector('div.ProseMirror,textarea');return e?String(e.innerText||e.value||'').trim().length:0})()`;
+async function webRunRetry(label, domain, fn) {
+  const rx = domain === 'claude.ai' ? /tidak terkirim|kotak prompt/i : domain === 'youtube.com' ? /tidak ada hasil video/i : null;
+  const t0 = Date.now();
+  let r = await webRun(label, domain, fn);
+  if (rx && !r.ok && rx.test(String(r.msg || '')) && webStopAt <= t0) {
+    console.log('Web aksi: coba ulang (' + label + ')');
+    await sleepMs(1500);
+    const r2 = await webRun(label, domain, fn);
+    if (r2.ok) { r2.msg = String(r2.msg || '') + ' (berhasil di percobaan ke-2)'; r = r2; }
+    else if (!/^Panel belum dibuka/.test(String(r2.msg || ''))) r = r2;
+  }
+  return r;
+}
+async function webCheck(args) {
+  const site = String((args && args[0]) || 'claude').toLowerCase(), accName = String((args && args[1]) || '').toLowerCase();
+  if (site === 'semua' || site === 'all') return webCheckAll();
+  if (!['claude', 'google', 'youtube'].includes(site)) return { ok: false, msg: 'Format: /web cek [claude [akun]|google|youtube|semua]' };
+  const wasUp = webPanelIsUp(), prevAcct = wasUp ? webAcct : null;
+  const target = site === 'google' ? 'https://www.google.com/' : site === 'youtube' ? 'https://www.youtube.com/' : undefined;
+  try {
+    if (site === 'claude') {   // v119: pakai akun claude (c#) yang sudah login, bukan akun yang kebetulan terbuka
+      const L = loadAccounts(); if (L.error) return { ok: false, msg: L.error };
+      const accts = (L.akun || []).filter(Boolean);
+      let ca = null;
+      if (accName) { ca = accts.find((a) => a.nama === accName); if (!ca) return { ok: false, msg: 'Akun "' + accName + '" tidak ada. Format: /web cek claude [akun]' }; }
+      else if (webPanelIsUp() && webAcct && webIsClaudeAcct(webAcct)) ca = webAcct;
+      else ca = accts.find(webIsClaudeAcct);
+      if (!ca) return { ok: false, msg: 'Belum ada akun claude (c1, c2, ...). Buat dengan: /akun tambah c1 https://claude.ai' };
+      await webEnsureAccount(ca);
+    } else await webAutoOpen(target);
+  } catch (e) { return { ok: false, msg: 'Gagal membuka panel: ' + String((e && e.message) || e) }; }
+  const mk = (ok) => (ok ? '✔ ' : '✘ ');
+  const domain = site === 'claude' ? 'claude.ai' : site === 'google' ? 'google.com' : 'youtube.com';
+  const r = await webRun('cek ' + site, domain, async (wc, ctl) => {
+    const lines = []; let ok = true;
+    const who = webAcct ? ' (akun ' + webAcct.nama + ')' : '';
+    if (site === 'claude') {
+      await webGoto(wc, ctl, 'https://claude.ai/new');
+      ctl.check();
+      const path = new URL(wc.getURL()).pathname;
+      if (/\/(login|logout|signup)/i.test(path)) return { ok: false, msg: 'Cek claude.ai' + who + ': akun ini belum login (halaman ' + path + '). Buka akunnya dengan /chrome ' + (webAcct ? webAcct.nama : '<akun>') + ' lalu login di claude.ai, atau coba akun lain: /web cek claude <akun>.' };
+      let c = null;
+      for (let i = 0; i < 30; i++) { ctl.check(); c = await withTimeout(wc.executeJavaScript(CLAUDE_CHECK_JS), 3000).catch(() => null); if (c && c.editor) break; await sleepMs(500); }
+      lines.push(mk(!!(c && c.editor)) + 'kotak prompt' + (c && c.editor ? ' (' + c.editor + ')' : ' TIDAK ditemukan'));
+      if (!(c && c.editor)) ok = false;
+      else {
+        await withTimeout(wc.executeJavaScript(CLAUDE_EDITOR_JS), 3000).catch(() => false);
+        const act = await withTimeout(wc.executeJavaScript(WEB_ACTIVE_JS), 3000).catch(() => null);
+        if (act && act.ed && !act.secret) {
+          wc.insertText('x');   // hanya untuk memunculkan tombol kirim; TIDAK dikirim, lalu dihapus lagi
+          await sleepMs(600);
+          const c2 = await withTimeout(wc.executeJavaScript(CLAUDE_CHECK_JS), 3000).catch(() => null);
+          try { wc.selectAll(); wc.delete(); } catch { /* abaikan */ }
+          await sleepMs(200);
+          const left = await withTimeout(wc.executeJavaScript(CLAUDE_DRAFT_LEN_JS), 3000).catch(() => 0);
+          const hasSend = !!(c2 && c2.send);
+          lines.push(mk(hasSend) + 'tombol kirim' + (hasSend ? ' (muncul setelah mengetik; tidak dikirim)' : ' TIDAK ditemukan (Iris akan memakai Enter)'));
+          if (left > 0) lines.push('⚠ sisa draf di kotak prompt: ' + left + ' karakter');
+        } else { lines.push('✘ kolom prompt tidak bisa difokus'); ok = false; }
+      }
+      lines.push('• teks jawaban dan tombol Stop hanya bisa diuji saat benar-benar bertanya (/tanya)');
+    } else if (site === 'google') {
+      await webGoto(wc, ctl, 'https://www.google.com/search?q=test');
+      ctl.check();
+      const text = await withTimeout(wc.executeJavaScript(GOOGLE_RESULTS_JS), 5000).catch(() => '');
+      ok = !!text && text.length >= 40;
+      lines.push(mk(ok) + 'hasil pencarian terbaca (' + (text ? text.length : 0) + ' karakter)' + (ok ? '' : ': mungkin halaman verifikasi / persetujuan Google'));
+    } else {
+      await webGoto(wc, ctl, 'https://www.youtube.com/results?search_query=test');
+      let hit = null;
+      for (let i = 0; i < 24 && !hit; i++) { ctl.check(); hit = await withTimeout(wc.executeJavaScript(YT_FIRST_JS), 3000).catch(() => null); if (!hit) await sleepMs(500); }
+      ok = !!hit;
+      lines.push(mk(ok) + 'hasil video pertama' + (ok ? ': ' + String(hit.title || '').slice(0, 60) : ' TIDAK terbaca'));
+    }
+    return { ok, msg: 'Cek ' + domain + who + ':\n' + lines.join('\n') };
+  });
+  if (!wasUp && webPanel && !webBusy) closeWebPanel('sembunyi'); else if (wasUp && !webBusy) webRestoreTab(prevAcct);
+  return r;
+}
+// v120: /web cek semua = status login tiap akun claude (c1, c2, ...), satu per satu; tidak mengirim apa pun
+async function webCheckAll() {
+  const L = loadAccounts(); if (L.error) return { ok: false, msg: L.error };
+  const accts = (L.akun || []).filter(Boolean).filter(webIsClaudeAcct);
+  if (!accts.length) return { ok: false, msg: 'Belum ada akun claude (c1, c2, ...). Buat dengan: /akun tambah c1 https://claude.ai' };
+  if (webBusy) return { ok: false, msg: 'Masih mengerjakan: ' + webBusy.label + '. Ketik /web stop untuk membatalkan.' };
+  const wasUp = webPanelIsUp(), prevAcct = wasUp ? webAcct : null, started = Date.now();
+  const lines = []; let allOk = true;
+  for (const a of accts.slice(0, 10)) {
+    if (webStopAt > started) { lines.push('• dihentikan'); allOk = false; break; }
+    try { await webEnsureAccount(a); } catch (e) { lines.push('⚠ ' + a.nama + ': ' + String((e && e.message) || e)); allOk = false; continue; }
+    const r = await webRun('cek ' + a.nama, 'claude.ai', async (wc, ctl) => {
+      await webGoto(wc, ctl, 'https://claude.ai/new');
+      ctl.check();
+      if (/\/(login|logout|signup)/i.test(new URL(wc.getURL()).pathname)) return { ok: true, state: 'login' };
+      let c = null;
+      for (let i = 0; i < 20; i++) { ctl.check(); c = await withTimeout(wc.executeJavaScript(CLAUDE_CHECK_JS), 3000).catch(() => null); if (c && c.editor) break; await sleepMs(500); }
+      return { ok: true, state: c && c.editor ? 'ok' : 'noeditor' };
+    });
+    if (!r.ok) { lines.push('⚠ ' + a.nama + ': ' + String(r.msg || 'gagal').replace(/^Gagal \(.*?\): /, '')); allOk = false; }
+    else if (r.state === 'ok') lines.push('✔ ' + a.nama + ': sudah login, siap dipakai');
+    else if (r.state === 'login') { lines.push('✘ ' + a.nama + ': belum login (buka dengan /chrome ' + a.nama + ' lalu login)'); allOk = false; }
+    else { lines.push('⚠ ' + a.nama + ': halaman terbuka tapi kotak prompt tidak ditemukan'); allOk = false; }
+  }
+  if (!wasUp && webPanel && !webBusy) closeWebPanel('sembunyi'); else if (wasUp && !webBusy) webRestoreTab(prevAcct);
+  return { ok: allOk, msg: 'Status akun claude:\n' + lines.join('\n') };
+}
+async function webAct(verb, args) {
+  const rest = args.join(' ').trim();
+  if (verb === 'stop') {
+    const had = !!webBusy || !!webConfirm;
+    if (webBusy) webBusy.cancel = true;
+    webStopAt = Date.now();
+    webConfirm = null;
+    return { ok: true, msg: had ? 'Dibatalkan.' : 'Tidak ada tugas yang berjalan.' };
+  }
+  if (verb === 'ya' || verb === 'tidak') {
+    const p = webConfirm; webConfirm = null;
+    if (!p || Date.now() > p.until) return { ok: false, msg: 'Tidak ada aksi yang menunggu persetujuan (batas 30 detik).' };
+    if (verb === 'tidak') return { ok: true, msg: 'Dibatalkan: ' + p.desc };
+    try { return await p.run(); } catch (e) { return { ok: false, msg: 'Gagal: ' + String((e && e.message) || e) }; }
+  }
+  if (verb === 'tunggu') {
+    const s = Math.max(0.2, Math.min(30, parseFloat(args[0]) || 1));
+    await sleepMs(s * 1000);
+    return { ok: true };
+  }
+  if (verb === 'tanya') {
+    // /tanya claude: <teks> (akun yang sedang terbuka) | /tanya c3: <teks> | /tanya c1 c3: <teks> | /tanya semua: <teks>
+    if (webBusy) return { ok: false, msg: 'Masih mengerjakan: ' + webBusy.label + '. Ketik /web stop untuk membatalkan.' };
+    const L = loadAccounts();
+    if (L.error) return { ok: false, msg: L.error };
+    const accts = (L.akun || []).filter(Boolean);
+    const byName = new Map(accts.map((a) => [a.nama, a]));
+    const isClaudeAcct = (a) => { let h = ''; try { h = new URL(a.link || '').hostname; } catch { /* abaikan */ } return /^c\d+$/.test(a.nama) || /(^|\.)claude\.ai$/i.test(h); };
+    const toks = rest.split(/\s+/).filter(Boolean), targets = [];
+    let i = 0;
+    while (i < toks.length) {
+      const raw = toks[i], w = raw.replace(/[:：,;]+$/, '').toLowerCase();
+      if (w === 'claude' || w === 'semua' || byName.has(w)) {
+        if (w === 'semua') accts.filter(isClaudeAcct).forEach((a) => targets.push(a.nama)); else targets.push(w);
+        i++;
+        if (/[:：]$/.test(raw)) break;
+      } else break;
+    }
+    const q = toks.slice(i).join(' ').replace(/\s+/g, ' ').trim().slice(0, 4000);
+    const list = [...new Set(targets)].slice(0, 5);
+    if (!list.length || !q) return { ok: false, msg: 'Format: /tanya <akun>: <pertanyaan>\nAkun: ' + (accts.filter(isClaudeAcct).map((a) => a.nama).join(', ') || '(belum ada akun c1, c2, ...)') + ', claude (akun yang sedang terbuka), atau semua.\nContoh: /tanya c3: jelaskan rekursi   |   /tanya c1 c2: bandingkan jawabannya' };
+    const started = Date.now(), pages = [], notes = [], wasUp = webPanelIsUp(), prevAcct = wasUp ? webAcct : null;
+    for (const name of list) {
+      if (webStopAt > started) { notes.push('dihentikan'); break; }
+      let label = name;
+      if (name !== 'claude') {
+        try { await webEnsureAccount(byName.get(name)); } catch (e) { notes.push(name + ': ' + String((e && e.message) || e)); continue; }
+      } else {
+        if (!webPanelIsUp()) {   // v115: 'claude' tanpa panel terbuka: pakai akun c# pertama dan buka sendiri
+          const ca = accts.find(isClaudeAcct);
+          if (!ca) { notes.push('claude: belum ada akun c1, c2, ...'); continue; }
+          try { await webEnsureAccount(ca); } catch (e) { notes.push(ca.nama + ': ' + String((e && e.message) || e)); continue; }
+        }
+        label = webAcct ? webAcct.nama : 'claude';
+      }
+      const r = await webRunRetry('tanya claude (' + label + ')', 'claude.ai', (wc, ctl) => webAskClaude(wc, ctl, q));
+      if (r.ok && r.page) { r.page.account = label; pages.push(r.page); } else notes.push(label + ': ' + String(r.msg || 'gagal').replace(/^Gagal \(.*?\): /, ''));
+    }
+    if (!wasUp && webPanel && !webBusy) closeWebPanel('sembunyi'); else if (wasUp && !webBusy) webRestoreTab(prevAcct);   // v115: dibuka otomatis -> disembunyikan lagi; v120: sudah terbuka -> kembali ke tab semula
+    if (!pages.length) return { ok: false, msg: 'Tidak ada jawaban.' + (notes.length ? '\n' + notes.join('\n') : '') };
+    return { ok: true, msg: 'Jawaban dari ' + pages.map((p) => p.account).join(', ') + '.' + (notes.length ? '\nGagal: ' + notes.join(' | ') : ''), pages };
+  }
+  if (verb === 'cek') return webCheck(args);
+  if (verb === 'cari') {
+    if (!rest) return { ok: false, msg: 'Format: /cari <kata pencarian>' };
+    const wasUp = webPanelIsUp();
+    try { await webAutoOpen('https://www.google.com/'); } catch (e) { return { ok: false, msg: 'Gagal membuka panel: ' + String((e && e.message) || e) }; }
+    const r = await webRun('cari google', 'google.com', (wc, ctl) => webSearchGoogle(wc, ctl, rest.slice(0, 300)));
+    if (!wasUp && webPanel && !webBusy) closeWebPanel('sembunyi');
+    return r;
+  }
+  if (verb === 'putar') {
+    if (!rest) return { ok: false, msg: 'Format: /putar <judul atau kata kunci>' };
+    try { await webAutoOpen('https://www.youtube.com/'); } catch (e) { return { ok: false, msg: 'Gagal membuka panel: ' + String((e && e.message) || e) }; }
+    return webRunRetry('putar youtube', 'youtube.com', (wc, ctl) => webPlayYoutube(wc, ctl, rest.slice(0, 200)));   // panel dibiarkan terbuka supaya video tetap bersuara
+  }
+  // ---- aksi langsung di halaman yang sedang terbuka ----
+  let wc; try { wc = webReadReady(); } catch { return { ok: false, msg: 'Panel belum dibuka. Ketik /chrome dulu.' }; }
+  if (webBusy) return { ok: false, msg: 'Masih mengerjakan: ' + webBusy.label + '. Ketik /web stop untuk membatalkan.' };
+  try {
+    if (verb === 'klik' || verb === 'click') {
+      const n = parseInt(args[0], 10);
+      if (!(n >= 1 && n <= 120)) return { ok: false, msg: 'Format: /web klik <nomor>   (nomor dari /web elemen)' };
+      const r = await webResolve(wc, n);
+      if (r.err) return { ok: false, msg: r.err };
+      const label = r.el.text || r.el.tag;
+      if (r.el.type === 'submit' || WEB_SENSITIVE_RE.test(label)) {
+        webConfirm = { until: Date.now() + 30000, desc: 'klik ' + n + ' "' + label.slice(0, 40) + '"', run: () => webClickDo(wc, n) };
+        return { ok: true, msg: '⚠ Elemen ' + n + ' "' + label.slice(0, 40) + '" tampak sensitif (kirim / bayar / hapus / login). Ketik /web ya dalam 30 detik untuk melanjutkan, atau /web tidak untuk batal.' };
+      }
+      return await webClickDo(wc, n);
+    }
+    if (verb === 'isi') {
+      const n = parseInt(args[0], 10), text = args.slice(1).join(' ');
+      if (!(n >= 1 && n <= 120) || !text) return { ok: false, msg: 'Format: /web isi <nomor> <teks>   (nomor dari /web elemen)' };
+      const r = await webResolve(wc, n);
+      if (r.err) return { ok: false, msg: r.err };
+      if (r.el.secret) return { ok: false, msg: 'Elemen ' + n + ' adalah kolom kata sandi / kode / kartu. Iris tidak mengetik di sana; isi sendiri di panel.' };
+      if (!r.el.editable) return { ok: false, msg: 'Elemen ' + n + ' bukan kolom isian.' };
+      webClickXY(wc, r.el.x, r.el.y);
+      await sleepMs(150);
+      return await webTypeFocused(wc, text);
+    }
+    if (verb === 'ketik' || verb === 'type') {
+      if (!rest) return { ok: false, msg: 'Format: /web ketik <teks>   (mengetik di kolom yang sedang aktif)' };
+      return await webTypeFocused(wc, rest);
+    }
+    if (verb === 'enter' || verb === 'tab' || verb === 'esc') {
+      try { wc.focus(); } catch { /* abaikan */ }
+      webKey(wc, verb === 'enter' ? 'Enter' : verb === 'tab' ? 'Tab' : 'Escape');
+      webLog(wc, verb);
+      return { ok: true };
+    }
+    if (verb === 'gulir' || verb === 'scroll') {
+      const w = (args[0] || 'bawah').toLowerCase();
+      const dir = /^(atas|up|naik)$/.test(w) ? -1 : 1;
+      const times = Math.max(1, Math.min(10, parseInt(args[1], 10) || 1));
+      let last = null;
+      for (let i = 0; i < times; i++) { last = await withTimeout(wc.executeJavaScript(webScrollJs(dir)), 3000); if (i < times - 1) await sleepMs(150); }
+      webLog(wc, 'gulir ' + (dir < 0 ? 'atas' : 'bawah'));
+      return last && !last.moved ? { ok: true, msg: 'Sudah di ' + (dir < 0 ? 'paling atas.' : 'paling bawah.') } : { ok: true };
+    }
+  } catch (e) { return { ok: false, msg: 'Gagal: ' + String((e && e.message) || e) }; }
+  return { ok: false, msg: 'Perintah tidak dikenal. Ketik /chrome perintah.' };
+}
+
 const CHROME_HELP = [
   'Perintah mini-browser (/chrome dan /akun):',
   '',
@@ -654,7 +1111,8 @@ const CHROME_HELP = [
   '/chrome <nama>           sama, pakai nama akun (mis. /chrome kuliah)',
   '/chrome 3 <alamat>       akun 3 tapi buka alamat lain (link awal tidak berubah)',
   '/chrome <alamat>         akun terakhir, buka alamat itu',
-  '/chrome sembunyi         sembunyikan panel, tab tiap akun tetap hidup (halaman terakhir dipertahankan, maks ' + WEB_KEEP + ' akun); tombol ➖ dan Ctrl+Alt+W sama',
+  '/chrome diam             bisukan semua tab yang tersembunyi (lagu yang tadinya tetap bersuara di latar berhenti bersuara)',
+  '/chrome sembunyi         sembunyikan panel; lagu / video yang sedang bersuara tetap terdengar; tab tiap akun tetap hidup (halaman terakhir dipertahankan, maks ' + WEB_KEEP + ' akun); tombol ➖ dan Ctrl+Alt+W sama',
   '/chrome tutup            tutup panel dan buang semua tab (hemat RAM)',
   '/chrome reset            buang SEMUA tab: semua pil kembali ke link awal (login tetap tersimpan)',
   '/chrome besar | kecil    ukuran panel (besar = 640x720, jendela ikut melebar dan memanjang ke atas); /chrome ukuran = bolak-balik',
@@ -682,10 +1140,26 @@ const CHROME_HELP = [
   '/chrome elemen           uji daftar elemen yang terlihat',
   '/chrome jembatan         status jembatan Hermes (baca saja)',
   '/chrome perintah         daftar ini',
+  '',
+  'Kendali lewat ketikan (/web = /chrome; panel harus terbuka)',
+  '/web elemen              daftar elemen bernomor (sampai 40 baris); nomornya dipakai perintah di bawah',
+  '/web klik <n>            klik elemen n (yang tampak sensitif: kirim / bayar / hapus / login menunggu /web ya)',
+  '/web isi <n> <teks>      klik kolom n lalu ketik teks (kolom kata sandi / kode / kartu ditolak)',
+  '/web ketik <teks>        ketik di kolom yang sedang aktif',
+  '/web enter | tab | esc   tekan tombol itu',
+  '/web gulir bawah|atas [kali]   gulir halaman (atau area gulir di tengah panel)',
+  '/web tunggu <detik>      jeda (berguna di /makro)',
+  '/web ya | tidak          setujui / tolak aksi sensitif yang menunggu (30 detik)',
+  '/web stop                batalkan tugas yang berjalan',
+  '/web cek [claude [akun]|google|youtube|semua]    uji adapter situs / status login semua akun claude (tidak mengirim apa pun)',
+  '/tanya <akun>: <teks>    tanya Claude lewat akun itu (c1, c2, ...; claude = akun yang sedang terbuka; beberapa akun: /tanya c1 c3: ...; semua = semua akun c#); Iris merangkum dan mengucapkan jawabannya',
+  '/cari <kata>             cari di Google, Iris merangkum hasilnya',
+  '/putar <kata>            cari di YouTube dan buka video pertama',
 ].join('\n');
 function chromeCommand(t, list) {
   const a0 = (t[0] || '').toLowerCase();
   if (a0 === 'perintah' || a0 === 'bantuan' || a0 === 'help' || a0 === '?') return { ok: true, msg: CHROME_HELP };
+  if (WEB_ACT_VERBS.has(a0)) return webAct(a0, t.slice(1));   // v113: aksi lewat ketikan (hanya dari overlay lewat IPC web-panel)
   if (WEB_NAVS[a0]) {
     if (!webPanel) return { ok: false, msg: 'Panel belum dibuka. Ketik /chrome dulu.' };
     const act = WEB_NAVS[a0];
@@ -709,7 +1183,16 @@ function chromeCommand(t, list) {
     return { ok: true, msg };
   }
   if (a0 === 'sembunyi' || a0 === 'hide') { if (!webPanel) return { ok: false, msg: 'Panel belum dibuka.' }; closeWebPanel('sembunyi'); return { ok: true }; }
-  if (a0 === 'tutup' || a0 === 'close') { closeWebPanel(); return { ok: true }; }
+  if (a0 === 'tutup' || a0 === 'close') {   // v122: ✕ = tutup semua tab (aktif + tersembunyi), musik berhenti, tugas web yang berjalan dibatalkan. Tombol – / /chrome sembunyi tetap hanya menyembunyikan.
+    if (webBusy) webBusy.cancel = true;
+    webStopAt = Date.now(); webConfirm = null;
+    if (!webPanel && !webExtra) { const n = webParked.size; disposeWebView(); sendWebState('tutup'); return { ok: true, msg: n ? 'Semua tab ditutup (' + n + ').' : 'Tidak ada tab yang terbuka.' }; }
+    closeWebPanel('tutup'); return { ok: true };
+  }
+  if (a0 === 'diam' || a0 === 'senyap') {   // v114: bisukan semua tab tersembunyi (musik di latar berhenti bersuara; tab tetap hidup)
+    let n = 0; for (const p of webParked.values()) { try { if (!p.view.webContents.isDestroyed()) { p.view.webContents.setAudioMuted(true); n++; } } catch { /* abaikan */ } }
+    return { ok: true, msg: n ? 'Tab tersembunyi dibisukan (' + n + '). Buka lagi akunnya untuk mendengar suaranya.' : 'Tidak ada tab tersembunyi.' };
+  }
   if (a0 === 'besar') return webResize(true);   // v52
   if (a0 === 'kecil') return webResize(false);
   if (a0 === 'ukuran') return webResize(!webBig);
@@ -717,7 +1200,7 @@ function chromeCommand(t, list) {
   // v51: uji lokal bacaan 5a tanpa Hermes (hasil hanya tampil di chat; teks halaman adalah data, bukan perintah)
   if (a0 === 'jembatan') return { ok: true, msg: 'Jembatan Hermes (baca saja): ' + bridgeInfo + '.' };
   if (a0 === 'baca') return webReadText(1200).then((r) => ({ ok: true, msg: 'Halaman ' + (r.host || '?') + ' | ' + (r.title || '(tanpa judul)') + ' | ' + r.chars + ' karakter' + (r.akun ? ' | akun ' + r.akun.nama : '') + '\n' + r.text.slice(0, 600) })).catch((e) => ({ ok: false, msg: 'Gagal membaca: ' + (e && e.message) }));
-  if (a0 === 'elemen') return webReadElements().then((r) => ({ ok: true, msg: r.count + ' elemen terlihat di ' + (r.host || '?') + (r.count ? ':\n' + r.elements.slice(0, 15).map((o) => o.n + '. ' + o.tag + (o.type ? '[' + o.type + ']' : '') + ' ' + (o.text || o.name || '')).join('\n') + (r.count > 15 ? '\n... (' + (r.count - 15) + ' lagi lewat jembatan)' : '') : '') })).catch((e) => ({ ok: false, msg: 'Gagal membaca: ' + (e && e.message) }));
+  if (a0 === 'elemen') return webReadElements().then((r) => ({ ok: true, msg: r.count + ' elemen terlihat di ' + (r.host || '?') + (r.count ? ':\n' + r.elements.slice(0, 40).map((o) => o.n + '. ' + o.tag + (o.type ? '[' + o.type + ']' : '') + ' ' + (o.text || o.name || '')).join('\n') + (r.count > 40 ? '\n... (' + (r.count - 40) + ' lagi lewat jembatan)' : '') : '') })).catch((e) => ({ ok: false, msg: 'Gagal membaca: ' + (e && e.message) }));
   if (a0 === 'ram') { try { return { ok: true, msg: 'Chrome: ' + webRamText() + (webAcct ? ' (akun ' + webAcct.slot + ' ' + webAcct.nama + ')' : '') }; } catch (e) { return { ok: false, msg: 'Metrik gagal: ' + (e && e.message) }; } }
   let acct = null, custom = null;
   if (!a0) { acct = list[webLast - 1] || list.find(Boolean) || null; }
@@ -2273,6 +2756,11 @@ ipcMain.handle('sys-stats', (e) => {
     const tot = os.totalmem(), free = os.freemem();
     return { ok: true, cpu: Math.max(0, Math.min(100, cpu)), ram: 100 * (1 - free / tot), usedGB: (tot - free) / 1073741824, totalGB: tot / 1073741824, uptime: os.uptime() };
   } catch { return { ok: false }; }
+});
+// v108: daftar file .vrma di assets/animations untuk /animasi (hanya nama file, tanpa path)
+ipcMain.handle('list-anims', (e) => {
+  if (!fromOverlay(e)) return [];
+  try { return fs.readdirSync(path.join(__dirname, 'assets', 'animations')).filter((f) => /^[\w .-]{1,80}\.vrma$/i.test(f)).slice(0, 300); } catch { return []; }
 });
 ipcMain.handle('idle-time', (e) => { if (!fromOverlay(e)) return 0; try { return powerMonitor.getSystemIdleTime(); } catch { return 0; } });
 ipcMain.handle('read-clipboard', (e) => fromOverlay(e) ? readClipboardPayload() : { text: '', image: null });

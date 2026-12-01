@@ -3,6 +3,10 @@
 <!-- v106: bayangan, tab palet, scrollbar bubble -->
 <!-- v104: Iris Aura + Command Palette + System Monitor di atas v103 -->
 <!-- v107: palet tidak lagi menutupi bar input -->
+<!-- v112: Holo Pop, perbaikan teks terpotong di Pengaturan dan menu (CSS saja) -->
+<!-- v109: Holo Deck, panel chat lebih futuristik (CSS saja) -->
+<!-- v110: Holo Bar, bar input disamakan dengan Holo Deck (CSS saja) -->
+<!-- v111: Holo Tiles, menu radial peta pikiran bersudut potong + lencana segi enam (CSS saja) -->
 <!-- v103: Command Deck (bar input + panel chat) di atas v102 Neural HUD (peta pikiran, panel, bubble, bar) -->
 <html lang="id">
 <head>
@@ -734,7 +738,7 @@
   #root.dockleft:not(.webopen):not(.webright) #menu { --tilt: -9deg; transform-origin: 0% 50%; }
   #menu.open { transform: perspective(900px) rotateY(var(--tilt)); animation: menuIn .28s cubic-bezier(.2, .9, .3, 1.15); }
   @keyframes menuIn { from { opacity: 0; transform: perspective(900px) rotateY(calc(var(--tilt) * 3)) translateX(-14px) scale(0.92); } to { opacity: 1; transform: perspective(900px) rotateY(var(--tilt)); } }
-  #menu.open .mi { animation: miIn .36s cubic-bezier(.2, .9, .3, 1.25) backwards, miFloat 3.4s ease-in-out .6s infinite; }
+  #menu.open .mi { animation: miIn .36s cubic-bezier(.2, .9, .3, 1.25) backwards; }   /* v108c: miFloat (naik-turun terus) dihapus, teks kartu jadi buram saat bergeser setengah piksel */
   #menu.open > .mi:nth-child(odd) { animation-duration: .36s, 3.1s; }
   #menu.open > .mi:nth-child(3n) { animation-duration: .36s, 3.8s; }
   #menu.open > .mi:nth-child(2) { animation-delay: .04s, .6s; } #menu.open > .mi:nth-child(3) { animation-delay: .08s, 1.1s; }
@@ -931,7 +935,7 @@
   }
   @keyframes miOn { 0%, 100% { box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 8px 18px rgba(0,0,0,.5), 0 0 12px rgba(var(--acc-rgb), .55); } 50% { box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 8px 18px rgba(0,0,0,.5), 0 0 26px rgba(var(--acc-rgb), .95); } }
   /* masuk: kartu "keluar" dari tubuh karakter, berurutan */
-  #menu.mind.open .mi, #menu.mind.open .tlgrp > .mi { animation: mindPop .55s cubic-bezier(.2, 1.1, .3, 1.2) backwards, miFloat 4s ease-in-out .8s infinite; }
+  #menu.mind.open .mi, #menu.mind.open .tlgrp > .mi { animation: mindPop .55s cubic-bezier(.2, 1.1, .3, 1.2) backwards; }   /* v108c: tanpa miFloat */
   #menu.mind.open > .tlgrp > .mi { animation-delay: 0s, .7s; }
   #menu.mind.open > .mi:nth-child(2) { animation-delay: .05s, 1.0s; } #menu.mind.open > .mi:nth-child(3) { animation-delay: .10s, 1.3s; }
   #menu.mind.open > .mi:nth-child(4) { animation-delay: .15s, .9s; } #menu.mind.open > .mi:nth-child(5) { animation-delay: .20s, 1.2s; }
@@ -1176,6 +1180,48 @@
   #sysHud canvas { width: 100%; height: 26px; display: block; margin-top: 3px; }
   #sysHud .x { position: absolute; right: 6px; top: 4px; border: 0; background: none; color: var(--ink-dim); cursor: pointer; font-size: 11px; }
 
+  /* v108f: peta pikiran lebih ringan. Efek yang digambar ulang tiap frame di jendela transparan dibuang: glow drop-shadow pada garis dan ikon, titik paket yang berjalan,
+     pemindai dan cincin HUD berputar, dan blur saat kartu muncul. Tampilan kartu, garis, dan warna tetap sama. */
+  #menu.mind .mlines :is(.nl, .core, .hud, .ring) { filter: none !important; }
+  #menu.mind .mi .e { filter: none !important; }
+  #menu.mind .mlines :is(.hud2, .hud3, .scan) { animation: none !important; }
+  #menu.mind .mlines :is(.pkt, .scan) { display: none; }
+  @keyframes mindPop { from { opacity: 0; scale: .35; } to { opacity: 1; scale: 1; } }
+  @keyframes miIn { from { opacity: 0; transform: translateY(12px) scale(0.8); } to { opacity: 1; transform: none; } }
+  /* v108e: angka FPS kecil di dalam pil V 9 H */
+  #conn .cf { font-weight: 600; font-size: 10.5px; color: var(--ink); padding-right: 8px; border-right: 1px solid var(--line); font-variant-numeric: tabular-nums; min-width: 36px; text-align: right; white-space: nowrap; }
+  #conn .cf[data-k="warn"] { color: #ffc45c; }
+  #conn .cf[data-k="down"] { color: #e0566a; }
+  /* ===== v108: baris FPS di HUD /sistem, mode /fps (tanpa CPU / RAM), panel Cek animasi (/animasi) ===== */
+  #sysHud .r.rx { padding-right: 16px; }
+  #sysHud.fpsonly .sysrow { display: none; }
+  #animPanel { position: fixed; left: var(--anim-x, 14px); top: var(--anim-y, 14px); width: var(--anim-w, 236px); max-height: var(--anim-h, 70vh); z-index: 8000; display: none; flex-direction: column; box-sizing: border-box; padding: 9px 10px 8px; gap: 7px;
+    border-radius: var(--rad, 14px); border: 1px solid rgba(var(--acc-rgb), 0.45); background: linear-gradient(160deg, rgba(var(--pt), 0.97), rgba(var(--pb), 0.98));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 3px 8px rgba(0,0,0,.4), 0 0 8px -2px var(--glow);
+    font: 600 10px/1.2 "Segoe UI", system-ui, sans-serif; color: var(--ink-dim); letter-spacing: .06em; text-transform: uppercase; }
+  #animPanel.open { display: flex; animation: palIn .25s ease-out; }
+  #animPanel .ah { position: relative; display: flex; align-items: baseline; gap: 6px; padding-right: 16px; flex: none; }
+  #animPanel .ah b { color: var(--ink); font-size: 12px; letter-spacing: 0; text-transform: none; }
+  #animPanel .x { position: absolute; right: 0; top: -1px; border: 0; background: none; color: var(--ink-dim); cursor: pointer; font-size: 11px; }
+  #animQ { flex: none; box-sizing: border-box; width: 100%; padding: 5px 8px; border-radius: 8px; border: 1px solid rgba(var(--acc-rgb), .3); background: rgba(0,0,0,.22); color: var(--ink); font: 12px "Segoe UI", system-ui, sans-serif; outline: none; }
+  #animQ:focus { border-color: rgba(var(--acc-rgb), .7); }
+  #animPanel .ac { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; flex: none; }
+  #animPanel .ac label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  #animPanel .ac select { background: rgba(0,0,0,.25); color: var(--ink); border: 1px solid rgba(var(--acc-rgb), .3); border-radius: 6px; font: 600 10px "Segoe UI", system-ui, sans-serif; padding: 2px 3px; }
+  #animPanel button.ab { border: 1px solid rgba(var(--acc-rgb), .4); background: rgba(var(--acc-rgb), .14); color: var(--ink); border-radius: 8px; padding: 3px 8px; font: 600 10px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+  #animPanel button.ab:hover { background: rgba(var(--acc-rgb), .3); }
+  #animNow { flex: none; display: grid; grid-template-columns: 1fr auto; gap: 3px 6px; align-items: center; text-transform: none; letter-spacing: 0; }
+  #animNowN { color: var(--ink); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #animNowT { font-size: 10px; font-weight: 500; }
+  #animNow i { grid-column: 1 / -1; display: block; height: 3px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+  #animBar { display: block; height: 100%; width: 0; background: var(--acc, #7da0ee); }
+  #animList { flex: 1 1 auto; min-height: 90px; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; display: flex; flex-direction: column; gap: 3px; }
+  #animList .ar { flex: none; text-align: left; border: 1px solid transparent; background: rgba(255,255,255,.04); color: var(--ink); border-radius: 8px; padding: 5px 7px; cursor: pointer; text-transform: none; letter-spacing: 0; font: 600 12px "Segoe UI", system-ui, sans-serif; }
+  #animList .ar small { display: block; margin-top: 1px; color: var(--ink-dim); font: 500 10px/1.3 "Segoe UI", system-ui, sans-serif; }
+  #animList .ar:hover { background: rgba(var(--acc-rgb), .16); }
+  #animList .ar.on { border-color: rgba(var(--acc-rgb), .7); background: rgba(var(--acc-rgb), .22); }
+  #animFoot { flex: none; font-weight: 500; text-transform: none; letter-spacing: 0; line-height: 1.35; }
+
   /* ===== v105: perbaikan tumpang tindih (HUD CPU/RAM, palet, bubble, mini-browser, menu) ===== */
   /* urutan layer tunggal: musim < HUD < fx < bubble < menu/pop < webbar < imgView < palet */
   #sysHud { z-index: 3; transition: left .22s ease, top .22s ease, opacity .18s ease, visibility .18s; }
@@ -1226,8 +1272,315 @@
   .pi .tx { min-width: 84px; }
   .pi .a { flex: 0 1 auto; min-width: 0; max-width: 36%; }
 
+  /* v110: palet Ctrl+K di jendela sempit (lebar ~270 px, mis. di kanan karakter): tab terpotong, hitungan item menimpa tab, dan badge argumen
+     menyusut jadi "[r…". Pakai container query pada #palBox (lebarnya mengikuti --pal-w): tab diperkecil, hitungan disembunyikan, dan argumen
+     pindah dari badge kanan ke samping nama perintah (span .na) supaya tetap terbaca. */
+  #palBox { container-type: inline-size; container-name: pal; }
+  .pi .n .na { display: none; }
+  @container pal (max-width: 380px) {
+    #palTop { padding: 0 12px; gap: 8px; }
+    #palIn { font-size: 14px; padding: 12px 0; }
+    #palTabs { gap: 4px; padding: 8px 10px 4px; }
+    #palTabs button { font-size: 12px; padding: 5px 10px; min-height: 26px; }
+    #palCount { display: none; }
+    .pi { gap: 9px; padding: 6px 8px; }
+    .pi .ic { width: 26px; height: 26px; }
+    .pi .tx { min-width: 0; }
+    .pi .a { display: none; }
+    .pi .n .na { display: inline; margin-left: 6px; font: 500 10px "Cascadia Code", Consolas, monospace; color: var(--ink-dim); }
+    #palFoot { padding: 7px 10px; gap: 4px 10px; font-size: 11px; }
+    #palFoot .kbd { font-size: 10px; padding: 3px 5px; }
+  }
+
   /* v106c: bubble yang tertimpa palet disembunyikan dulu, bukan terpotong setengah */
   body.paloverlap #bubble.show { opacity: 0 !important; pointer-events: none !important; transition: opacity .12s; }
+
+  /* ===== v109: "Holo Deck". Panel chat lebih futuristik. Murni tambahan CSS (ikut tema lewat --acc-rgb / --acc2-rgb), tanpa ubah JS / HTML.
+     Isi: tepi bersudut (chamfer) pada gelembung, penggaris telemetri di kepala panel, sinar pindai pelan di isi chat,
+     pesan sistem ala terminal, tombol & saklar bergaya HUD. Mode hemat (#root.lite) dan prefers-reduced-motion mematikan animasi. ===== */
+
+  /* --- kerangka: kurung sudut lebih jelas + garis cahaya di tepi atas --- */
+  #log { font-family: "Bahnschrift", "Segoe UI", system-ui, sans-serif;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 0 40px -18px rgba(var(--acc-rgb), .35), 0 14px 34px rgba(0, 0, 0, .55); }
+  #log::after { inset: 4px; opacity: .9; --c: rgba(var(--acc2-rgb), .95);
+    background:
+      linear-gradient(var(--c), var(--c)) top left / 14px 1.5px no-repeat, linear-gradient(var(--c), var(--c)) top left / 1.5px 14px no-repeat,
+      linear-gradient(var(--c), var(--c)) top right / 14px 1.5px no-repeat, linear-gradient(var(--c), var(--c)) top right / 1.5px 14px no-repeat,
+      linear-gradient(var(--c), var(--c)) bottom left / 14px 1.5px no-repeat, linear-gradient(var(--c), var(--c)) bottom left / 1.5px 14px no-repeat,
+      linear-gradient(var(--c), var(--c)) bottom right / 14px 1.5px no-repeat, linear-gradient(var(--c), var(--c)) bottom right / 1.5px 14px no-repeat; }
+
+  /* --- kepala: penggaris telemetri (tick) di bawah judul, judul bergaya DIN --- */
+  #logHead { padding: 8px 8px 11px 14px; gap: 7px;
+    background: linear-gradient(90deg, rgba(var(--acc-rgb), .26), rgba(var(--acc2-rgb), .07) 62%, transparent); }
+  #logHead::after { height: 6px;
+    background:
+      linear-gradient(90deg, rgba(var(--acc2-rgb), .9), rgba(var(--acc-rgb), .4) 45%, transparent) bottom / 100% 1px no-repeat,
+      repeating-linear-gradient(90deg, rgba(var(--acc-rgb), .55) 0 1px, transparent 1px 6px) bottom / 100% 3px no-repeat,
+      repeating-linear-gradient(90deg, rgba(var(--acc2-rgb), .85) 0 1px, transparent 1px 30px) bottom / 100% 6px no-repeat;
+    -webkit-mask-image: linear-gradient(90deg, #000 40%, transparent 98%); mask-image: linear-gradient(90deg, #000 40%, transparent 98%); }
+  #logHead .title { font-weight: 700; font-size: 13px; letter-spacing: .26em; }
+  #logHead .title b { font-size: 14px; }
+  #logHead .ib { border-radius: 7px; border: 1px solid transparent; }
+  #logHead .ib:hover { border-color: rgba(var(--acc-rgb), .55); background: rgba(var(--acc-rgb), .14); box-shadow: 0 0 0 1px rgba(var(--acc-rgb), .12), inset 0 0 10px rgba(var(--acc-rgb), .2); }
+  #logHead .pill { border-radius: 7px; letter-spacing: .04em; }
+
+  /* saklar "Mode jelaskan": rel dengan indikator menyala */
+  #logHead .sw { border-radius: 8px; }
+  #logHead .sw input { width: 30px; height: 14px; border-radius: 4px; background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .35); }
+  #logHead .sw input::after { top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 2px; background: #9fb0cf; transition: transform .2s cubic-bezier(.3, 1.2, .4, 1), background .2s, box-shadow .2s; }
+  #logHead .sw input:checked { background: rgba(var(--acc-rgb), .35); }
+  #logHead .sw input:checked::after { transform: translateX(16px); background: rgb(var(--acc2-rgb)); box-shadow: 0 0 8px rgba(var(--acc2-rgb), .95); }
+
+  /* --- isi: grid titik + sinar pindai pelan yang menyapu dari atas ke bawah --- */
+  #logBody { gap: 10px; padding: 14px 12px 16px;
+    background:
+      linear-gradient(180deg, transparent, rgba(var(--acc-rgb), .11) 55%, rgba(var(--acc2-rgb), .2) 50%, transparent) 0 -70px / 100% 70px no-repeat,
+      radial-gradient(rgba(var(--acc-rgb), .17) 1px, transparent 1.4px) 0 0 / 14px 14px;
+    animation: holoSweep 9s linear infinite; }
+  @keyframes holoSweep { to { background-position: 0 560px, 0 0; } }
+  #logBody::-webkit-scrollbar { width: 5px; }
+  #logBody::-webkit-scrollbar-thumb { border-radius: 1px; }
+  #logBody:empty::before { border-radius: 4px; border-style: solid; border-width: 0 0 0 2px; font-size: 12.5px; letter-spacing: .04em; }
+
+  /* --- gelembung: sudut dipotong (chamfer) di sisi "ekor"; kilau garis pada potongan --- */
+  .msg { font-size: 13px; line-height: 1.55; border-radius: 3px; border: 0 !important; letter-spacing: .01em; --cut: 11px; animation: holoIn .38s cubic-bezier(.2, .9, .3, 1) backwards; }
+  @keyframes holoIn { 0% { opacity: 0; filter: brightness(2.4) saturate(1.4); transform: translateX(var(--from, 0)) scaleY(.9); } 55% { opacity: 1; filter: brightness(1.45); } 100% { opacity: 1; filter: none; transform: none; } }
+
+  .msg.user { --from: 14px; border-radius: 3px 3px 0 3px;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
+    background:
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .05) 0 1px, transparent 1px 3px),
+      radial-gradient(120% 140% at 0% 0%, rgba(255, 255, 255, .24), transparent 55%),
+      linear-gradient(135deg, var(--bub1), var(--bub2));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); }
+  .msg.user::before { right: var(--cut); top: 0; width: 38%; height: 1.5px; }
+  .msg.user::after { content: ''; position: absolute; right: 0; bottom: 0; width: var(--cut); height: var(--cut); pointer-events: none;
+    background: linear-gradient(to bottom right, transparent calc(50% - 1px), rgba(255, 255, 255, .8) calc(50% - 1px) calc(50% + .5px), transparent calc(50% + .5px)); }
+
+  .msg.iris { --from: -14px; border-radius: 0 3px 3px 3px;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+    background:
+      repeating-linear-gradient(0deg, rgba(var(--acc-rgb), .045) 0 1px, transparent 1px 3px),
+      radial-gradient(110% 120% at 0% 0%, rgba(var(--acc-rgb), .2), transparent 60%),
+      linear-gradient(135deg, rgba(var(--pt), .97), rgba(var(--pb), .99));
+    box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .28), inset 0 1px 0 rgba(255, 255, 255, .1); }
+  .msg.iris::before { top: 0; bottom: var(--cut); width: 3px; border-radius: 0; background: linear-gradient(180deg, rgb(var(--acc2-rgb)), rgb(var(--acc-rgb)) 70%, transparent); box-shadow: 0 0 10px rgba(var(--acc-rgb), .9); }
+  .msg.iris::after { content: ''; position: absolute; left: 0; bottom: 0; width: var(--cut); height: var(--cut); pointer-events: none;
+    background: linear-gradient(to top right, transparent calc(50% - 1px), rgba(var(--acc-rgb), .9) calc(50% - 1px) calc(50% + .5px), transparent calc(50% + .5px)); }
+
+  /* --- pesan sistem (/fps, status layanan, dll): konsol terminal dengan penanda SYS --- */
+  .msg.task { --from: 0px; border-radius: 3px; clip-path: none;
+    font: 12px/1.6 "Cascadia Mono", Consolas, monospace; letter-spacing: 0; padding: 9px 12px 8px 14px;
+    background:
+      repeating-linear-gradient(0deg, rgba(var(--acc-rgb), .05) 0 1px, transparent 1px 3px),
+      linear-gradient(135deg, rgba(var(--acc-rgb), .1), rgba(0, 0, 0, .38));
+    box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .3), inset 2px 0 0 rgb(var(--acc-rgb)); }
+  .msg.task:not(:has(.cap))::before { content: 'SYS'; position: absolute; top: 0; right: 0; padding: 1px 7px 1px 8px; font: 700 9px/1.4 "Bahnschrift", "Segoe UI", sans-serif; letter-spacing: .2em;
+    color: rgb(var(--acc2-rgb)); background: rgba(var(--acc-rgb), .2); border-bottom-left-radius: 4px; }
+  .msg.task .cap .pill { border-radius: 5px; }
+
+  .msg.err { border-radius: 3px; background: linear-gradient(135deg, rgba(120, 30, 40, .9), rgba(60, 16, 26, .92));
+    box-shadow: inset 0 0 0 1px rgba(255, 110, 120, .45), inset 2px 0 0 #ff6b7a; }
+  .msg.confirm { border-radius: 3px; clip-path: none; }
+  .msg .ts { font: 9.5px "Cascadia Mono", Consolas, monospace; letter-spacing: .08em; opacity: .55; }
+  .msg .act { border-radius: 5px; }
+  .msg img { border-radius: 3px; border: 1px solid rgba(var(--acc-rgb), .5); }
+
+  /* --- mode hemat / gerak dikurangi --- */
+  #root.lite #logBody, #root.lite .msg { animation: none !important; }
+  @media (prefers-reduced-motion: reduce) { #logBody, .msg { animation: none !important; } }
+
+  /* ===== v110: "Holo Bar". Bar input disamakan dengan panel Holo Deck: persegi bersudut membulat kecil, kurung sudut HUD, penggaris tick di dasar,
+     ikon bertint aksen tema, lampu status berbentuk belah ketupat, tombol kirim bersudut potong. Tetap TANPA bayangan / glow (sesuai permintaan lama).
+     Murni CSS; tinggi bar dijaga sama seperti sebelumnya supaya posisi jendela tidak bergeser. ===== */
+  #bar { --c: rgba(var(--acc2-rgb), .7); border-radius: 13px; padding: 6px 8px 6px 6px; gap: 3px;
+    font-family: "Bahnschrift", "Segoe UI", system-ui, sans-serif;
+    background:
+      linear-gradient(var(--c), var(--c)) left 5px top 5px / 7px 1px no-repeat, linear-gradient(var(--c), var(--c)) left 5px top 5px / 1px 7px no-repeat,
+      linear-gradient(var(--c), var(--c)) right 5px top 5px / 7px 1px no-repeat, linear-gradient(var(--c), var(--c)) right 5px top 5px / 1px 7px no-repeat,
+      linear-gradient(var(--c), var(--c)) left 5px bottom 5px / 7px 1px no-repeat, linear-gradient(var(--c), var(--c)) left 5px bottom 5px / 1px 7px no-repeat,
+      linear-gradient(var(--c), var(--c)) right 5px bottom 5px / 7px 1px no-repeat, linear-gradient(var(--c), var(--c)) right 5px bottom 5px / 1px 7px no-repeat,
+      repeating-linear-gradient(90deg, rgba(var(--acc-rgb), .5) 0 1px, transparent 1px 6px) left 30px bottom 1px / 26% 3px no-repeat,
+      repeating-linear-gradient(0deg, rgba(var(--acc-rgb), .045) 0 1px, transparent 1px 3px),
+      radial-gradient(70% 170% at 0% 0%, rgba(var(--acc-rgb), .22), transparent 62%),
+      radial-gradient(50% 140% at 100% 100%, rgba(var(--acc2-rgb), .07), transparent 70%),
+      linear-gradient(180deg, rgba(var(--pt), 1), rgba(var(--pb), 1)); }
+
+  /* ketikan */
+  #input { font-family: inherit; font-size: 13.5px; line-height: 18px; letter-spacing: .02em; padding: 8px 6px; }
+  #input::placeholder { font-style: normal; letter-spacing: .03em; color: color-mix(in srgb, rgb(var(--acc-rgb)) 38%, #8493b0); }
+
+  /* lampu status: belah ketupat */
+  #dot { width: 7px; height: 7px; border-radius: 1.5px; transform: rotate(45deg); margin: 0 6px 0 4px; }
+
+  /* tombol: persegi membulat, tint aksen, cincin tipis saat hover */
+  #bar .ib { width: 30px; height: 30px; border-radius: 9px; color: color-mix(in srgb, rgb(var(--acc-rgb)) 55%, #a3aec6); }
+  #bar .ib:hover { transform: translateY(-1px); background: rgba(var(--acc-rgb), .16); color: rgb(var(--acc2-rgb)); box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .5), inset 0 0 10px rgba(var(--acc-rgb), .22); }
+  #bar .ib:active { transform: scale(.94); }
+  #bar .ib svg { width: 17px; height: 17px; stroke-width: 1.9; }
+  #stop:hover { box-shadow: inset 0 0 0 1px rgba(255, 107, 122, .6), inset 0 0 10px rgba(255, 107, 122, .22) !important; }
+  #micBtn.rec { border-radius: 9px; }
+
+  /* pembatas antar-kelompok: garis yang memudar di kedua ujung */
+  #grip { position: relative; margin-right: 5px; }
+  #grip::after { content: ''; position: absolute; right: -4px; top: 6px; bottom: 6px; width: 1px; background: linear-gradient(180deg, transparent, rgba(var(--acc-rgb), .55), transparent); }
+  #attachBtn::before, #quit::before { top: 6px; bottom: 6px; background: linear-gradient(180deg, transparent, rgba(var(--acc-rgb), .55), transparent); }
+
+  /* tombol kirim: sudut dipotong seperti gelembung chat */
+  #bar .send { border-radius: 0; box-shadow: none; color: #fff;
+    clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+    background: radial-gradient(120% 140% at 0% 0%, rgba(255, 255, 255, .28), transparent 55%), linear-gradient(135deg, var(--bub1), var(--bub2)); }
+  #bar .send:hover { transform: none; box-shadow: none; filter: brightness(1.18); background: radial-gradient(120% 140% at 0% 0%, rgba(255, 255, 255, .34), transparent 55%), linear-gradient(135deg, var(--bub1), var(--bub2)); }
+
+  /* ===== v111: "Holo Tiles". Menu radial (peta pikiran) disamakan dengan Holo Deck / Holo Bar: kartu bersudut potong (chamfer) di dua pojok berseberangan
+     dengan garis cahaya pada potongan, lencana ikon segi enam (hexagon), tick HUD, tekstur scanline, LED aktif belah ketupat.
+     Murni CSS, warna ikut tema. Bayangan luar kartu dihapus karena clip-path memotongnya; kedalaman diganti bayangan dalam.
+     Mode hemat (#root.lite) dan prefers-reduced-motion mematikan animasi baru. ===== */
+  #menu.mind { --cut: 12px; --hex: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%); }
+
+  /* kartu: lapisan --hud = dua garis diagonal di pojok potongan + dua tick kecil; --ln = warna garisnya (berubah saat disorot) */
+  #menu.mind .mi, #menu.mind .mi[data-act="translate"] {
+    --ln: rgba(var(--acc-rgb), .95);
+    --hud:
+      linear-gradient(to bottom right, transparent calc(50% + .3px), var(--ln) calc(50% + .3px) calc(50% + 1.6px), transparent calc(50% + 1.6px)) left top / var(--cut) var(--cut) no-repeat,
+      linear-gradient(to bottom right, transparent calc(50% - 1.6px), var(--ln) calc(50% - 1.6px) calc(50% - .3px), transparent calc(50% - .3px)) right bottom / var(--cut) var(--cut) no-repeat,
+      linear-gradient(rgba(var(--acc2-rgb), .85), rgba(var(--acc2-rgb), .85)) right 7px top 5px / 9px 1px no-repeat,
+      linear-gradient(rgba(var(--acc2-rgb), .85), rgba(var(--acc2-rgb), .85)) left 7px bottom 5px / 9px 1px no-repeat;
+    border-radius: 3px; border: 1px solid rgba(var(--acc-rgb), .5); overflow: hidden;
+    clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+    font-family: "Bahnschrift", "Segoe UI", system-ui, sans-serif; font-size: 10px; letter-spacing: .05em;
+    background-origin: border-box;
+    background:
+      var(--hud),
+      repeating-linear-gradient(0deg, rgba(var(--acc-rgb), .05) 0 1px, transparent 1px 3px),
+      radial-gradient(120% 90% at 50% -10%, rgba(var(--acc-rgb), .3), transparent 60%),
+      linear-gradient(160deg, rgba(var(--pt), .97), rgba(var(--pb), .99));
+    background-origin: border-box;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), inset 0 -16px 18px -16px rgba(var(--acc-rgb), .45);
+  }
+  #menu.mind .mi::before { left: 30%; right: 14%; height: 1.5px; border-radius: 0; }
+
+  /* lencana ikon: segi enam dengan garis tepi (::before = warna tepi, ::after = isi) */
+  #menu.mind .mi .e { isolation: isolate; width: 32px; height: 32px; border-radius: 0; background: none; box-shadow: none; }
+  #menu.mind .mi .e::before, #menu.mind .mi .e::after { content: ''; position: absolute; z-index: -1; clip-path: var(--hex); }
+  #menu.mind .mi .e::before { inset: 0; background: rgba(var(--acc-rgb), .8); transition: background .2s; }
+  #menu.mind .mi .e::after { inset: 1.5px; background: radial-gradient(circle at 50% 28%, rgba(var(--acc-rgb), .5), rgba(var(--pt), .96) 78%); transition: background .2s; }
+  #menu.mind .mi .e svg { width: 17px; height: 17px; }
+  #menu.mind .mi[data-act="translate"] .e { width: 32px; height: 32px; }   /* kartu Terjemah ikut ukuran yang sama */
+  #menu.mind .mi[data-act="translate"] .e svg { width: 17px; height: 17px; }
+
+  /* sorot: garis dan tepi jadi aksen kedua, isi lebih terang */
+  #menu.mind .mi:hover { --ln: rgb(var(--acc2-rgb)); border-color: rgba(var(--acc2-rgb), .95);
+    background:
+      var(--hud),
+      repeating-linear-gradient(0deg, rgba(var(--acc-rgb), .06) 0 1px, transparent 1px 3px),
+      radial-gradient(120% 90% at 50% -10%, rgba(var(--acc-rgb), .58), transparent 62%),
+      linear-gradient(160deg, rgba(var(--pt), .98), rgba(var(--pb), .99));
+    background-origin: border-box;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -16px 18px -14px rgba(var(--acc-rgb), .7); }
+  #menu.mind .mi:hover .e::before { background: rgb(var(--acc2-rgb)); }
+  #menu.mind .mi:hover .e::after { background: radial-gradient(circle at 50% 28%, rgba(var(--acc-rgb), .8), rgba(var(--pt), .9) 80%); }
+  #menu.mind .mi:hover .e { background: none; box-shadow: none; }
+
+  /* aktif: tepi + LED belah ketupat, ikon berdenyut (animasi miOn lama bergantung pada bayangan luar yang kini terpotong, jadi diganti) */
+  #menu.mind .mi.on { --ln: rgb(var(--acc2-rgb)); border-color: rgba(var(--acc2-rgb), .95);
+    background:
+      var(--hud),
+      repeating-linear-gradient(0deg, rgba(var(--acc-rgb), .06) 0 1px, transparent 1px 3px),
+      radial-gradient(120% 90% at 50% -10%, rgba(var(--acc-rgb), .62), transparent 62%),
+      linear-gradient(160deg, rgba(var(--pt), .98), rgba(var(--pb), .99));
+    background-origin: border-box;
+    animation: none; }
+  #menu.mind.open .mi.on { animation: mindPop .55s cubic-bezier(.2, 1.1, .3, 1.2) backwards; }
+  #menu.mind .mi.on .e { animation: holoGlow 2.4s ease-in-out infinite; }
+  #menu.mind .mi.on .e::before { background: rgb(var(--acc2-rgb)); }
+  #menu.mind .mi.on::after { right: 8px; top: 7px; width: 5px; height: 5px; border-radius: 1px; transform: rotate(45deg); }
+  @keyframes holoGlow { 0%, 100% { filter: drop-shadow(0 0 3px rgba(var(--acc-rgb), .8)); } 50% { filter: drop-shadow(0 0 9px rgb(var(--acc2-rgb))); } }
+
+  /* tombol Panel / Peta pikiran dan pilihan bahasa: persegi membulat kecil, tanpa garis diagonal */
+  #menu.mind .mi.mmode { --hud: linear-gradient(transparent, transparent); clip-path: none; border-radius: 8px; font-size: 9.5px; letter-spacing: .08em;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 0 14px -3px rgba(var(--acc-rgb), .6); }
+  #menu.mind .tlp { border-radius: 6px; font-family: "Bahnschrift", "Segoe UI", system-ui, sans-serif; letter-spacing: .04em; }
+
+  #root.lite #menu.mind .mi.on .e { animation: none !important; }
+  @media (prefers-reduced-motion: reduce) { #menu.mind .mi.on .e { animation: none !important; } }
+
+  /* v111b: link di gelembung pesan pengguna tidak terbaca (warna aksen menyatu dengan gradasi gelembung). Dibuat putih, tebal, di atas pelat gelap */
+  .msg.user .lnk { color: #fff; font-weight: 600; text-decoration: underline solid rgba(255, 255, 255, .75); text-underline-offset: 2px;
+    background: rgba(8, 10, 30, .38); border-radius: 3px; padding: 0 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .msg.user .lnk:hover, .msg.user .lnk.hot { background: rgba(8, 10, 30, .6); color: rgb(var(--acc2-rgb)); }
+  /* ===== v112: "Holo Pop" + perbaikan teks terpotong. Murni CSS (DOM, id, dan JS tidak diubah), warna ikut tema lewat --acc-rgb / --acc2-rgb.
+     PERBAIKAN: (1) panel Pengaturan terlalu sempit: label turun baris dan terpotong ("Tidur setelah (menit, acak)"), kini lebih lebar dan barisnya fleksibel;
+     (2) kartu menu "Pengaturan" terpotong jadi "Pengaturar": jarak huruf dan ukuran font kartu dikecilkan sedikit supaya muat di 3 kolom;
+     (3) tinggi maksimal panel Pengaturan dinaikkan supaya lebih banyak baris terlihat sekaligus.
+     FUTURISTIK: popover bersudut potong (chamfer) + garis HUD di judul, slider bertanda belah ketupat, saklar persegi, input angka bergaya mono, kartu monitor sistem bersudut potong. ===== */
+
+  /* --- perbaikan: kartu menu ---
+     Mode PANEL (grid 3 kolom, bukan .mind): label "Pengaturan" terpotong. Font dan jarak huruf dikecilkan sedikit; kartu Terjemah (lebar penuh) dan tombol .mmode dikecualikan.
+     Mode RADIAL (.mind) sengaja TIDAK disentuh: kartunya tetap 60x60 px dan sudah diatur v91 / v111 (padding tambahan di sini dulu merusak kartu "Terjemah layar"). */
+  #menu:not(.mind) .mi:not([data-act="translate"]):not(.mmode) { letter-spacing: 0; font-size: 9.5px; padding-left: 2px; padding-right: 2px; overflow-wrap: break-word; }
+
+  /* --- perbaikan: panel Pengaturan lebih lebar, baris fleksibel --- */
+  #root #setPop, #root:not(.dockleft):not(.webright) #setPop { --w: 254px !important; }
+  #setPop { width: var(--w) !important; max-height: min(calc(100vh - 140px), 400px); padding: 10px 12px 12px; gap: 2px; }
+  #setPop .row { font-size: 11px; line-height: 1.25; min-height: 26px; gap: 10px; align-items: center; overflow-wrap: anywhere; }
+  #setPop .row > span:first-child { flex: 1 1 auto; min-width: 0; }
+  #setPop .row input[type=range] { width: 92px; flex: none; }
+  #setPop .row.sw input, #setPop .row .num, #setPop .row .pair { flex: none; }
+  #setPop .num { width: 40px; }
+  #setPop .num.sel { width: 108px; }
+  #setPop .num.txt { width: 108px; }
+
+  /* --- futuristik: popover bersudut potong, kaca gelap, garis HUD --- */
+  .pop { --cut: 14px; border-radius: 4px !important;
+    clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+    box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .22), inset 0 0 30px -8px rgba(var(--acc-rgb), .5), inset 0 1px 0 rgba(255, 255, 255, .14);
+    font-family: "Bahnschrift", "Segoe UI", system-ui, sans-serif; letter-spacing: .02em; }
+  .pop h4 { font-size: 11.5px; letter-spacing: .22em; }
+  .pop h4::after { content: ''; flex: 1; height: 1px; margin-left: 4px;
+    background: linear-gradient(90deg, rgba(var(--acc2-rgb), .9), rgba(var(--acc-rgb), .25) 60%, transparent); }
+  .pop h4::before { animation: holoBlink 2.6s ease-in-out infinite; }
+  @keyframes holoBlink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+  .pop .row { border-bottom: 1px solid rgba(var(--acc-rgb), .08); }
+
+  /* slider: penanda belah ketupat bercahaya */
+  .row input[type=range] { height: 3px; background: linear-gradient(90deg, rgba(var(--acc2-rgb), .95), rgba(var(--acc-rgb), .35) 55%, rgba(var(--acc-rgb), .12)); box-shadow: 0 0 8px -1px rgba(var(--acc-rgb), .7); }
+  .row input[type=range]::-webkit-slider-thumb { width: 11px; height: 11px; border-radius: 2px; transform: rotate(45deg); background: #fff; border: 2px solid rgb(var(--acc2-rgb)); box-shadow: 0 0 10px rgb(var(--acc2-rgb)); }
+  .row input[type=range]::-webkit-slider-thumb:hover { transform: rotate(45deg) scale(1.25); }
+
+  /* saklar persegi bergaya HUD (disamakan dengan saklar di kepala panel chat) */
+  .pop .sw input { border-radius: 4px; }
+  .pop .sw input::after { border-radius: 2px; }
+
+  /* input angka / pilihan: mono, tegas */
+  .pop .num { border-radius: 4px; font-family: "Cascadia Mono", "Consolas", "Bahnschrift", monospace; font-size: 11px; text-align: center; letter-spacing: .04em; }
+  .pop .num.sel, .pop .num.txt { text-align: left; }
+
+  /* --- futuristik: kartu monitor sistem (FPS / CPU / RAM) --- */
+  #sysHud { border-radius: 6px; font-family: "Bahnschrift", "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: .06em;
+    clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+    box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .3), inset 0 0 26px -8px rgba(var(--acc-rgb), .55), inset 0 1px 0 rgba(255, 255, 255, .12); }
+
+  /* mode hemat dan preferensi kurangi gerak mematikan animasi baru */
+  #root.lite .pop h4::before { animation: none; }
+  @media (prefers-reduced-motion: reduce) { .pop h4::before { animation: none; } }
+
+  /* v111: popover (Pengaturan, Timer, Baju, Clipboard) lebih kecil supaya tidak menutupi karakter. Ruang kosong di kiri karakter hanya ~96 px, dan lebar minimum lama
+     164-196 px membuat tepi kanan popover masuk ke rambut / bahu. Lebar sekarang tetap (rambut karakter mulai sekitar 200 px dari tepi kiri jendela, popover berakhir
+     sekitar 160 px). Baris slider dan angka turun ke baris sendiri bila tidak muat. Memakai !important karena --w diatur beberapa aturan berantai di atas. */
+  #root #setPop, #root:not(.dockleft):not(.webright) #setPop, #root #timerPop, #root #outfitPop { --w: 150px !important; }   /* selektor kedua wajib ada: blok "panel Pengaturan lebih lebar" (254 px, !important) memakainya dengan spesifisitas yang sama */
+  #root #clipPop { --w: 176px !important; }
+  #root #setPop { padding: 7px 9px 8px; gap: 2px; max-height: min(calc(100vh - 140px), 250px); }
+  #root #setPop h4 { font-size: 10px; }
+  #root #setPop .row { font-size: 10.5px; line-height: 1.15; min-height: 20px; gap: 4px 6px; flex-wrap: wrap; padding: 2px 5px; }
+  #root #setPop .row.sw { flex-wrap: nowrap; }
+  #root #setPop .row.sw input { transform: scale(.72); transform-origin: right center; margin-left: -6px; }
+  #root #setPop .row input[type=range] { flex: 1 1 100%; width: 100%; margin: 0; height: 14px; }
+  #root #setPop .num { width: 36px; padding: 1px 3px; font-size: 10.5px; }
+  #root #setPop .num.sel, #root #setPop .num.txt { width: 100%; flex: 1 1 100%; }
+  #root #setPop .pair { margin-left: auto; }
+  #root #timerPop, #root #outfitPop { padding: 8px 9px 9px; gap: 6px; }
+  #root #timerPop .row, #root #outfitPop .row { font-size: 11px; }
 </style>
 </head>
 <body>
@@ -1244,8 +1597,8 @@
     <button data-w="muat" title="Muat ulang (F5)"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg></button>
     <button data-w="beranda" title="Ke link awal akun"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/></svg></button>
     <input class="wt" type="text" spellcheck="false" autocomplete="off" placeholder="ketik alamat atau kata, Enter" title="Klik untuk salin atau tempel alamat">
-    <button data-w="sembunyi" title="Sembunyikan panel, tab tetap tersimpan (/chrome sembunyi, Ctrl+Alt+W)"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
-    <button data-w="tutup" title="Tutup panel dan buang tab (/chrome tutup)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <button data-w="sembunyi" title="Tutup semua tab, musik berhenti (/chrome tutup). Sembunyi saja: Ctrl+Alt+W"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button data-w="tutup" title="Tutup semua tab, musik berhenti (/chrome tutup)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
   <div id="menu" class="interactive">
     <div class="tlgrp">
@@ -1257,7 +1610,7 @@
     <button class="mi" data-act="focus"><span class="e"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.8"/></svg></span>Mode fokus</button>
     <button class="mi" data-act="mute"><span class="e"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></span><span class="l">Suara</span></button>
     <button class="mi" data-act="sleep"><span class="e"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></span>Tidur</button>
-    <button class="mi" data-act="peek"><span class="e"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>Sembunyi di tepi</button>
+    <button class="mi" data-act="theme" title="Ganti warna tampilan (klik lagi untuk tema berikutnya)"><span class="e"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.9-.9 1.6-1.9-.3-1 .3-2.1 1.4-2.1H17a4 4 0 0 0 4-4c0-5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/></svg></span>Ubah tema</button>
     <button class="mi" data-act="outfit"><span class="e"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l-6 4 2.5 4L8 11v9h8v-9l2.5 1L21 8l-6-4a3 3 0 0 1-6 0z"/></svg></span>Ganti baju</button>
     <button class="mi" data-act="web"><span class="e"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21M12 3C9.5 5.6 8.2 8.6 8.2 12s1.3 6.4 3.8 9"/></svg></span>Mini-browser</button>
     <button class="mi" data-act="set"><span class="e"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/></svg></span>Pengaturan</button>
@@ -1334,9 +1687,26 @@
   <div id="imgView" class="interactive"><img alt=""><div class="bar"><button id="ivBig" class="pill">Buka besar</button><button id="ivCopy" class="pill">Salin gambar</button><button id="ivSave" class="pill">Simpan</button><button id="ivClose" class="pill">Tutup</button></div></div>
   
 <div id="sysHud" class="interactive"><button class="x" id="sysX" title="Tutup (/sistem mati)">✕</button>
+  <div class="r rx"><span id="sysFpsL">FPS</span><b id="sysFps">--</b></div><canvas id="sysFpsC" width="168" height="26"></canvas>
+  <div class="r"><span id="sysFpsM">maks --</span><span id="sysFpsT">-- ms</span></div>
+  <div class="sysrow">
   <div class="r"><span>CPU</span><b id="sysCpu">--%</b></div><canvas id="sysCpuC" width="168" height="26"></canvas>
   <div class="r"><span>RAM</span><b id="sysRam">--%</b></div><canvas id="sysRamC" width="168" height="26"></canvas>
   <div class="r"><span id="sysUp">aktif --</span><span id="sysMem">-- GB</span></div>
+  </div>
+</div>
+<div id="animPanel" class="interactive">
+  <div class="ah"><b>Cek animasi</b><span id="animCount"></span><button class="x" id="animX" title="Tutup">✕</button></div>
+  <input id="animQ" placeholder="Cari klip…" autocomplete="off" spellcheck="false">
+  <div class="ac">
+    <label><input type="checkbox" id="animLoop"> ulang</label>
+    <select id="animSpd" title="Kecepatan putar"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+    <button class="ab" id="animAll" title="Putar semua klip yang tampil, satu per satu">Putar semua</button>
+    <button class="ab" id="animStop">Stop</button>
+  </div>
+  <div id="animNow"><span id="animNowN">diam (idle)</span><span id="animNowT"></span><i><u id="animBar"></u></i></div>
+  <div id="animList"></div>
+  <div id="animFoot"></div>
 </div>
 <div id="palette" class="interactive"><div id="palBox">
   <div id="palTop"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="palIn" placeholder="Cari perintah atau aksi…" autocomplete="off" spellcheck="false"><span class="kbd">Ctrl K</span></div>
