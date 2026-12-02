@@ -2082,6 +2082,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,   // v114: eksplisit (preload hanya memakai contextBridge / ipcRenderer / webUtils, semuanya tersedia di preload tersandbox)
     },
   });
 
@@ -2877,6 +2878,8 @@ const DEFAULT_LOCAL_APPS = {   // v37: dipersingkat jadi 3 aplikasi dulu; tambah
   'task manager': 'taskmgr', 'pengelola tugas': 'taskmgr',
 };
 const LOCAL_APPS_FILE = () => path.join(app.getPath('userData'), 'local-apps.json');
+// v114: skrip / pemasang tidak boleh diluncurkan lewat local-apps.json (file itu bisa ditulis proses lokal lain). Aplikasi biasa (.exe, .lnk, folder) tetap boleh.
+const RISKY_APP_EXT = /\.(bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|scr|msi|msp|reg|com|cpl|jar|pif)$/i;
 function allLocalApps() {
   const apps = Object.assign({}, DEFAULT_LOCAL_APPS);
   try {
@@ -2910,13 +2913,14 @@ async function openLocalApp(name) {
   try {
     if (/^https?:\/\//i.test(target)) { await shell.openExternal(target); return { ok: true }; }
     if (/[\\/]/.test(target) || /\.[a-z0-9]{2,4}$/i.test(target)) {   // jalur file atau berkas
+      if (RISKY_APP_EXT.test(target)) return { ok: false, error: 'jenis berkas skrip / pemasang tidak diizinkan di daftar aplikasi' };
       const err = await shell.openPath(target);
       return err ? { ok: false, error: err } : { ok: true };
     }
     if (!/^[a-z0-9_.-]+$/i.test(target)) return { ok: false, error: 'nama program tidak valid di daftar' };
     return await new Promise((resolve) => {   // nama program bawaan Windows (App Paths), mis. chrome, notepad, calc
       let c;
-      try { c = spawn('cmd.exe', ['/d', '/c', 'start', '', target], { windowsHide: true, detached: true, stdio: 'ignore' }); }
+      try { c = spawn('cmd.exe', ['/d', '/c', 'start', '', target], { windowsHide: true, detached: true, stdio: 'ignore', cwd: process.env.SystemRoot || 'C:\\Windows' }); }   // v114: cwd tetap, supaya "start" tidak mencari program di folder kerja
       catch (e) { resolve({ ok: false, error: 'tidak bisa menjalankan ' + target }); return; }
       c.on('error', () => resolve({ ok: false, error: 'tidak bisa menjalankan ' + target }));
       c.on('exit', (code) => resolve(code === 0 ? { ok: true } : { ok: false, error: target + ' tidak ditemukan di komputer ini' }));

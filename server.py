@@ -374,6 +374,11 @@ _ap_ROOT = (os.getenv("AGENT_APPROVAL_AUTO_ROOT", "/workspace").strip() or "/wor
 _ap_SCRATCH = (os.getenv("AGENT_APPROVAL_AUTO_SCRATCH", "/tmp").strip() or "/tmp").rstrip("/") or "/tmp"
 _ap_READ_ROOTS = (_ap_ROOT, _ap_SCRATCH)
 _ap_MAX_CMD = 12000
+# v114: python tanpa -I memasukkan folder kerja ke sys.path, jadi `struct.py` / `re.py` / `json.py` di folder itu (folder game yang sedang dianalisis,
+# atau berkas yang baru disalin ke /tmp lewat dd / cp) ikut dijalankan saat kode "baca-saja" melakukan `import struct`, dan lolos AST. Mode terisolasi (-I)
+# membuang folder kerja dari sys.path dan mengabaikan PYTHON* di lingkungan. Bawaan: wajib -I; AGENT_APPROVAL_AUTO_PYISOLATE=0 mengembalikan perilaku lama.
+_ap_PY_ISOLATE = os.getenv("AGENT_APPROVAL_AUTO_PYISOLATE", "1").strip() != "0"
+_ap_ISO_WHY = "python harus dijalankan dengan -I (mode terisolasi), mis. python3 -I -c ..., supaya berkas .py di folder kerja tidak ikut diimpor"
 
 # alat yang hanya membaca. Nilai: (flag terlarang, maks argumen posisional atau None)
 _ap_SIMPLE = {
@@ -389,7 +394,8 @@ _ap_PY_IMPORTS = {"struct", "re", "hashlib", "binascii", "collections", "math", 
                "zlib", "lzma", "bz2", "datetime", "json", "textwrap", "functools", "codecs", "sys", "pefile"}
 
 _ap_BAD_CALLS = {"Formatter", "exec", "eval", "compile", "__import__", "globals", "locals", "vars", "getattr", "setattr", "delattr",
-              "LZMAFile", "BZ2File", "input", "breakpoint", "help", "memoryview", "classmethod", "staticmethod", "property", "super", "type"}
+              "LZMAFile", "BZ2File", "input", "breakpoint", "help", "memoryview", "classmethod", "staticmethod", "property", "super", "type",
+              "modules"}   # v113: "modules" juga dicegat sebagai nama polos (from sys import * memunculkannya tanpa atribut)
 
 _ap_BAD_ATTRS = {
     "open", "write", "writelines", "writebytes", "system", "popen", "spawn", "spawnl", "spawnv", "exec", "execv", "execl",
@@ -399,9 +405,37 @@ _ap_BAD_ATTRS = {
     "tempfile", "urllib", "http", "requests", "multiprocessing", "threading", "signal", "pty", "pickle", "marshal", "mmap",
     "f_globals", "f_locals", "f_builtins", "gi_frame", "gi_code", "cr_frame", "tb_frame", "func_globals", "settrace",
     "setprofile", "stdin", "LZMAFile", "BZ2File",
+    # v113: pintu keluar proses / lingkungan yang belum tercakup daftar di atas
+    "execvp", "execve", "execvpe", "execlp", "execle", "execlpe", "execv", "execl", "posix_spawn", "posix_spawnp", "fork", "forkpty",
+    "kill", "killpg", "putenv", "unsetenv", "chdir", "fchdir", "utime", "startfile", "Popen", "run", "call", "check_call", "check_output",
     # v112: string.Formatter().get_field("0." + "_" + "_class_" + "_") dan str.format dengan pola dirangkai saat jalan melewati larangan "__" dan membuka akses dunder
     "format", "format_map", "Formatter", "vformat", "get_field", "get_value",
 }
+
+
+
+def _ap_module_attr_names() -> set:
+    """v114: nama atribut yang berisi MODUL. Modul yang diizinkan mengimpor modul lain (lzma.io, re.enum, bz2.io, ...), jadi `lzma.io.FileIO(x, "wb")`
+    lolos daftar hitam atribut dan membuat / memotong berkas padahal dinilai "python baca-saja". Semua atribut berisi modul (kecuali modul yang memang
+    diizinkan diimpor) ikut dilarang, sehingga rantai `modul.submodul.fungsi` tertutup apa pun versi Python-nya."""
+    import importlib
+    import types as _types
+    names = {"io", "os", "sys", "builtins", "types", "enum", "copyreg", "importlib", "ctypes", "subprocess", "pathlib", "tempfile", "shutil",
+             "socket", "operator", "logging", "mmap", "errno", "stat", "posixpath", "ntpath", "genericpath", "weakref", "inspect", "contextlib",
+             "threading", "gc", "pickle", "array", "fnmatch", "glob", "traceback", "linecache", "tokenize", "heapq", "keyword", "reprlib",
+             "abc", "numbers", "random", "signal", "pty", "warnings"}   # jaring cadangan kalau modul tidak bisa diimpor di mesin ini (mis. pefile belum terpasang)
+    for m in _ap_PY_IMPORTS:
+        try:
+            mod = importlib.import_module(m)
+        except Exception:
+            continue
+        for k, v in list(vars(mod).items()):
+            if isinstance(v, _types.ModuleType) and not k.startswith("_"):
+                names.add(k)
+    return names - set(_ap_PY_IMPORTS) - {"time", "math", "copy"}
+
+
+_ap_BAD_ATTRS |= _ap_module_attr_names() | {"FileIO", "BufferedWriter", "BufferedRandom", "TextIOWrapper"}
 
 _ap_TOKEN_BAD_UNQUOTED = set("$`(){};\\<")
 
@@ -451,6 +485,8 @@ def _ap_py_ok(code: str):
             for m in mods:
                 if m.split(".")[0] not in _ap_PY_IMPORTS:
                     return False, "impor tidak diizinkan: " + m
+            if any(a.name == "*" for a in node.names):   # v113: from sys import * membuka sys.modules sebagai nama polos
+                return False, "impor * tidak diizinkan"
             if any(a.name in _ap_BAD_ATTRS or a.name in _ap_BAD_CALLS for a in node.names):   # v112: from string import Formatter [as F]
                 return False, "impor nama tidak diizinkan"
         elif isinstance(node, (ast.Global, ast.Nonlocal, ast.AsyncFunctionDef, ast.Await, ast.Yield, ast.YieldFrom)):
@@ -577,8 +613,12 @@ def _ap_segment_ok(words: list):
             return True, "cd"
         return False, "cd di luar sandbox"
     if name in ("python3", "python"):
-        if len(args) == 2 and args[0] == "-c":
-            return _ap_py_ok(args[1])
+        iso = bool(args) and args[0] == "-I"
+        rest = args[1:] if iso else args
+        if len(rest) == 2 and rest[0] == "-c":
+            if _ap_PY_ISOLATE and not iso:
+                return False, _ap_ISO_WHY
+            return _ap_py_ok(rest[1])
         if args in (["-V"], ["--version"]):
             return True, "versi python"
         return False, "python selain -c"
@@ -632,7 +672,7 @@ def _ap_segment_ok(words: list):
 
 
 _ap_HERE = re.compile(
-    r"\A(?:cd\s+(?P<dir>[A-Za-z0-9_./-]+)\s*&&\s*)?python3?(?:\s+-u)?(?:\s+-)?\s*<<-?\s*(?P<q>['\"])(?P<tag>[A-Za-z_][A-Za-z0-9_]*)(?P=q)"
+    r"\A(?:cd\s+(?P<dir>[A-Za-z0-9_./-]+)\s*&&\s*)?python3?(?P<iso>\s+-I)?(?:\s+-u)?(?:\s+-)?\s*<<-?\s*(?P<q>['\"])(?P<tag>[A-Za-z_][A-Za-z0-9_]*)(?P=q)"
     r"(?:\s*2>&1)?[ \t]*\n(?P<body>.*)\n(?P=tag)[ \t]*\Z", re.S)
 
 
@@ -645,6 +685,8 @@ def _ap_classify(cmd: str):
         return False, "kosong / terlalu panjang"
     m = _ap_HERE.match(cmd)
     if m:
+        if _ap_PY_ISOLATE and not m.group("iso"):
+            return False, _ap_ISO_WHY
         tag, body = m.group("tag"), m.group("body")
         for line in body.split("\n"):
             if line.strip() == tag:
@@ -1063,7 +1105,13 @@ app.add_middleware(HostGuard)
 
 
 def origin_ok(origin: str | None) -> bool:
-    if not origin or origin == "null":
+    if not origin:
+        return True
+    # v114: tanpa token (mode pengembangan) Origin "null" dan file:// ditolak, supaya halaman HTML lokal sembarang tidak bisa ikut
+    # terhubung; hanya overlay (app://) dan halaman server sendiri (http://localhost) yang lolos. Dengan token, perilaku lama.
+    if not COMPANION_TOKEN and (origin == "null" or origin.lower().startswith("file:")):
+        return False
+    if origin == "null":
         return True
     p = urlparse(origin)
     if p.scheme in ALLOWED_ORIGIN_SCHEMES:
@@ -2997,7 +3045,13 @@ _ATTACH_DENY_DIRS = {".ssh", ".aws", ".gnupg", ".kube", ".docker", ".azure", ".g
 _ATTACH_DENY_ROOTS = {"proc", "sys", "dev", "etc"}   # hanya tepat di bawah root POSIX; folder pengguna bernama "dev" tidak ikut terblokir
 _ATTACH_DENY_NAMES = {"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "authorized_keys", "known_hosts", "credentials", "login data", "cookies",
                       "web data", "key3.db", "key4.db", "logins.json", ".netrc", "_netrc", ".npmrc", ".pypirc", "hosts.yml", "shadow", "passwd",
-                      "iris-history.json", "iris-memory.json", "iris-accounts.json", "local-apps.json", "ntuser.dat", "sam", "security"}   # v112
+                      "iris-history.json", "iris-memory.json", "iris-accounts.json", "local-apps.json", "ntuser.dat", "sam", "security",
+                      ".git-credentials", ".pgpass", ".my.cnf", ".bash_history", ".zsh_history", ".psql_history", ".python_history",
+                      "local state", "wallet.dat"}   # v112; v114: kredensial git / DB, riwayat shell, kunci enkripsi profil Chromium, dompet
+# v114: ekstensi kunci / keystore. ".key" sengaja TIDAK ikut (berkas Keynote juga memakainya); kunci privat ".key" biasanya hidup di folder yang sudah diblokir.
+_ATTACH_DENY_EXTS = {".pem", ".pfx", ".p12", ".kdbx", ".ppk", ".jks", ".keystore"}
+# v114: pasangan folder berurutan (induk, anak) yang dilarang, mis. kredensial Windows dan token GitHub CLI.
+_ATTACH_DENY_PAIRS = {("microsoft", "credentials"), ("microsoft", "protect"), (".config", "gh")}
 
 
 def _attach_denied(rp: Path) -> bool:
@@ -3011,7 +3065,11 @@ def _attach_denied(rp: Path) -> bool:
         return True
     if any(x in _ATTACH_DENY_DIRS for x in parts[:-1]):
         return True
+    if any((a, b) in _ATTACH_DENY_PAIRS for a, b in zip(parts[:-2], parts[1:-1])):
+        return True
     n = parts[-1] if parts else ""
+    if os.path.splitext(n)[1] in _ATTACH_DENY_EXTS:
+        return True
     return n in _ATTACH_DENY_NAMES or n.startswith(".env") or n.endswith(".env") or n.startswith("id_rsa") or n.startswith("id_ed25519")
 
 

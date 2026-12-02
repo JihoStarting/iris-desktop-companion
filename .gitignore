@@ -74,3 +74,9 @@ cek-9router.txt
 rea-reports/
 __pycache__/
 rea_triage_single.py
+
+.env
+node_modules/
+.venv/
+__pycache__/
+vv-engine.bak-*/
