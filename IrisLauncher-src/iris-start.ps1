@@ -224,6 +224,29 @@ if ($tertunda.Count -gt 0) {
   if (-not $startOk) { Log ('systemctl --user start gagal (kode ' + $kode + '): ' + $startKet.Trim()) 'WARN' }
 }
 
+# v115: bukti kepemilikan token. Server menghitung HMAC-SHA256(token, "iris-identity:" + nonce); proses lain di port yang sama tidak tahu token.
+function Test-IrisServerProof([string]$Tok) {
+  try {
+    $rnd = New-Object byte[] 24
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($rnd) } finally { $rng.Dispose() }
+    $nonce = (($rnd | ForEach-Object { $_.ToString('x2') }) -join '')
+    $req = [System.Net.HttpWebRequest]::Create('http://127.0.0.1:8765/internal/identity?nonce=' + $nonce)
+    $req.Method = 'GET'; $req.Timeout = 2000; $req.ReadWriteTimeout = 2000; $req.Proxy = $null; $req.AllowAutoRedirect = $false
+    $res = $req.GetResponse()
+    try {
+      $sr = New-Object System.IO.StreamReader($res.GetResponseStream(), [System.Text.Encoding]::UTF8)
+      $txt = $sr.ReadToEnd()
+    } finally { $res.Close() }
+    if ($txt.Length -gt 4096) { return $false }
+    $m = [regex]::Match($txt, '"proof"\s*:\s*"([0-9a-f]{64})"')
+    if (-not $m.Success) { return $false }
+    $h = New-Object System.Security.Cryptography.HMACSHA256(,[System.Text.Encoding]::UTF8.GetBytes($Tok))
+    try { $want = (($h.ComputeHash([System.Text.Encoding]::ASCII.GetBytes('iris-identity:' + $nonce)) | ForEach-Object { $_.ToString('x2') }) -join '') } finally { $h.Dispose() }
+    return ($want -ceq $m.Groups[1].Value)
+  } catch { return $false }
+}
+
 # Tier A: beri tahu server.py (POST /internal/service-state) sebelum layanan dimatikan / sesudah dinyalakan, supaya health_probe dan
 # overlay tidak menunggu timeout ke layanan yang sengaja dimatikan. Token dibaca dari <Proyek>\.env dan tidak pernah dicetak.
 # Gagal = diam: server.py boleh sedang mati, dan sinyal ini hanya optimasi (status "off" kedaluwarsa sendiri di server.py).
@@ -239,6 +262,8 @@ function Send-SvcState([string]$Svc, [string]$State) {
       if ($m.Success) { $tok = $m.Groups[1].Value.Trim([char]34, [char]39); break }
     }
     if (-not $tok) { return }
+    # v115: pemeriksaan command line di atas bisa dipalsukan; minta bukti HMAC dari server sebelum token dikirim
+    if (-not (Test-IrisServerProof $tok)) { return }
     $body = [System.Text.Encoding]::UTF8.GetBytes('{"service":"' + $Svc + '","state":"' + $State + '"}')
     $req = [System.Net.HttpWebRequest]::Create('http://127.0.0.1:8765/internal/service-state')
     $req.Method = 'POST'; $req.ContentType = 'application/json'

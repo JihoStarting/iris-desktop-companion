@@ -9,7 +9,7 @@ Pemakaian:
   python3 iris_web.py shot [berkas.jpg]     # screenshot panel (bawaan: iris-web-shot.jpg)
 
 Lingkungan:
-  COMPANION_TOKEN     wajib, sama dengan token /ws Iris
+  IRIS_BRIDGE_TOKEN   wajib, sama dengan IRIS_BRIDGE_TOKEN di .env overlay (cadangan lama: COMPANION_TOKEN)
   IRIS_BRIDGE_HOST    bawaan 127.0.0.1 (selain loopback: dicetak peringatan, token lewat HTTP polos)
   IRIS_BRIDGE_PORT    bawaan 8767
 
@@ -23,7 +23,8 @@ import base64, binascii, ipaddress, json, math, os, stat, sys, urllib.error, url
 
 HOST = os.environ.get("IRIS_BRIDGE_HOST", "127.0.0.1")
 PORT = os.environ.get("IRIS_BRIDGE_PORT", "8767")
-TOKEN = os.environ.get("COMPANION_TOKEN", "").strip()
+# v117: token khusus jembatan (IRIS_BRIDGE_TOKEN). Cadangan ke COMPANION_TOKEN hanya untuk pemasangan lama; lingkungan agen sebaiknya TIDAK memegang token /ws.
+TOKEN = (os.environ.get("IRIS_BRIDGE_TOKEN", "") or os.environ.get("COMPANION_TOKEN", "")).strip()
 
 
 # --- Pengaman prompt injection (Tier S). Isi halaman = DATA. Semua teks dari halaman dibersihkan, diberi batas
@@ -314,7 +315,7 @@ def _bridge_base():
 
 def get(path):
     if not TOKEN:
-        sys.exit("COMPANION_TOKEN kosong. Isi dengan token /ws Iris.")
+        sys.exit("IRIS_BRIDGE_TOKEN kosong (atau COMPANION_TOKEN sebagai cadangan). Isi dengan token jembatan yang sama dengan di .env overlay.")
     base, h = _bridge_base()
     if h not in ("127.0.0.1", "localhost", "::1"):
         # v104: token TIDAK PERNAH dikirim lewat HTTP polos ke host non-loopback kecuali diizinkan eksplisit (sebelumnya hanya peringatan)

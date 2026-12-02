@@ -75,6 +75,8 @@ contextBridge.exposeInMainWorld('companion', {
   webGrip: (on) => ipcRenderer.send('web-grip', !!on),
   // v80: status layanan -> main.js mewarnai ikon tray. s = {worst: 'ok'|'warn'|'down'|'off', svc: {voicevox, ninerouter, hermes}}
   setHealth: (s) => ipcRenderer.send('health-state', s),
+  // v120: VOICEVOX sengaja tidur (hemat RAM) / bangun. onVoiceSleep menerima {on}; selama on, pil status tidak melaporkan VOICEVOX mati
+  onVoiceSleep: (cb) => { ipcRenderer.on('voice-sleep', (_e, s) => cb(s)); },
   // v80: tawaran aksi saat teks disalin (bawaan mati). setClipWatch(true) = main.js memeriksa teks clipboard tiap ~1,5 dtk; onClipOffer menerima teksnya
   setClipWatch: (on) => ipcRenderer.send('clip-watch', !!on),
   onClipOffer: (cb) => { ipcRenderer.on('clip-offer', (_e, t) => cb(t)); },

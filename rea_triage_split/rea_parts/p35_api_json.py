@@ -614,21 +614,34 @@ def unpack_7z(path, outdir) -> dict:
                     if len(files) >= UNPACK7_MAX_FILES or total + st.st_size > UNPACK7_MAX_TOTAL:
                         return {"ok": False, "error": "hasil melebihi batas (%d berkas / %d MB); dibatalkan" % (UNPACK7_MAX_FILES, UNPACK7_MAX_TOTAL >> 20)}
                     rel = p.relative_to(work).as_posix()
-                    safe = "/".join(re.sub(r"[^\w.\- ]", "_", c)[:100] or "_" for c in rel.split("/") if c not in ("", ".", ".."))
+                    # v115: sanitasi yang sama dengan penulis lain (_safe_rel): nama perangkat Windows (CON, NUL, COM1), titik / spasi di akhir nama,
+                    # karakter terlarang. Tujuan tidak pernah ditimpa ("xb"): nama yang bentrok setelah sanitasi diberi akhiran _2, _3, ...
+                    safe = _safe_rel(rel)
+                    if safe.lower() == "manifest_7z.json":   # jangan bentrok dengan berkas laporan kita sendiri
+                        safe = "_" + safe
                     dst = (out / safe).resolve()
-                    if out != dst and out not in dst.parents:
+                    if out == dst or out not in dst.parents:
                         skipped += 1
                         continue
                     dst.parent.mkdir(parents=True, exist_ok=True)
                     h = hashlib.sha256()
-                    with open(p, "rb") as sf, open(dst, "wb") as df:
-                        for chunk in iter(lambda: sf.read(1 << 20), b""):
-                            h.update(chunk)
-                            df.write(chunk)
+                    k, stem, suf = 1, dst.stem, dst.suffix
+                    with open(p, "rb") as sf:
+                        while True:
+                            try:
+                                df = open(dst, "xb")
+                                break
+                            except FileExistsError:
+                                k += 1
+                                dst = dst.with_name("%s_%d%s" % (stem, k, suf))
+                        with df:
+                            for chunk in iter(lambda: sf.read(1 << 20), b""):
+                                h.update(chunk)
+                                df.write(chunk)
                     total += st.st_size
-                    files.append({"name": safe, "size": st.st_size, "sha256": h.hexdigest()})
+                    files.append({"name": dst.relative_to(out).as_posix(), "size": st.st_size, "sha256": h.hexdigest()})
             man = out / "manifest_7z.json"
-            man.write_text(json.dumps({"source": Path(str(path)).name, "files": files, "skipped": skipped}, ensure_ascii=False, indent=1), encoding="utf-8")
+            _write_atomic_nofollow(man, json.dumps({"source": Path(str(path)).name, "files": files, "skipped": skipped}, ensure_ascii=False, indent=1).encode("utf-8"), 0o644)   # v115: tidak menulis lewat symlink
         return {"ok": True, "files": files, "total": total, "skipped": skipped, "manifest": str(man), "partial": r.returncode != 0}
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": "7-Zip melewati batas waktu"}

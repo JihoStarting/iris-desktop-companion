@@ -3,6 +3,11 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { spawn } = require('child_process');
+// v116: program sistem dipanggil lewat path penuh. Nama telanjang ("powershell.exe") dicari CreateProcess di folder aplikasi / folder kerja lebih
+// dulu, jadi berkas tiruan di sana ikut jalan. (IrisLauncher.cs sudah begini lewat AppInfo.Sys32.)
+const SYS_ROOT = process.env.SystemRoot || process.env.windir || 'C:\\Windows';
+const PS_EXE = process.platform === 'win32' ? require('path').join(SYS_ROOT, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') : 'powershell.exe';
+const CMD_EXE = process.platform === 'win32' ? require('path').join(SYS_ROOT, 'System32', 'cmd.exe') : 'cmd.exe';
 const os = require('os');
 
 // Audio dari server harus bisa diputar tanpa klik dulu
@@ -37,6 +42,20 @@ function loadCompanionToken() {
   return file ? readEnvFileVar(file, 'COMPANION_TOKEN') : '';
 }
 const COMPANION_TOKEN = loadCompanionToken();
+// v117: token jembatan web (/web/*, port 8767) TERPISAH dari token /ws. Token ini dipegang lingkungan agen (Hermes / iris_web.py), yang bisa terkena
+// prompt injection; kalau sama dengan COMPANION_TOKEN, bocornya token jembatan berarti kendali penuh atas /ws. IRIS_BRIDGE_TOKEN: acak, minimal 16 karakter,
+// beda dari COMPANION_TOKEN. Belum diisi = cadangan ke COMPANION_TOKEN (kompatibel dengan pemasangan lama) dengan peringatan.
+let BRIDGE_TOKEN_SRC = '';
+function loadBridgeToken() {
+  const fromEnv = (process.env.IRIS_BRIDGE_TOKEN || '').trim();
+  if (fromEnv) { BRIDGE_TOKEN_SRC = 'variabel environment IRIS_BRIDGE_TOKEN'; return fromEnv; }
+  const file = [path.join(os.homedir(), '.env'), path.join(__dirname, '.env')].find((f) => fs.existsSync(f));
+  const v = file ? readEnvFileVar(file, 'IRIS_BRIDGE_TOKEN') : '';
+  if (v) { BRIDGE_TOKEN_SRC = file; return v; }
+  BRIDGE_TOKEN_SRC = 'cadangan: COMPANION_TOKEN';
+  return COMPANION_TOKEN;
+}
+const BRIDGE_TOKEN = loadBridgeToken();
 // v39b: sidik 6 hex (SHA-256) supaya bisa dicocokkan dengan baris "Token /ws server" di terminal server.py, tanpa mencetak isi token
 const tokenFp = (v) => require('crypto').createHash('sha256').update(v, 'utf8').digest('hex').slice(0, 6);
 console.log(COMPANION_TOKEN
@@ -621,8 +640,10 @@ const sha256 = (v) => require('crypto').createHash('sha256').update(String(v), '
 function startWebBridge() {
   if (bridgeSrv) return;
   if (process.env.IRIS_WEB_BRIDGE !== '1') { bridgeInfo = 'mati (nyalakan dengan IRIS_WEB_BRIDGE=1)'; console.log('Jembatan Chrome (Hermes baca saja): ' + bridgeInfo); return; }
-  if (!COMPANION_TOKEN) { bridgeInfo = 'TIDAK dinyalakan: COMPANION_TOKEN kosong (jembatan wajib bertoken)'; console.warn('Jembatan Chrome: ' + bridgeInfo); return; }
-  const tokenHash = sha256(COMPANION_TOKEN);
+  if (!BRIDGE_TOKEN) { bridgeInfo = 'TIDAK dinyalakan: IRIS_BRIDGE_TOKEN dan COMPANION_TOKEN kosong (jembatan wajib bertoken)'; console.warn('Jembatan Chrome: ' + bridgeInfo); return; }
+  if (BRIDGE_TOKEN.length < 16) { bridgeInfo = 'TIDAK dinyalakan: IRIS_BRIDGE_TOKEN terlalu pendek (minimal 16 karakter)'; console.warn('Jembatan Chrome: ' + bridgeInfo); return; }
+  if (BRIDGE_TOKEN === COMPANION_TOKEN) console.warn('Jembatan Chrome: memakai COMPANION_TOKEN yang sama dengan /ws. Isi IRIS_BRIDGE_TOKEN (acak, beda) di .env dan di lingkungan Hermes supaya token /ws tidak ikut terpegang agen.');
+  const tokenHash = sha256(BRIDGE_TOKEN);
   bridgeSrv = require('http').createServer(async (req, res) => {
     let route = '?', code = 500, akun = '';
     const send = (c, obj) => { code = c; const b = JSON.stringify(obj); res.writeHead(c, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(b) }); res.end(b); };
@@ -1635,7 +1656,7 @@ function readClipboardViaPowerShell() {
       resolve(out);
     };
     let p;
-    try { p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-Command', cmd], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); }
+    try { p = spawn(PS_EXE, ['-NoProfile', '-NonInteractive', '-STA', '-Command', cmd], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); }
     catch (e) { console.warn('Baca clipboard: PowerShell tidak bisa dijalankan:', e.message || e); finish(); return; }
     timer = setTimeout(() => { try { p.kill(); } catch { /* abaikan */ } console.warn('Baca clipboard: PowerShell terlalu lama'); finish(); }, 10000);
     p.stdout.on('data', (d) => { buf += d.toString('utf8'); });
@@ -1870,7 +1891,7 @@ function psStart() {
   if (process.platform !== 'win32') return false;
   try {
     const enc = Buffer.from(PS_SCRIPT, 'utf16le').toString('base64');
-    const ps = spawn('powershell.exe', ['-NoProfile', '-NoLogo', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const ps = spawn(PS_EXE, ['-NoProfile', '-NoLogo', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     ps.stdout.setEncoding('utf8');
     ps.stdout.on('data', (d) => {
       sit.buf += d;
@@ -2194,6 +2215,7 @@ function trayDotIcon(rgb) {
 function buildTrayMenu() {
   const items = [];
   const h = trayHealth;
+  if (voiceSleeping) { items.push({ label: 'Suara sedang tidur (hemat RAM): bangunkan sekarang', click: () => { voiceWakeNow(); } }); items.push({ type: 'separator' }); }
   if (h) {
     if (h.worst === 'off') {
       items.push({ label: '✕ Server Iris tidak terhubung', click: () => sendAction('status') });
@@ -2246,6 +2268,85 @@ function applyTrayHealth(h) {
     tray.setContextMenu(Menu.buildFromTemplate(buildTrayMenu()));
   } catch (e) { console.warn('Ikon tray (status) gagal:', e.message || e); }
 }
+/* v120: VOICEVOX tidur (hemat RAM). Kalau tidak ada input mouse/keyboard selama IRIS_VOICE_SLEEP_MIN menit (bawaan 20; 0 = mati),
+   VOICEVOX dimatikan lewat iris-service.ps1 milik Iris Launcher (jalan di Windows maupun WSL), lalu dinyalakan lagi begitu ada input.
+   Hanya memakai waktu diam sistem (powerMonitor); tidak membaca layar, jendela, atau ketikan. Butuh Iris Launcher pernah dijalankan
+   (skripnya ada di %LOCALAPPDATA%\\IrisLauncher\\scripts). Renderer diberi tahu supaya pil status tidak melaporkan VOICEVOX "mati". */
+function readEnvAny(name) {
+  const v = (process.env[name] || '').trim();
+  if (v) return v;
+  for (const f of [path.join(os.homedir(), '.env'), path.join(__dirname, '.env')]) {
+    if (fs.existsSync(f)) { const x = readEnvFileVar(f, name); if (x) return x; }
+  }
+  return '';
+}
+const VOICE_SLEEP_MIN = (() => { const raw = readEnvAny('IRIS_VOICE_SLEEP_MIN'); const n = raw === '' ? 20 : Number(raw); return Number.isFinite(n) && n > 0 ? Math.max(3, n) : 0; })();
+const VOICE_SVC_SCRIPT = path.join(process.env.LOCALAPPDATA || '', 'IrisLauncher', 'scripts', 'iris-service.ps1');
+let voiceSleeping = false, voiceBusy = false, voiceRetryAt = 0;
+
+function voiceUp() {
+  return new Promise((resolve) => {
+    try {
+      const rq = require('http').get({ host: '127.0.0.1', port: 50021, path: '/version', timeout: 2000, agent: false }, (res) => { res.resume(); resolve(true); });
+      rq.on('timeout', () => { rq.destroy(); resolve(false); });
+      rq.on('error', () => resolve(false));
+    } catch { resolve(false); }
+  });
+}
+function voiceSvc(aksi) {
+  return new Promise((resolve) => {
+    if (process.platform !== 'win32' || !fs.existsSync(VOICE_SVC_SCRIPT)) return resolve(false);
+    const distro = /^[A-Za-z0-9._-]+$/.test(process.env.IRIS_DISTRO || '') ? process.env.IRIS_DISTRO : 'Ubuntu';
+    const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', VOICE_SVC_SCRIPT, '-Nama', 'voicevox', '-Aksi', aksi, '-Proyek', __dirname, '-Distro', distro, '-TungguDetik', '90'];
+    if (process.env.IRIS_VOICE_GPU === '0') args.push('-TanpaGPU');
+    let p; try { p = spawn(PS_EXE, args, { windowsHide: true, stdio: 'ignore' }); } catch { return resolve(false); }
+    const kill = setTimeout(() => { try { p.kill(); } catch { /* sudah selesai */ } resolve(false); }, 180000);
+    p.on('error', () => { clearTimeout(kill); resolve(false); });
+    p.on('exit', (code) => { clearTimeout(kill); resolve(code === 0); });
+  });
+}
+function setVoiceSleeping(on) {
+  voiceSleeping = on;
+  try { if (win && !win.isDestroyed()) win.webContents.send('voice-sleep', { on }); } catch { /* jendela tutup */ }
+  try { if (tray && !tray.isDestroyed()) tray.setContextMenu(Menu.buildFromTemplate(buildTrayMenu())); } catch { /* abaikan */ }
+}
+async function voiceSleepNow() {
+  voiceBusy = true;
+  setVoiceSleeping(true);   // diberi tahu DULU: pesan health "mati" bisa tiba sebelum skrip selesai
+  const ok = await voiceSvc('mati');
+  if (!ok) setVoiceSleeping(false);
+  voiceBusy = false;
+  return ok;
+}
+async function voiceWakeNow() {
+  if (voiceBusy || !voiceSleeping) return;
+  voiceBusy = true;
+  await voiceSvc('nyala');
+  for (let i = 0; i < 30 && !(await voiceUp()); i++) await new Promise((r) => setTimeout(r, 2000));
+  setVoiceSleeping(false);   // renderer menahan status "tidur" ~45 dtk lagi sampai pemeriksaan health berikutnya
+  voiceBusy = false;
+}
+async function pollVoiceSleep() {
+  try {
+    if (voiceBusy || !win || win.isDestroyed()) return;
+    let idle = 0;
+    try { idle = powerMonitor.getSystemIdleTime(); } catch { return; }
+    if (voiceSleeping) {
+      if (idle < 15) await voiceWakeNow();
+      else if (await voiceUp()) setVoiceSleeping(false);   // dinyalakan orang lain (Launcher): selesai
+    } else if (idle >= VOICE_SLEEP_MIN * 60 && Date.now() > voiceRetryAt && await voiceUp()) {
+      if (!(await voiceSleepNow())) voiceRetryAt = Date.now() + 10 * 60000;   // gagal: coba lagi paling cepat 10 menit
+    }
+  } catch { /* lanjut */ }
+  finally { setTimeout(pollVoiceSleep, voiceSleeping ? 5000 : 30000); }
+}
+function startVoiceSleep() {
+  if (!VOICE_SLEEP_MIN) { console.log('VOICEVOX tidur: mati (IRIS_VOICE_SLEEP_MIN=0).'); return; }
+  if (!fs.existsSync(VOICE_SVC_SCRIPT)) { console.log('VOICEVOX tidur: nonaktif (jalankan Iris Launcher sekali supaya skripnya ada: ' + VOICE_SVC_SCRIPT + ').'); return; }
+  console.log('VOICEVOX tidur: nyala, setelah ' + VOICE_SLEEP_MIN + ' menit tanpa input.');
+  setTimeout(pollVoiceSleep, 60000);
+}
+
 ipcMain.on('health-state', (e, h) => {
   if (!win || win.isDestroyed() || e.sender !== win.webContents) return;
   applyTrayHealth(h);
@@ -2374,12 +2475,51 @@ app.whenReady().then(() => {
   });
 
   // Ganti Origin untuk koneksi WebSocket ke server lokal saja.
+  // v115: token hanya dikirim ke server yang terbukti memegang token yang sama. Proses lain yang menduduki :8765 tidak bisa menghitung HMAC
+  // dari nonce kita, jadi tidak pernah menerima token. Hasil di-cache sebentar supaya tiap sambung ulang tidak membuat satu permintaan lagi.
+  let identCache = { ok: false, at: 0 };
+  let identWarnAt = 0;
+  const verifyServerIdentity = () => new Promise((resolve) => {
+    const now = Date.now();
+    if (now - identCache.at < (identCache.ok ? 60000 : 3000)) return resolve(identCache.ok);
+    const crypto = require('crypto');
+    const nonce = crypto.randomBytes(24).toString('hex');
+    let done = false;
+    const finish = (ok) => { if (done) return; done = true; identCache = { ok, at: Date.now() }; resolve(ok); };
+    try {
+      const rq = require('http').get({ host: 'localhost', port: 8765, path: '/internal/identity?nonce=' + nonce, timeout: 2000, agent: false }, (res) => {
+        let buf = '';
+        res.setEncoding('utf8');
+        res.on('data', (c) => { buf += c; if (buf.length > 4096) { res.destroy(); finish(false); } });
+        res.on('end', () => {
+          try {
+            if (res.statusCode !== 200) return finish(false);
+            const proof = String(JSON.parse(buf).proof || '');
+            const want = crypto.createHmac('sha256', COMPANION_TOKEN).update('iris-identity:' + nonce, 'ascii').digest('hex');
+            finish(proof.length === want.length && crypto.timingSafeEqual(Buffer.from(proof), Buffer.from(want)));
+          } catch { finish(false); }
+        });
+        res.on('error', () => finish(false));
+      });
+      rq.on('timeout', () => { rq.destroy(); finish(false); });
+      rq.on('error', () => finish(false));
+    } catch { finish(false); }
+  });
+
   session.defaultSession.webRequest.onBeforeSendHeaders(
     { urls: ['ws://localhost:8765/*'] },
     (details, callback) => {
       details.requestHeaders['Origin'] = SERVER_ORIGIN;
-      if (COMPANION_TOKEN) details.requestHeaders['X-Iris-Token'] = COMPANION_TOKEN;   // v28
-      callback({ requestHeaders: details.requestHeaders });
+      if (!COMPANION_TOKEN) return callback({ requestHeaders: details.requestHeaders });
+      verifyServerIdentity().then((ok) => {
+        if (ok) details.requestHeaders['X-Iris-Token'] = COMPANION_TOKEN;   // v28
+        else if (Date.now() - identWarnAt > 30000) {
+          identWarnAt = Date.now();
+          console.warn('Token /ws TIDAK dikirim: yang menjawab di :8765 belum terbukti server.py ini (GET /internal/identity gagal atau HMAC beda). '
+            + 'Kemungkinan: server.py belum jalan / versi lama tanpa /internal/identity / COMPANION_TOKEN beda / ada proses lain di port 8765.');
+        }
+        callback({ requestHeaders: details.requestHeaders });
+      });
     }
   );
 
@@ -2416,6 +2556,7 @@ app.whenReady().then(() => {
   setInterval(pollCursor, 40);
   startWatchdog();   // v43
   setInterval(pollActivity, 60000);
+  startVoiceSleep();
 
   // Jalan keluar darurat karena jendela tanpa frame tidak punya tombol tutup
   registerShortcut('Control+Alt+Q', () => app.quit());
@@ -2477,7 +2618,7 @@ ipcMain.on('web-quality', (e, level) => {
 let quitAsking = false;
 function quitAll() {
   const exe = process.env.IRIS_LAUNCHER_EXE;
-  if (!exe || !fs.existsSync(exe)) { app.quit(); return; }
+  if (!exe || path.basename(exe).toLowerCase() !== 'irislauncher.exe' || !fs.existsSync(exe)) { app.quit(); return; }   // v116: hanya launcher resmi
   if (quitAsking) return;
   quitAsking = true;
   dialog.showMessageBox({
@@ -2781,7 +2922,7 @@ function writeImageViaPowerShell(img) {
     let done = false, timer = null;
     const finish = (ok) => { if (done) return; done = true; if (timer) clearTimeout(timer); try { fs.unlinkSync(file); } catch { /* abaikan */ } resolve(ok); };
     let p;
-    try { p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-Command', cmd], { windowsHide: true, stdio: 'ignore' }); }
+    try { p = spawn(PS_EXE, ['-NoProfile', '-NonInteractive', '-STA', '-Command', cmd], { windowsHide: true, stdio: 'ignore' }); }
     catch (e) { console.warn('copy-image: PowerShell tidak bisa dijalankan:', e.message || e); finish(false); return; }
     timer = setTimeout(() => { try { p.kill(); } catch { /* abaikan */ } console.warn('copy-image: PowerShell terlalu lama'); finish(false); }, 10000);
     p.on('error', (e) => { console.warn('copy-image: PowerShell gagal:', e.message || e); finish(false); });
@@ -2899,7 +3040,7 @@ function sendMediaKey(key, count) {
     const enc = Buffer.from(script, 'utf16le').toString('base64');
     let p, done = false, timer = null;
     const finish = (r) => { if (done) return; done = true; if (timer) clearTimeout(timer); resolve(r); };
-    try { p = spawn('powershell.exe', ['-NoProfile', '-NoLogo', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc], { windowsHide: true, stdio: 'ignore' }); }
+    try { p = spawn(PS_EXE, ['-NoProfile', '-NoLogo', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc], { windowsHide: true, stdio: 'ignore' }); }
     catch (e) { finish({ ok: false, error: 'PowerShell tidak bisa dijalankan' }); return; }
     timer = setTimeout(() => { try { p.kill(); } catch { /* abaikan */ } finish({ ok: false, error: 'PowerShell terlalu lama' }); }, 8000);
     p.on('error', () => finish({ ok: false, error: 'PowerShell gagal' }));
@@ -2920,7 +3061,7 @@ async function openLocalApp(name) {
     if (!/^[a-z0-9_.-]+$/i.test(target)) return { ok: false, error: 'nama program tidak valid di daftar' };
     return await new Promise((resolve) => {   // nama program bawaan Windows (App Paths), mis. chrome, notepad, calc
       let c;
-      try { c = spawn('cmd.exe', ['/d', '/c', 'start', '', target], { windowsHide: true, detached: true, stdio: 'ignore', cwd: process.env.SystemRoot || 'C:\\Windows' }); }   // v114: cwd tetap, supaya "start" tidak mencari program di folder kerja
+      try { c = spawn(CMD_EXE, ['/d', '/c', 'start', '', target], { windowsHide: true, detached: true, stdio: 'ignore', cwd: process.env.SystemRoot || 'C:\\Windows' }); }   // v114: cwd tetap, supaya "start" tidak mencari program di folder kerja
       catch (e) { resolve({ ok: false, error: 'tidak bisa menjalankan ' + target }); return; }
       c.on('error', () => resolve({ ok: false, error: 'tidak bisa menjalankan ' + target }));
       c.on('exit', (code) => resolve(code === 0 ? { ok: true } : { ok: false, error: target + ' tidak ditemukan di komputer ini' }));

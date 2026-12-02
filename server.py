@@ -440,15 +440,50 @@ _ap_BAD_ATTRS |= _ap_module_attr_names() | {"FileIO", "BufferedWriter", "Buffere
 _ap_TOKEN_BAD_UNQUOTED = set("$`(){};\\<")
 
 
+# v115: berkas rahasia tidak boleh dibaca otomatis (path relatif seperti ".env" dulu lolos begitu saja)
+_ap_SECRET_NAMES = {"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "authorized_keys", "known_hosts", "credentials", ".netrc", "_netrc", ".npmrc",
+                    ".pypirc", ".git-credentials", ".pgpass", ".my.cnf", ".bash_history", ".zsh_history", "shadow", "passwd", "wallet.dat",
+                    "iris-history.json", "iris-memory.json", "iris-accounts.json", "local-apps.json", "login data", "cookies", "local state"}
+_ap_SECRET_EXTS = {".pem", ".pfx", ".p12", ".kdbx", ".ppk", ".jks", ".keystore"}
+
+
+def _ap_secret_name(p: str) -> bool:
+    b = p.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1].lower()
+    return bool(b) and (b == ".env" or b.startswith(".env.") or b.endswith(".env") or b in _ap_SECRET_NAMES
+                        or os.path.splitext(b)[1] in _ap_SECRET_EXTS)
+
+
+def _ap_glob_dotdot(p: str) -> bool:
+    """v115: komponen yang diawali titik dan memuat karakter glob (".[.]", ".?", ".*") bisa dikembangkan shell menjadi ".." (dash, bash < 5.2).
+    Pemeriksaan ".." harfiah tidak melihatnya, jadi komponen seperti itu ditolak."""
+    return any(c.startswith(".") and any(g in c for g in "*?[") for c in p.split("/"))
+
+
+def _ap_in_roots(p: str) -> bool:
+    return any(p == r or p.startswith(r + "/") for r in _ap_READ_ROOTS)
+
+
 def _ap_path_ok(p: str) -> bool:
     if not p or "\x00" in p or "\n" in p or "\r" in p:
         return False
     if re.match(r"^[A-Za-z]:[\\/]", p) or p.startswith("~") or p.startswith("\\\\"):
         return False
-    if ".." in p.split("/"):
+    if ".." in p.split("/") or _ap_glob_dotdot(p) or _ap_secret_name(p):
         return False
     if p.startswith("/"):
-        return any(p == r or p.startswith(r + "/") for r in _ap_READ_ROOTS)
+        if not _ap_in_roots(p):
+            return False
+        if os.name != "nt" and not any(g in p for g in "*?["):
+            # v115: symlink di dalam folder yang diizinkan tidak boleh menunjuk keluar; bandingkan juga dengan path nyata
+            try:
+                rp = os.path.realpath(p)
+            except (OSError, ValueError):
+                return False
+            if not (_ap_in_roots(rp) or any(os.path.realpath(r) == rp or rp.startswith(os.path.realpath(r) + "/") for r in _ap_READ_ROOTS)):
+                return False
+            if _ap_secret_name(rp):
+                return False
+        return True
     return True
 
 
@@ -475,6 +510,8 @@ def _ap_py_ok(code: str):
         return False, "kode python tidak terbaca"
     open_funcs: set[int] = set()
     for node in ast.walk(tree):
+        if isinstance(node, ast.While):
+            return False, "perulangan while bisa menggantung"   # v115
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             if isinstance(node, ast.ImportFrom):
                 if node.level or not node.module:
@@ -539,13 +576,18 @@ def _ap_tokenize(s: str):
     toks: list = []
     cur: list[str] = []
     has = False
+    glob = False   # v115: kata ini memuat karakter glob TANPA kutip
+    bad = False
     i, n = 0, len(s)
 
     def flush():
-        nonlocal cur, has
+        nonlocal cur, has, glob, bad
         if has:
-            toks.append(("w", "".join(cur)))
-        cur, has = [], False
+            w = "".join(cur)
+            if glob and _ap_glob_dotdot(w):
+                bad = True
+            toks.append(("w", w))
+        cur, has, glob = [], False, False
 
     while i < n:
         c = s[i]
@@ -598,9 +640,11 @@ def _ap_tokenize(s: str):
             return None
         if c in _ap_TOKEN_BAD_UNQUOTED or (c == "~" and not has) or (c == "#" and not has):
             return None
+        if c in "*?[":
+            glob = True
         cur.append(c); has = True; i += 1
     flush()
-    return toks
+    return None if bad else toks
 
 
 def _ap_segment_ok(words: list):
@@ -655,6 +699,14 @@ def _ap_segment_ok(words: list):
     banned, max_pos = rule
     pos = 0
     for a in args:
+        # v115: tail -f / grep -r tidak boleh jalan otomatis: yang pertama menggantung tanpa akhir, yang kedua menyisir folder kerja (termasuk .env)
+        if name == "tail" and (a.startswith("--follow") or a == "--retry" or re.fullmatch(r"-[A-Za-z0-9]*[fF][A-Za-z0-9]*", a)):
+            return False, "tail -f menggantung"
+        if name == "grep" and (a in ("--recursive", "--dereference-recursive") or a.startswith("--directories")
+                               or re.fullmatch(r"-[A-Za-z0-9]*[rR][A-Za-z0-9]*", a) or a == "-d"):
+            return False, "grep rekursif butuh persetujuan"
+        if _ap_secret_name(a.split("=", 1)[1] if a.startswith("--") and "=" in a else a):
+            return False, "berkas rahasia: " + a[:60]
         if a.startswith("-") and len(a) > 1:
             if a in banned:
                 return False, "opsi terlarang: " + a
@@ -1975,7 +2027,7 @@ async def _hermes_stop(run_id: str, headers: dict) -> None:
     """Suruh Hermes benar-benar menghentikan agen (POST /runs/{id}/stop). Memutus koneksi saja TIDAK cukup (terbukti dengan
     scripts/cek-cancel-hermes.py). Gagal apa pun diabaikan: ini upaya terbaik, tidak boleh mengganggu pembatalan di sisi Iris."""
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(5.0)) as c:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(5.0), trust_env=False) as c:
             r = await c.post(f"{HERMES_URL}/runs/{quote(str(run_id), safe='')}/stop", headers=headers, json={})   # v103
         print(f"[{stamp()}] stop Hermes {run_id}: HTTP {r.status_code} {r.text[:120]}", flush=True)
     except Exception as e:
@@ -3041,15 +3093,20 @@ def _resolve_local_path(p: str):
 
 # v106: lokasi / nama berkas yang tidak boleh dibaca sebagai lampiran. Path datang dari klien /ws: jaringan pengaman terakhir kalau klien
 # (atau siapa pun yang memegang token) mengirim path sembarang. Pemeriksaan dilakukan pada path NYATA (symlink sudah diurai).
-_ATTACH_DENY_DIRS = {".ssh", ".aws", ".gnupg", ".kube", ".docker", ".azure", ".gcloud", "gcloud", "user data", "mozilla"}   # "user data" = profil Chrome / Edge
+_ATTACH_DENY_DIRS = {".ssh", ".aws", ".gnupg", ".kube", ".docker", ".azure", ".gcloud", "gcloud", "user data", "mozilla",
+                     "keepass", "1password", "bitwarden", "rclone", ".terraform.d", ".vault"}   # v116: pengelola kata sandi / token cloud lain   # "user data" = profil Chrome / Edge
 _ATTACH_DENY_ROOTS = {"proc", "sys", "dev", "etc"}   # hanya tepat di bawah root POSIX; folder pengguna bernama "dev" tidak ikut terblokir
 _ATTACH_DENY_NAMES = {"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "authorized_keys", "known_hosts", "credentials", "login data", "cookies",
                       "web data", "key3.db", "key4.db", "logins.json", ".netrc", "_netrc", ".npmrc", ".pypirc", "hosts.yml", "shadow", "passwd",
                       "iris-history.json", "iris-memory.json", "iris-accounts.json", "local-apps.json", "ntuser.dat", "sam", "security",
                       ".git-credentials", ".pgpass", ".my.cnf", ".bash_history", ".zsh_history", ".psql_history", ".python_history",
-                      "local state", "wallet.dat"}   # v112; v114: kredensial git / DB, riwayat shell, kunci enkripsi profil Chromium, dompet
+                      "local state", "wallet.dat",
+                      # v116: konfigurasi / rahasia umum yang tidak berekstensi kunci
+                      ".gitconfig", ".git-credentials", ".dockercfg", ".htpasswd", ".vault-token", "kubeconfig", "rclone.conf", "master.key",
+                      "secrets.json", "secrets.yml", "secrets.yaml", "secret.json", "credentials.json", "client_secret.json", "token.json",
+                      "service-account.json", "terraform.tfstate", "terraform.tfvars", "appsettings.secrets.json"}   # v112; v114: kredensial git / DB, riwayat shell, kunci enkripsi profil Chromium, dompet
 # v114: ekstensi kunci / keystore. ".key" sengaja TIDAK ikut (berkas Keynote juga memakainya); kunci privat ".key" biasanya hidup di folder yang sudah diblokir.
-_ATTACH_DENY_EXTS = {".pem", ".pfx", ".p12", ".kdbx", ".ppk", ".jks", ".keystore"}
+_ATTACH_DENY_EXTS = {".pem", ".pfx", ".p12", ".kdbx", ".kdb", ".ppk", ".jks", ".keystore", ".keychain", ".keychain-db", ".tfstate"}
 # v114: pasangan folder berurutan (induk, anak) yang dilarang, mis. kredensial Windows dan token GitHub CLI.
 _ATTACH_DENY_PAIRS = {("microsoft", "credentials"), ("microsoft", "protect"), (".config", "gh")}
 
@@ -4165,7 +4222,7 @@ async def ws_endpoint(ws: WebSocket):
     health_task = asyncio.create_task(health_loop())
 
     timeout = httpx.Timeout(30.0, read=180.0)
-    async with httpx.AsyncClient(timeout=timeout) as client:
+    async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
         try:
             while True:
                 try:
@@ -4426,7 +4483,7 @@ async def health_probe() -> dict:
               "agent_confirm": (f"aktif ({len(DANGER_WORDS)} kata pemicu)" + ("; SELALU, dua kartu" if CONFIRM_ALWAYS else "; kartu v34 dilewati kalau gerbang Hermes aktif")) if CONFIRM_ENABLED else "MATI",
               "agent_approval": ("aktif (sekali/tolak)" if APPROVAL_ENABLED else "MATI (izin ditolak otomatis)")
                                 + ("" if HERMES_STREAM else "; HERMES_STREAM bukan 1, kartu tidak akan muncul")}
-    async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=HEALTH_CONNECT_SEC)) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=HEALTH_CONNECT_SEC), trust_env=False) as client:
         async def p_voicevox():
             if svc_is_off("voicevox"):
                 result["voicevox"] = "ERROR: dimatikan lewat Launcher"
@@ -4517,6 +4574,18 @@ async def service_state(request: Request):
 @app.get("/ping")
 async def ping():
     return {"ok": True}
+
+
+@app.get("/internal/identity")
+async def identity(request: Request, nonce: str = ""):
+    """v115: bukti identitas server untuk klien lokal (launcher, overlay) SEBELUM mereka mengirim COMPANION_TOKEN. Proses lain yang menduduki
+    port ini tidak tahu token, jadi tidak bisa menghitung HMAC-nya. Balasan tidak membocorkan token; nonce dipilih klien sehingga bukti lama tidak bisa diputar ulang."""
+    client_host = request.client.host if request.client else ""
+    if client_host not in ("127.0.0.1", "::1", "localhost"):
+        return JSONResponse({"error": "hanya dari komputer ini"}, status_code=403)
+    if not COMPANION_TOKEN or not re.fullmatch(r"[0-9a-f]{32,128}", nonce or ""):
+        return JSONResponse({"error": "nonce tidak valid"}, status_code=400)
+    return {"proof": hmac.new(COMPANION_TOKEN.encode("utf-8"), b"iris-identity:" + nonce.encode("ascii"), hashlib.sha256).hexdigest()}
 
 
 _health_cache: dict = {"at": 0.0, "data": None}

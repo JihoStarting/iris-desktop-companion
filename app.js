@@ -1467,10 +1467,20 @@ function askConn() {
   try { ws.send(JSON.stringify({ type: 'health' })); } catch { connWant = false; showConn(); return; }
   setTimeout(() => { if (connWant) { connWant = false; showConn(); } }, 7000);   // server lambat menjawab: tampilkan yang terakhir
 }
+// v120: VOICEVOX sengaja tidur (main.js mematikannya saat lama tanpa input, menyalakannya lagi saat ada input): bukan galat, jadi tidak ditandai merah / dicatat di chat.
+// Setelah bangun, status tidur ditahan 45 dtk supaya jeda sampai pemeriksaan health berikutnya tidak tampil sebagai "tidak merespons".
+let voiceSleepOn = false, voiceSleepUntil = 0;
+if (window.companion && typeof window.companion.onVoiceSleep === 'function') {
+  window.companion.onVoiceSleep((s) => { voiceSleepOn = !!(s && s.on); if (!voiceSleepOn) voiceSleepUntil = performance.now() + 45000; });
+}
 function onHealth(m) {
   const prev = connState;
   const hs = (v) => (v === 'ok' || v === 'warn' || v === 'down') ? v : 'warn';   // hanya tiga nilai ini yang boleh masuk ke class / innerHTML
   connState = { voicevox: hs(m.voicevox), ninerouter: hs(m.ninerouter), hermes: hs(m.hermes), detail: (m.detail && typeof m.detail === 'object') ? m.detail : {} };
+  if ((voiceSleepOn || performance.now() < voiceSleepUntil) && connState.voicevox === 'down') {
+    connState.voicevox = 'ok';
+    connState.detail.voicevox = 'tidur (hemat RAM); menyala lagi saat ada input';
+  }
   if (prev) for (const [k, , n] of CONN_KEYS) {
     if (prev[k] === 'ok' && connState[k] !== 'ok') addStamp(logAdd('err', n + (connState[k] === 'down' ? ' tidak merespons.' : ' bermasalah.') + ' Ketik /status untuk detail.'));
     else if (prev[k] !== 'ok' && connState[k] === 'ok') addStamp(logAdd('task', n + ' aktif lagi.'));
