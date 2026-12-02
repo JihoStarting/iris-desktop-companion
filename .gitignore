@@ -1,4 +1,4 @@
-﻿# Secrets
+# Secrets
 .env
 *.key
 *.pem
@@ -43,14 +43,7 @@ vv-engine/
 
 jahat.html
 tes-injeksi/
-jahat.html
-tes-injeksi/
 
-iris-history.json
-iris-memory.json
-screens/
-*.log
-vv-engine/
 
 iris_tl_debug.json
 iris_tl_last.txt
@@ -59,7 +52,6 @@ tests/Iris-config_*.json
 rea-reports/
 iris_tl_debug.png
 
-rea-reports/
 rea-input/
 
 data/tekateki_state.json
@@ -71,12 +63,5 @@ cek-9router.txt
 
 *.log.old
 
-rea-reports/
-__pycache__/
 rea_triage_single.py
 
-.env
-node_modules/
-.venv/
-__pycache__/
-vv-engine.bak-*/
