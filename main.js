@@ -1458,12 +1458,40 @@ const SNIP_MAX_CHARS = 5500000;   // di bawah MAX_IMAGE_CHARS (6 juta) di server
 // v99: area kecil diperbesar sebelum dikirim ke OCR (teks kecil sering gagal terbaca). Sisi terpanjang diusahakan >= SNIP_UP_LONG px dan sisi terpendek >= SNIP_UP_SHORT px,
 // maksimal SNIP_UP_MAX kali dan tidak lebih dari SNIP_UP_PIXELS piksel. Di bawah 1,25 kali tidak diperbesar. Gambar hasil tetap ditempel di ukuran asli area.
 const SNIP_UP_LONG = 900, SNIP_UP_SHORT = 120, SNIP_UP_MAX = 4, SNIP_UP_PIXELS = 6000000;
+/* v124: mode pantau (terjemah layar otomatis). Selama nyala, overlay dan jendela tempelan dikeluarkan dari tangkapan layar
+   (setContentProtection = SetWindowDisplayAffinity; Windows 10 build 19041 ke atas) sehingga area bisa difoto ulang tanpa menyembunyikan apa pun.
+   Di Windows lebih lama, atau bila IRIS_WATCH_PROTECT=0, snipRegion jatuh ke cara lama (sembunyi sebentar tiap putaran). */
+let watchOn = false, watchSig = null;
+const WATCH_PROTECT = process.env.IRIS_WATCH_PROTECT !== '0' && (process.platform !== 'win32' || (parseInt(String(os.release()).split('.')[2], 10) || 0) >= 19041);
+function cropSig(img) {   // abu-abu kecil (lebar maks 128) untuk membandingkan dua foto area
+  const sz = img.getSize();
+  const tw = Math.max(8, Math.min(128, sz.width));
+  const th = Math.max(8, Math.min(128, Math.round(tw * sz.height / Math.max(1, sz.width))));
+  const bm = img.resize({ width: tw, height: th, quality: 'good' }).toBitmap();   // BGRA
+  const out = new Uint8Array(tw * th);
+  for (let i = 0; i < out.length; i++) { const o = i * 4; out[i] = (bm[o] * 29 + bm[o + 1] * 150 + bm[o + 2] * 77) >> 8; }
+  return out;
+}
+function sigChanged(a, b) {   // berubah bila lebih dari 0,3% piksel (minimal 6) bergeser lebih dari 20 tingkat
+  if (!a || !b || a.length !== b.length) return true;
+  let n = 0;
+  for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 20) n++;
+  return n > Math.max(5, a.length * 0.003);
+}
+function setWatchMode(on) {
+  watchOn = !!on; watchSig = null;
+  try { if (win && !win.isDestroyed()) win.setContentProtection(watchOn && WATCH_PROTECT); } catch { /* abaikan */ }
+  try { if (pinWin && !pinWin.isDestroyed()) pinWin.setContentProtection(watchOn && WATCH_PROTECT); } catch { /* abaikan */ }
+  if (!watchOn) closePin();
+  return { ok: true, protect: WATCH_PROTECT };
+}
 let lastSnip = null;   // v99: kotak terakhir {displayId, x, y, w, h, vw, vh} (px tampilan layar itu) untuk "ulangi area terakhir"
-async function snipRegion(lang, repeat) {
+async function snipRegion(lang, repeat, opts) {
   if (snipBusy) return { ok: false, error: 'Pemilihan area masih berjalan.' };
   snipBusy = true;
   const alive = () => win && !win.isDestroyed();
   const wasVisible = alive() && win.isVisible();
+  const quick = !!(opts && opts.quick) && repeat === true && watchOn && WATCH_PROTECT;   // v124: mode pantau: overlay + tempelan sudah dikeluarkan dari tangkapan layar, jadi tidak perlu disembunyikan (tanpa kedip)
   let sw = null;
   try {
     let display;
@@ -1474,9 +1502,9 @@ async function snipRegion(lang, repeat) {
       if (Math.abs(display.bounds.width - lastSnip.vw) > 2 || Math.abs(display.bounds.height - lastSnip.vh) > 2) return { ok: false, error: 'Resolusi layar berubah sejak area terakhir dipilih. Pilih area baru dengan /terjemah.' };
     } else display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     const hadPin = pinWin && !pinWin.isDestroyed();
-    closePin();   // v99: terjemahan yang menempel tidak boleh ikut terfoto (OCR akan membaca teks Indonesia hasil sendiri)
-    if (wasVisible) { win.hide(); await new Promise((r) => setTimeout(r, 200)); }
-    else if (hadPin) await new Promise((r) => setTimeout(r, 120));
+    if (!quick) closePin();   // v99: terjemahan yang menempel tidak boleh ikut terfoto (OCR akan membaca teks Indonesia hasil sendiri)
+    if (wasVisible && !quick) { win.hide(); await new Promise((r) => setTimeout(r, 200)); }
+    else if (hadPin && !quick) await new Promise((r) => setTimeout(r, 120));
     const sf = display.scaleFactor || 1;
     const size = { width: Math.max(1, Math.round(display.size.width * sf)), height: Math.max(1, Math.round(display.size.height * sf)) };
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size, fetchWindowIcons: false });
@@ -1523,6 +1551,11 @@ async function snipRegion(lang, repeat) {
     if (!(w >= 8 && h >= 8)) return { ok: false, cancelled: true };
     lastSnip = { displayId: display.id, x: Number(rect.x), y: Number(rect.y), w: Number(rect.w), h: Number(rect.h), vw, vh };
     let crop = full.crop({ x, y, width: w, height: h });
+    if ((opts && opts.changeOnly) || watchOn) {   // v124: tanda tangan kecil area; changeOnly = lewati bila tampilan tidak berubah (tanpa PNG, tanpa server)
+      const sig = cropSig(crop);
+      if (opts && opts.changeOnly && !sigChanged(watchSig, sig)) return { ok: true, unchanged: true };
+      watchSig = sig;
+    }
     let scale = Math.min(SNIP_UP_MAX, Math.max(SNIP_UP_LONG / Math.max(w, h), SNIP_UP_SHORT / Math.min(w, h)));
     while (scale > 1 && w * scale * h * scale > SNIP_UP_PIXELS) scale *= 0.9;
     if (scale >= 1.25) crop = crop.resize({ width: Math.round(w * scale), height: Math.round(h * scale), quality: 'best' });
@@ -1540,7 +1573,7 @@ async function snipRegion(lang, repeat) {
     return { ok: false, error: 'Pemilihan area gagal: ' + (e.message || e) };
   } finally {
     try { if (sw && !sw.isDestroyed()) sw.destroy(); } catch { /* abaikan */ }
-    if (wasVisible && alive()) { win.show(); if (wantTop) win.setAlwaysOnTop(true, 'screen-saver'); }
+    if (wasVisible && !quick && alive()) { win.show(); if (wantTop) win.setAlwaysOnTop(true, 'screen-saver'); }
     snipBusy = false;
   }
 }
@@ -1582,6 +1615,7 @@ async function pinImage(url, r) {
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, partition: 'iris-aux' },
   });
   pinWin = pw;
+  if (watchOn && WATCH_PROTECT) { try { pw.setContentProtection(true); } catch { /* abaikan */ } }   // v124: tempelan tidak ikut terfoto saat memantau
   pw.setAlwaysOnTop(true, 'screen-saver');
   pw.setMenuBarVisibility(false);
   pw.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -1599,7 +1633,7 @@ async function pinImage(url, r) {
     pw.setBounds(b);
     pw.showInactive();
     pw.setAlwaysOnTop(true, 'screen-saver');
-    pinTimer = setTimeout(closePin, PIN_MS);
+    pinTimer = watchOn ? null : setTimeout(closePin, PIN_MS);   // v124: saat memantau, tempelan bertahan sampai diganti atau pantau berhenti
     return true;
   } catch (e) {
     console.warn('pin-image gagal:', e && e.message || e);
@@ -2282,7 +2316,7 @@ function readEnvAny(name) {
 }
 const VOICE_SLEEP_MIN = (() => { const raw = readEnvAny('IRIS_VOICE_SLEEP_MIN'); const n = raw === '' ? 20 : Number(raw); return Number.isFinite(n) && n > 0 ? Math.max(3, n) : 0; })();
 const VOICE_SVC_SCRIPT = path.join(process.env.LOCALAPPDATA || '', 'IrisLauncher', 'scripts', 'iris-service.ps1');
-let voiceSleeping = false, voiceBusy = false, voiceRetryAt = 0;
+let voiceSleeping = false, voiceBusy = false, voiceRetryAt = 0, voiceHold = false;   // v121: voiceHold = ditidurkan sengaja saat pengguna masih aktif; tidak dibangunkan oleh input sampai pengguna sempat diam >= 60 dtk atau /vv bangun
 
 function voiceUp() {
   return new Promise((resolve) => {
@@ -2310,16 +2344,18 @@ function setVoiceSleeping(on) {
   try { if (win && !win.isDestroyed()) win.webContents.send('voice-sleep', { on }); } catch { /* jendela tutup */ }
   try { if (tray && !tray.isDestroyed()) tray.setContextMenu(Menu.buildFromTemplate(buildTrayMenu())); } catch { /* abaikan */ }
 }
-async function voiceSleepNow() {
+async function voiceSleepNow(manual) {
   voiceBusy = true;
+  if (manual) voiceHold = true;
   setVoiceSleeping(true);   // diberi tahu DULU: pesan health "mati" bisa tiba sebelum skrip selesai
   const ok = await voiceSvc('mati');
-  if (!ok) setVoiceSleeping(false);
+  if (!ok) { setVoiceSleeping(false); voiceHold = false; }
   voiceBusy = false;
   return ok;
 }
 async function voiceWakeNow() {
   if (voiceBusy || !voiceSleeping) return;
+  voiceHold = false;
   voiceBusy = true;
   await voiceSvc('nyala');
   for (let i = 0; i < 30 && !(await voiceUp()); i++) await new Promise((r) => setTimeout(r, 2000));
@@ -2332,7 +2368,8 @@ async function pollVoiceSleep() {
     let idle = 0;
     try { idle = powerMonitor.getSystemIdleTime(); } catch { return; }
     if (voiceSleeping) {
-      if (idle < 15) await voiceWakeNow();
+      if (voiceHold && idle >= 60) voiceHold = false;   // pengguna sempat menjauh: perilaku biasa (bangun saat ada input)
+      if (idle < 15 && !voiceHold) await voiceWakeNow();
       else if (await voiceUp()) setVoiceSleeping(false);   // dinyalakan orang lain (Launcher): selesai
     } else if (idle >= VOICE_SLEEP_MIN * 60 && Date.now() > voiceRetryAt && await voiceUp()) {
       if (!(await voiceSleepNow())) voiceRetryAt = Date.now() + 10 * 60000;   // gagal: coba lagi paling cepat 10 menit
@@ -2859,9 +2896,9 @@ ipcMain.on('chat-open', (e, open) => { if (fromOverlay(e)) setChatOpen(open); })
 ipcMain.handle('chat-big', (e, on) => fromOverlay(e) ? setChatBig(!!on) : 0);   // v32
 ipcMain.on('peek', (e, on) => { if (!fromOverlay(e)) return; if (on) peekHide(); else peekShow(); });
 ipcMain.handle('capture-screen', (e, opts) => !fromOverlay(e) ? null : captureScreenDataURL(opts && typeof opts === 'object' ? { quiet: !!opts.quiet, maxSide: opts.maxSide, quality: opts.quality } : {}));
-ipcMain.handle('snip-region', (e, lang, repeat) => {   // v90: Terjemah layar ala Snipping Tool; v99: repeat = ulangi area terakhir
+ipcMain.handle('snip-region', (e, lang, repeat, opts) => {   // v90: Terjemah layar ala Snipping Tool; v99: repeat = ulangi area terakhir
   if (!win || win.isDestroyed() || e.sender !== win.webContents) return { ok: false, error: 'ditolak' };
-  return snipRegion(typeof lang === 'string' ? lang : 'auto', repeat === true);
+  return snipRegion(typeof lang === 'string' ? lang : 'auto', repeat === true, opts && typeof opts === 'object' ? { quick: opts.quick === true, changeOnly: opts.changeOnly === true } : null);
 });
 // v101: hanya jendela overlay (yang punya preload) boleh memanggil IPC yang menyentuh clipboard, berkas, atau program
 const fromOverlay = (e) => !!(win && !win.isDestroyed() && e && e.sender === win.webContents);
@@ -2883,6 +2920,7 @@ ipcMain.handle('pin-image', async (e, d) => {   // v99: tempel terjemahan di ata
   if (!win || win.isDestroyed() || e.sender !== win.webContents) return false;
   try { return await pinImage(d && d.url, d && d.rect); } catch { return false; }
 });
+ipcMain.handle('watch-mode', (e, on) => fromOverlay(e) ? setWatchMode(on === true) : { ok: false });   // v124
 ipcMain.on('pin-close', (e) => { if (win && !win.isDestroyed() && e.sender === win.webContents) closePin(); });
 // v23: detik sejak input terakhir (hanya angka, dari powerMonitor); dipakai /pantau supaya tidak memotret saat pengguna sedang pergi
 // v104: monitor sistem. Hanya angka agregat (CPU %, RAM %, uptime); tidak ada nama proses.
@@ -2903,6 +2941,20 @@ ipcMain.handle('sys-stats', (e) => {
 ipcMain.handle('list-anims', (e) => {
   if (!fromOverlay(e)) return [];
   try { return fs.readdirSync(path.join(__dirname, 'assets', 'animations')).filter((f) => /^[\w .-]{1,80}\.vrma$/i.test(f)).slice(0, 300); } catch { return []; }
+});
+ipcMain.handle('voice-sleep-now', async (e) => {   // v121
+  if (!fromOverlay(e)) return { ok: false, error: 'ditolak' };
+  if (voiceBusy) return { ok: false, error: 'sedang sibuk, coba sebentar lagi' };
+  if (voiceSleeping) return { ok: true, already: true };
+  if (!fs.existsSync(VOICE_SVC_SCRIPT)) return { ok: false, error: 'Jalankan Iris Launcher sekali supaya skrip layanan ada.' };
+  if (!(await voiceUp())) return { ok: false, error: 'VOICEVOX memang sedang tidak menyala.' };
+  return { ok: await voiceSleepNow(true) };
+});
+ipcMain.handle('voice-wake-now', async (e) => {   // v121
+  if (!fromOverlay(e)) return { ok: false, error: 'ditolak' };
+  if (!voiceSleeping) return { ok: true, already: true };
+  await voiceWakeNow();
+  return { ok: !voiceSleeping };
 });
 ipcMain.handle('idle-time', (e) => { if (!fromOverlay(e)) return 0; try { return powerMonitor.getSystemIdleTime(); } catch { return 0; } });
 ipcMain.handle('read-clipboard', (e) => fromOverlay(e) ? readClipboardPayload() : { text: '', image: null });

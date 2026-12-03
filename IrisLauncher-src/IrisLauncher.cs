@@ -23,10 +23,10 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("KangJiho")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 KangJiho. All rights reserved")]
 // SUMBER TUNGGAL VERSI: ubah tiga baris ini saja (AppInfo.Version dibaca dari AssemblyVersion saat berjalan).
-// Harus sama dengan tag rilis GitHub (mis. tag v1.3.4), kalau tidak tombol Update terus menawarkan update.
-[assembly: AssemblyInformationalVersion("1.3.4")]
-[assembly: AssemblyVersion("1.3.4.0")]
-[assembly: AssemblyFileVersion("1.3.4.0")]
+// Harus sama dengan tag rilis GitHub (mis. tag v1.3.5), kalau tidak tombol Update terus menawarkan update.
+[assembly: AssemblyInformationalVersion("1.3.5")]
+[assembly: AssemblyVersion("1.3.5.0")]
+[assembly: AssemblyFileVersion("1.3.5.0")]
 
 namespace IrisLauncher
 {
@@ -513,7 +513,7 @@ namespace IrisLauncher
         {
             string dir = ScriptDir();
             Directory.CreateDirectory(dir);
-            foreach (string n in new string[] { "iris-start.ps1", "iris-stop.ps1", "iris-hermes.ps1", "iris-doctor.ps1", "iris-service.ps1", "iris-update.ps1" })
+            foreach (string n in new string[] { "iris-start.ps1", "iris-stop.ps1", "iris-hermes.ps1", "iris-doctor.ps1", "iris-service.ps1", "iris-update.ps1", "iris-backup.ps1" })
             {
                 byte[] want;
                 using (Stream s = Open(n))
@@ -547,7 +547,7 @@ namespace IrisLauncher
         {
             string dir = ScriptDir();
             Directory.CreateDirectory(dir);
-            foreach (string n in new string[] { "iris-start.ps1", "iris-stop.ps1", "iris-hermes.ps1", "iris-doctor.ps1", "iris-service.ps1", "iris-update.ps1" })
+            foreach (string n in new string[] { "iris-start.ps1", "iris-stop.ps1", "iris-hermes.ps1", "iris-doctor.ps1", "iris-service.ps1", "iris-update.ps1", "iris-backup.ps1" })
             {
                 using (Stream s = Open(n))
                 using (FileStream f = new FileStream(Path.Combine(dir, n), FileMode.Create, FileAccess.Write))
@@ -581,6 +581,7 @@ namespace IrisLauncher
         public bool AutoPulih = false;           // v1.1: nyalakan ulang layanan yang berhenti sendiri (maks 1x / 10 menit)
         public bool RotasiLog = true;            // v1.1: rapikan log > 5 MB, hapus arsip > 14 hari
         public bool Hotkey = false;              // v1.1: Ctrl+Alt+I menampilkan / menyembunyikan launcher
+        public bool AutoCadangan = true;         // v121: buat cadangan otomatis kalau yang terakhir lebih dari 7 hari (simpan 5)
 
         public static string FilePath()
         {
@@ -637,6 +638,7 @@ namespace IrisLauncher
                             case "autopulih": s.AutoPulih = B(v, s.AutoPulih); break;
                             case "rotasilog": s.RotasiLog = B(v, s.RotasiLog); break;
                             case "hotkey": s.Hotkey = B(v, s.Hotkey); break;
+                            case "autocadangan": s.AutoCadangan = B(v, s.AutoCadangan); break;
                         }
                     }
                 }
@@ -679,6 +681,7 @@ namespace IrisLauncher
             l.Add("autopulih=" + (AutoPulih ? "1" : "0"));
             l.Add("rotasilog=" + (RotasiLog ? "1" : "0"));
             l.Add("hotkey=" + (Hotkey ? "1" : "0"));
+            l.Add("autocadangan=" + (AutoCadangan ? "1" : "0"));
             File.WriteAllLines(p, l.ToArray(), Encoding.UTF8);
         }
 
@@ -1249,11 +1252,12 @@ namespace IrisLauncher
         static readonly string[] UpdKey = new string[] { "wsl", "voicevox", "router", "hermes", "server", "overlay", "apt", "launcher" };
         static readonly string[] UpdName = new string[] { "WSL", "VOICEVOX", "9Router", "Hermes", "server.py", "Overlay", "Paket Ubuntu (apt)", "Iris Launcher" };
         System.Windows.Forms.Timer updTimer;
+        System.Windows.Forms.Timer abTimer;   // v121: cek cadangan mingguan
         string lastNotified = "";
         int busyChip = -1, errChip = -1;
         string busyCaption = "";
         ToolTip tip = new ToolTip();
-        Button btnStart, btnStop, btnDoctor, btnCancel, btnSet, btnUpdate;
+        Button btnStart, btnStop, btnDoctor, btnCancel, btnSet, btnUpdate, btnBackup;
         List<UpdInfo> updInfos = new List<UpdInfo>();
         DateTime updChecked = DateTime.MinValue;
         int updCount;
@@ -1406,10 +1410,10 @@ namespace IrisLauncher
             t.Controls.Add(stWrap, 0, 1);
 
             // 3. tombol aksi
-            TableLayoutPanel bp = new TableLayoutPanel(); bp.Dock = DockStyle.Fill; bp.ColumnCount = 5; bp.RowCount = 1;
+            TableLayoutPanel bp = new TableLayoutPanel(); bp.Dock = DockStyle.Fill; bp.ColumnCount = 6; bp.RowCount = 1;
             bp.Padding = new Padding(8, 4, 8, 10);
-            float[] bw = new float[] { 23F, 23F, 22F, 16F, 16F };
-            for (int i = 0; i < 5; i++) bp.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, bw[i]));
+            float[] bw = new float[] { 20F, 19F, 17F, 14F, 14F, 16F };
+            for (int i = 0; i < 6; i++) bp.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, bw[i]));
             btnStart = ActionBtn("\u25B6  Start semua", Theme.BtnStart); btnStart.Click += delegate { DoStart(); };
             btnStop = ActionBtn("\u25A0  Stop semua", Theme.BtnStop); btnStop.Click += delegate { DoStop(); };
             btnDoctor = ActionBtn("\u2695  Doctor", Theme.BtnDoctor); btnDoctor.Click += delegate { DoDoctor(); };
@@ -1421,6 +1425,20 @@ namespace IrisLauncher
             bp.Controls.Add(btnPreset, 3, 0);
             btnUpdate = ActionBtn("\u2191  Update", Theme.BtnDoctor); btnUpdate.Click += delegate { DoUpdate(); };
             bp.Controls.Add(btnUpdate, 4, 0);
+            // Cadangan proyek + .env (iris-backup.ps1): cadangkan sekarang / pulihkan yang terakhir / lihat daftar
+            btnBackup = ActionBtn("Cadangan  \u25BE", Theme.BtnDoctor); btnBackup.Font = new Font("Segoe UI Semibold", 10F);
+            ContextMenuStrip backupMenu = NewMenu();
+            backupMenu.Items.Add("Cadangkan sekarang", null, delegate { DoBackup("cadangkan"); });
+            backupMenu.Items.Add("Pulihkan cadangan terakhir...", null, delegate { DoBackup("pulihkan"); });
+            backupMenu.Items.Add("Lihat daftar cadangan", null, delegate { DoBackup("daftar"); });
+            backupMenu.Items.Add(new ToolStripSeparator());
+            ToolStripMenuItem abItem = new ToolStripMenuItem("Cadangan otomatis tiap 7 hari (simpan 5)");
+            abItem.CheckOnClick = true; abItem.Checked = cfg.AutoCadangan;
+            abItem.Click += delegate { cfg.AutoCadangan = abItem.Checked; try { cfg.Save(); } catch { } Log(cfg.AutoCadangan ? "Cadangan otomatis: nyala." : "Cadangan otomatis: mati."); };
+            backupMenu.Items.Add(abItem);
+            btnBackup.Click += delegate { backupMenu.Show(btnBackup, new Point(0, btnBackup.Height)); };
+            bp.Controls.Add(btnBackup, 5, 0);
+            tip.SetToolTip(btnBackup, "Salin proyek dan .env ke folder _cadangan (bertanggal), atau kembalikan yang terakhir");
             tip.SetToolTip(btnUpdate, "Cek dan pasang update WSL, VOICEVOX, 9Router, Hermes, paket server.py, overlay, paket Ubuntu, dan launcher");
             tip.SetToolTip(btnPreset, "Nyalakan sebagian layanan saja (Chat saja, Hemat RAM)");
             tip.SetToolTip(btnStart, "Nyalakan semuanya sekaligus");
@@ -1577,6 +1595,7 @@ namespace IrisLauncher
             CleanOldExe();
             if (cfg.CekUpdate && Settings.IsProject(cfg.Proyek)) DelayedBackgroundCheck();
             StartUpdTimer();
+            StartAutoBackup();
             if (cfg.AutoStart)
             {
                 if (Settings.IsProject(cfg.Proyek)) DoStart();
@@ -2054,6 +2073,8 @@ namespace IrisLauncher
             ToolStripMenuItem hcfg = Item("Buka config.yaml Hermes (WSL)", delegate { OpenHermesConfig(); });
             hcfg.ToolTipText = "Membuka ~/.hermes/config.yaml di Notepad lewat WSL. Menyalakan WSL bila sedang mati.";
             ToolStripMenuItem pipRb = Item("Pulihkan paket Python (sebelum update)", delegate { RunPipRollback(); });
+            ToolStripMenuItem bkNow = Item("Cadangkan proyek sekarang", delegate { RunBackup(); });
+            ToolStripMenuItem bkRest = Item("Pulihkan cadangan proyek (terbaru)", delegate { RunBackupRestore(); });
             m.Items.Add(proj); m.Items.Add(dl);
             m.Items.Add(new ToolStripSeparator());
             m.Items.Add(envHome); m.Items.Add(envProj); m.Items.Add(wslc); m.Items.Add(hcfg);
@@ -2063,6 +2084,8 @@ namespace IrisLauncher
             m.Items.Add(Item("Rapikan log lama sekarang", delegate { RotateLogs(true); }));
             m.Items.Add(new ToolStripSeparator());
             m.Items.Add(pipRb);
+            m.Items.Add(new ToolStripSeparator());
+            m.Items.Add(bkNow); m.Items.Add(bkRest);
             toolsRefresh = delegate
             {
                 string pd = cfg == null ? "" : (cfg.Proyek ?? "");
@@ -2084,6 +2107,15 @@ namespace IrisLauncher
                     busy ? "Tunggu tugas yang sedang berjalan selesai."
                          : (hasSnap ? "Mengembalikan paket .venv ke daftar versi sebelum update server.py yang terakhir. " + snap
                                     : "Cadangan dibuat otomatis saat Update server.py; belum ada. " + snap));
+                bool projOk = !string.IsNullOrEmpty(pd) && Directory.Exists(pd);
+                Avail(bkNow, projOk && !busy, "Cadangkan proyek sekarang",
+                    busy ? "Cadangkan proyek - sedang sibuk" : "Cadangkan proyek - folder proyek belum diatur",
+                    busy ? "Tunggu tugas yang sedang berjalan selesai."
+                         : "Menyalin proyek + .env ke " + (projOk ? Path.Combine(pd, "_cadangan") : "_cadangan") + " (tanpa .venv, node_modules, vv-engine, log; 5 terakhir disimpan).");
+                string lastBk = LatestBackupName();
+                Avail(bkRest, projOk && !busy && lastBk != null, "Pulihkan cadangan proyek (terbaru)",
+                    busy ? "Pulihkan cadangan proyek - sedang sibuk" : "Pulihkan cadangan proyek - belum ada cadangan",
+                    lastBk != null ? "Mengembalikan berkas proyek dan .env dari cadangan " + lastBk + ". Keadaan sekarang dicadangkan dulu." : "Belum ada cadangan.");
             };
             m.Opening += delegate { toolsRefresh(); };
             return m;
@@ -2341,11 +2373,11 @@ namespace IrisLauncher
         void SetBusy(bool b, string status)
         {
             busy = b;
-            btnStart.Enabled = !b; btnStop.Enabled = !b; btnDoctor.Enabled = !b; btnPreset.Enabled = !b; btnUpdate.Enabled = !b;
+            btnStart.Enabled = !b; btnStop.Enabled = !b; btnDoctor.Enabled = !b; btnPreset.Enabled = !b; btnUpdate.Enabled = !b; btnBackup.Enabled = !b;
             Color off = Theme.BtnOff;
             btnStart.BackColor = b ? off : Theme.BtnStart; btnStop.BackColor = b ? off : Theme.BtnStop;
             btnDoctor.BackColor = b ? off : doctorColor; btnPreset.BackColor = b ? off : Theme.BtnDoctor;
-            btnUpdate.BackColor = b ? off : UpdColor();
+            btnUpdate.BackColor = b ? off : UpdColor(); btnBackup.BackColor = b ? off : Theme.BtnDoctor;
             btnCancel.Visible = b;
             lblStatus.Set(b ? StatusKind.Busy : (status != null && status.IndexOf("peringatan", StringComparison.OrdinalIgnoreCase) >= 0 ? StatusKind.Warn : (string.IsNullOrEmpty(status) || status.StartsWith("Siap") ? StatusKind.Idle : StatusKind.Ok)), status);
             Cursor = b ? Cursors.AppStarting : Cursors.Default;
@@ -2383,6 +2415,8 @@ namespace IrisLauncher
             psi.UseShellExecute = false; psi.CreateNoWindow = true;
             psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
             psi.EnvironmentVariables["IRIS_LAUNCHER_EXE"] = Application.ExecutablePath;   // diwarisi overlay: menu Keluar memanggil launcher ini
+            psi.EnvironmentVariables["IRIS_DISTRO"] = cfg.Distro ?? "Ubuntu";   // v1.3.5: diwarisi overlay: mode tidur VOICEVOX memanggil iris-service.ps1 dengan distro dan pilihan GPU yang sama
+            psi.EnvironmentVariables["IRIS_VOICE_GPU"] = cfg.VoiceGpu ? "1" : "0";
             psi.StandardOutputEncoding = Encoding.UTF8; psi.StandardErrorEncoding = Encoding.UTF8;
 
             Thread th = new Thread(delegate ()
@@ -2864,6 +2898,51 @@ namespace IrisLauncher
                 delegate (int c) { BeginInvoke((Action)delegate { CheckUpdates(false, "voicevox"); }); });
         }
 
+        // Cadangan proyek + .env (iris-backup.ps1). Disimpan di <proyek>\_cadangan\<waktu>[-label]; 5 terakhir.
+        string BackupArgs(string aksi)
+        {
+            string a = "-Aksi " + aksi + " -Proyek " + Q(cfg.Proyek) + " -Distro " + Q(cfg.Distro) + " -TungguDetik " + cfg.TungguDetik;
+            if (!cfg.VoiceGpu) a += " -TanpaGPU";
+            return a;
+        }
+
+        string LatestBackupName()
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(cfg.Proyek)) return null;
+                string root = Path.Combine(cfg.Proyek, "_cadangan");
+                if (!Directory.Exists(root)) return null;
+                string best = null;
+                foreach (string d in Directory.GetDirectories(root))
+                {
+                    string n = Path.GetFileName(d);
+                    if (n.Length < 15 || !Directory.Exists(Path.Combine(d, "proyek"))) continue;
+                    if (best == null || string.CompareOrdinal(n, best) > 0) best = n;
+                }
+                return best;
+            }
+            catch { return null; }
+        }
+
+        void RunBackup()
+        {
+            if (busy || !Ready()) return;
+            Run("Cadangkan proyek", "iris-backup.ps1", BackupArgs("cadangkan") + " -Label manual", null);
+        }
+
+        void RunBackupRestore()
+        {
+            if (busy || !Ready()) return;
+            string last = LatestBackupName();
+            if (last == null) { Log("Belum ada cadangan proyek."); return; }
+            string msg = "Berkas proyek dan .env akan dikembalikan dari cadangan " + last + ".\r\n\r\n"
+                + "Keadaan sekarang dicadangkan dulu (label sebelum-pulih), jadi pemulihan ini bisa dibatalkan. "
+                + "server.py dan overlay dimatikan sebentar lalu dinyalakan lagi. Berkas yang dibuat sesudah cadangan itu tidak dihapus.\r\n\r\nLanjutkan?";
+            if (MessageBox.Show(this, msg, "Pulihkan cadangan proyek", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            Run("Pulihkan cadangan proyek", "iris-backup.ps1", BackupArgs("pulihkan") + " -Cadangan " + last, null);
+        }
+
         // Snapshot "pip freeze" yang dibuat iris-update.ps1 sebelum update server.py (satu generasi).
         static string PipSnap()
         {
@@ -2925,6 +3004,49 @@ namespace IrisLauncher
             catch (Exception ex) { Log("[GAGAL] Tidak bisa memulai ulang otomatis: " + ex.Message + ". Buka IrisLauncher.exe sendiri."); return; }
             closeNow = true;
             Close();
+        }
+
+        // v121: cadangan mingguan. 30 dtk setelah launcher dibuka, lalu tiap 6 jam: kalau cadangan terbaru di _cadangan lebih dari 7 hari
+        // (atau belum ada) dan launcher tidak sedang sibuk, jalankan iris-backup.ps1 (label "otomatis", simpan 5 terakhir).
+        void StartAutoBackup()
+        {
+            abTimer = new System.Windows.Forms.Timer(); abTimer.Interval = 30000;
+            abTimer.Tick += delegate { abTimer.Interval = 6 * 3600 * 1000; AutoBackupTick(); };
+            abTimer.Start();
+        }
+
+        void AutoBackupTick()
+        {
+            try
+            {
+                if (!cfg.AutoCadangan || busy || cfg.ProyekDariFolderExe || !Settings.IsProject(cfg.Proyek)) return;
+                DateTime newest = DateTime.MinValue;
+                string dir = Path.Combine(cfg.Proyek, "_cadangan");
+                if (Directory.Exists(dir))
+                {
+                    foreach (string d in Directory.GetDirectories(dir))
+                    {
+                        string n = Path.GetFileName(d); DateTime t;
+                        if (n.Length >= 15 && DateTime.TryParseExact(n.Substring(0, 15), "yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out t) && t > newest) newest = t;
+                    }
+                }
+                if ((DateTime.Now - newest).TotalDays < 7) return;
+                Log("Cadangan terakhir sudah lebih dari 7 hari (atau belum ada): membuat cadangan otomatis ...");
+                Run("Cadangan otomatis", "iris-backup.ps1", "-Aksi cadangkan -Proyek " + Q(cfg.Proyek) + " -Distro " + Q(cfg.Distro) + " -Label otomatis -Simpan 5");
+            }
+            catch { }
+        }
+
+        void DoBackup(string aksi)
+        {
+            if (busy || !Ready()) return;
+            string a = "-Aksi " + aksi + " -Proyek " + Q(cfg.Proyek) + " -Distro " + Q(cfg.Distro);
+            if (aksi == "cadangkan") { Run("Cadangkan proyek", "iris-backup.ps1", a + " -Label manual"); return; }
+            if (aksi == "daftar") { Run("Daftar cadangan", "iris-backup.ps1", a); return; }
+            if (MessageBox.Show(this,
+                    "Berkas proyek dan .env akan ditimpa dengan cadangan terakhir. Sebelum itu dibuat cadangan pengaman (label sebelum-pulih) dari keadaan sekarang.\r\n\r\nServer dan overlay dimatikan sebentar lalu dinyalakan lagi. Lanjutkan?",
+                    "Pulihkan cadangan", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            Run("Pulihkan cadangan", "iris-backup.ps1", a);
         }
 
         void DoDoctor()

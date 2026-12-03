@@ -1,4 +1,14 @@
+// by: KangJiho
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+// Semua onXxx memakai pembantu ini: mengembalikan fungsi pelepas, jadi listener bisa dicabut
+// (mis. saat handler didaftarkan ulang). Pemanggil lama yang mengabaikan nilai balik tetap jalan.
+function listen(channel, cb) {
+  if (typeof cb !== 'function') return () => {};
+  const h = (_e, ...args) => cb(...args);
+  ipcRenderer.on(channel, h);
+  return () => { ipcRenderer.removeListener(channel, h); };
+}
 
 contextBridge.exposeInMainWorld('companion', {
   setIgnoreMouse: (ignore) => ipcRenderer.send('set-ignore-mouse', ignore),
@@ -10,39 +20,45 @@ contextBridge.exposeInMainWorld('companion', {
   // v47: jendela menempel di tepi kiri layar? -> {left}. Dipakai index.html untuk memindah menu / popover ke kanan karakter
   winSide: () => ipcRenderer.invoke('win-side'),
   // v48: panel /chrome pindah ke kanan karakter ('right') atau kembali ke kiri ('left'); renderer mengunci / melepas lebar #root supaya karakter tidak melompat
-  onWebSide: (cb) => { ipcRenderer.on('web-side', (_e, s) => cb(s)); },
+  onWebSide: (cb) => listen('web-side', cb),
   // v32: kotak chat dipanjangkan / dipendekkan (tombol di kepala panel). Mengembalikan tambahan tinggi (px) yang berhasil dipakai; 0 = tidak ada ruang
   setChatBig: (on) => ipcRenderer.invoke('chat-big', !!on),
   // Kursor global dari main.js: {x, y} relatif terhadap pojok kiri atas jendela (px)
-  onCursor: (cb) => { ipcRenderer.on('cursor', (_e, p) => cb(p)); },
+  onCursor: (cb) => listen('cursor', cb),
   // Hotkey global / menu tray "Buka chat"
-  onOpenChat: (cb) => { ipcRenderer.on('open-chat', () => cb()); },
+  onOpenChat: (cb) => listen('open-chat', cb),
   // Screenshot layar: tombol kamera memanggil captureScreen(); hotkey / tray mengirim event 'screenshot'
   // v23: captureScreen({quiet, maxSide, quality}) untuk pemotretan otomatis (/pantau); getIdle() = detik sejak input terakhir
   captureScreen: (opts) => ipcRenderer.invoke('capture-screen', opts),
   getIdle: () => ipcRenderer.invoke('idle-time'),
   // v104: monitor sistem (CPU %, RAM %, uptime) untuk kartu /sistem
   sysStats: () => ipcRenderer.invoke('sys-stats'),
+  // v121: tidurkan / bangunkan VOICEVOX sekarang (tawaran saat RAM penuh, /vv). Mengembalikan {ok, error?}
+  voiceSleepNow: () => ipcRenderer.invoke('voice-sleep-now'),
+  voiceWakeNow: () => ipcRenderer.invoke('voice-wake-now'),
   // v108: daftar file .vrma di assets/animations (hanya nama file) supaya semua klip ikut dimuat dan bisa dicek lewat /animasi
   listAnims: () => ipcRenderer.invoke('list-anims'),
   // v90: Terjemah layar ala Snipping Tool: jendela pilih area, mengembalikan {ok, url, w, h} atau {ok:false, cancelled} / {ok:false, error}
   // v99: snipRegion(lang, true) = ulangi area terakhir tanpa memilih lagi
-  snipRegion: (lang, repeat) => ipcRenderer.invoke('snip-region', String(lang || 'auto'), !!repeat),
+  // v124: opts = {quick, changeOnly} untuk mode pantau: quick = jangan sembunyikan overlay / tempelan, changeOnly = balas {ok:true, unchanged:true} bila area tidak berubah
+  snipRegion: (lang, repeat, opts) => ipcRenderer.invoke('snip-region', String(lang || 'auto'), !!repeat, opts && typeof opts === 'object' ? { quick: !!opts.quick, changeOnly: !!opts.changeOnly } : null),
+  // v124: mode pantau terjemah layar nyala / mati. Nyala = overlay dan tempelan tidak ikut terfoto. Mengembalikan {ok, protect}
+  watchMode: (on) => ipcRenderer.invoke('watch-mode', !!on),
   // v99: tempel gambar hasil terjemah di atas area aslinya di layar (jendela kecil tembus-pandang; klik = tutup). rect = {x, y, width, height} dalam piksel layar (DIP). Mengembalikan true / false
   pinImage: (url, rect) => ipcRenderer.invoke('pin-image', { url, rect }),
   pinClose: () => ipcRenderer.send('pin-close'),
   // v99: path file yang diseret ke overlay (File.path sudah dihapus di Electron baru; webUtils.getPathForFile penggantinya). '' kalau tidak terbaca
   pathForFile: (f) => { try { if (webUtils && typeof webUtils.getPathForFile === 'function') return String(webUtils.getPathForFile(f) || ''); } catch { /* lanjut */ } return String((f && f.path) || ''); },
-  onScreenshot: (cb) => { ipcRenderer.on('screenshot', (_e, url) => cb(url)); },
+  onScreenshot: (cb) => listen('screenshot', cb),
   // v6: isi clipboard (teks / gambar) dan aksi global ('clipboard', 'mute', 'menu') dari hotkey atau tray
   readClipboard: () => ipcRenderer.invoke('read-clipboard'),
   // v16: salin gambar ke clipboard lewat main.js
   copyImage: (url) => ipcRenderer.invoke('copy-image', url),
   // v24: buka gambar di jendela besar terpisah (bisa zoom dan geser)
   openImage: (url) => ipcRenderer.invoke('open-image', url),
-  onAction: (cb) => { ipcRenderer.on('action', (_e, name) => cb(name)); },
+  onAction: (cb) => listen('action', cb),
   // v15: menit aktif terus-menerus (dari waktu diam sistem; tidak membaca isi layar atau judul jendela), dikirim main.js tiap menit
-  onActivity: (cb) => { ipcRenderer.on('activity', (_e, min) => cb(min)); },
+  onActivity: (cb) => listen('activity', cb),
   // v9: simpan ekspor percakapan (HTML) ke Downloads dan tampilkan di Explorer
   saveHtml: (name, html) => ipcRenderer.invoke('save-html', { name, html }),
   revealFile: (p) => ipcRenderer.invoke('reveal-file', p),
@@ -53,22 +69,22 @@ contextBridge.exposeInMainWorld('companion', {
   setAlwaysOnTop: (on) => ipcRenderer.send('set-top', !!on),
   // v21: sembunyi di tepi layar. peek(true) = sembunyi, peek(false) = muncul; onPeek menerima {out, edge, error}
   peek: (on) => ipcRenderer.send('peek', !!on),
-  onPeek: (cb) => { ipcRenderer.on('peek-state', (_e, s) => cb(s)); },
+  onPeek: (cb) => listen('peek-state', cb),
   // v22: duduk di tepi atas jendela lain. setSit(true) = izinkan membaca POSISI dan UKURAN jendela (bukan judul atau isinya); onSit menerima {on}
   setSit: (on, now) => ipcRenderer.send('set-sit', !!on, !!now),
   sitDebug: () => ipcRenderer.invoke('sit-debug'),   // /duduk cek: laporan kenapa Iris mau atau tidak mau duduk
-  onSit: (cb) => { ipcRenderer.on('sit-state', (_e, s) => cb(s)); },
+  onSit: (cb) => listen('sit-state', cb),
   // v22: kecepatan jendela saat diseret (-1..1, kanan positif) untuk ayunan badan
-  onDragVel: (cb) => { ipcRenderer.on('drag-vel', (_e, v) => cb(v)); },
+  onDragVel: (cb) => listen('drag-vel', cb),
   // v23: diseret keras ke pojok layar: {corner: 'tl'|'tr'|'bl'|'br', power: 0..1}
-  onHit: (cb) => { ipcRenderer.on('corner-hit', (_e, d) => cb(d)); },
+  onHit: (cb) => listen('corner-hit', cb),
   // v43: denyut render tiap sekitar 5 detik; main.js memuat ulang halaman kalau denyut berhenti (render macet)
   pulse: () => ipcRenderer.send('render-pulse'),
   // /chrome: mini-browser multi-akun. Satu pintu: main.js yang mengurai perintah ('chrome 2', 'akun tambah ...') dan mengembalikan {ok, msg}
   webPanel: (line) => ipcRenderer.invoke('web-panel', String(line || '')),
   // Fase 4: pil akun. onWebState menerima {open, slot, nama, akun:[{slot,nama}|null x10], reason}; webState() = keadaan sekarang (setelah halaman dimuat ulang);
   // webQuality(nama) memberi tahu main.js tingkat kualitas gambar, 'hemat' menutup panel web
-  onWebState: (cb) => { ipcRenderer.on('web-state', (_e, s) => cb(s)); },
+  onWebState: (cb) => listen('web-state', cb),
   webState: () => ipcRenderer.invoke('web-state'),
   webQuality: (name) => ipcRenderer.send('web-quality', String(name || '')),
   // pegangan ubah ukuran panel /chrome: true = mulai (main.js membaca kursor), false = selesai
@@ -76,10 +92,10 @@ contextBridge.exposeInMainWorld('companion', {
   // v80: status layanan -> main.js mewarnai ikon tray. s = {worst: 'ok'|'warn'|'down'|'off', svc: {voicevox, ninerouter, hermes}}
   setHealth: (s) => ipcRenderer.send('health-state', s),
   // v120: VOICEVOX sengaja tidur (hemat RAM) / bangun. onVoiceSleep menerima {on}; selama on, pil status tidak melaporkan VOICEVOX mati
-  onVoiceSleep: (cb) => { ipcRenderer.on('voice-sleep', (_e, s) => cb(s)); },
+  onVoiceSleep: (cb) => listen('voice-sleep', cb),
   // v80: tawaran aksi saat teks disalin (bawaan mati). setClipWatch(true) = main.js memeriksa teks clipboard tiap ~1,5 dtk; onClipOffer menerima teksnya
   setClipWatch: (on) => ipcRenderer.send('clip-watch', !!on),
-  onClipOffer: (cb) => { ipcRenderer.on('clip-offer', (_e, t) => cb(t)); },
+  onClipOffer: (cb) => listen('clip-offer', cb),
   // v81: teks halaman yang sedang terbuka di panel /chrome (untuk /rangkum halaman); hanya atas perintah pengguna. {ok, url, host, title, text, truncated} atau {ok:false, error}
   webPageText: () => ipcRenderer.invoke('web-page-text'),
 });

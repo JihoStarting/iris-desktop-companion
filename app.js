@@ -1430,7 +1430,7 @@ function connect() {
    Pil V 9 H muncul di dock hanya kalau ada yang bermasalah (atau selalu, lewat Pengaturan). Klik pil, klik titik di bar, atau /status = detail di chat. */
 const CONN_KEYS = [['voicevox', 'V', 'VOICEVOX'], ['ninerouter', '9', '9Router'], ['hermes', 'H', 'Hermes']];
 const CONN_LAB = { ok: 'aktif', warn: 'bermasalah', down: 'tidak merespons' };
-let connState = null, connWant = false;
+let connState = null, connWant = false, ramHigh = false, ramNow = 0;   // v121: ramHigh = RAM >= 90% (titik status jadi kuning)
 const fpsSeg = document.createElement('span'); fpsSeg.className = 'cf';   // v108e: angka FPS di dalam pil V 9 H (#conn)
 let fpsPillOn = true, fpsPillTxt = '';   // bawaan menyala; /fps mati untuk menutup
 try { fpsPillOn = localStorage.getItem('iris.fpspill') !== '0'; } catch { /* abaikan */ }
@@ -1438,13 +1438,13 @@ function connBad() { return !!connState && CONN_KEYS.some(([k]) => connState[k] 
 function connRender() {
   const el = gid('conn'); if (!el) return;
   const up = dot.classList.contains('on');
-  dot.classList.toggle('warn', up && connBad());
+  dot.classList.toggle('warn', up && (connBad() || ramHigh));
   if (!up || !connState) { el.classList.remove('bad'); if (fpsPillOn) { el.replaceChildren(fpsSeg); el.classList.add('show'); } else el.classList.remove('show'); pushTrayHealth(); dot.title = up ? 'status koneksi: memeriksa...' : 'server tidak terhubung (klik untuk cek)'; return; }
   el.replaceChildren(...(fpsPillOn ? [fpsSeg] : []), ...CONN_KEYS.map(([k, s]) => { const b = document.createElement('b'); b.className = connState[k]; b.textContent = s; return b; }));
   el.title = CONN_KEYS.map(([k, , n]) => n + ': ' + CONN_LAB[connState[k]]).join('\n');
   el.classList.toggle('bad', connBad());
   el.classList.toggle('show', connBad() || SET.connPill === true || fpsPillOn);
-  dot.title = connBad() ? 'Ada layanan bermasalah (klik untuk detail)' : 'Semua layanan aktif';
+  dot.title = connBad() ? 'Ada layanan bermasalah (klik untuk detail)' : ramHigh ? 'RAM hampir penuh (' + Math.round(ramNow) + '%). /vv tidur menidurkan VOICEVOX untuk melonggarkan' : 'Semua layanan aktif';
   pushTrayHealth();
 }
 function pushTrayHealth() {   // v80: kirim status ke main.js untuk warna ikon tray (hijau / kuning / merah; abu = server Iris tidak terhubung)
@@ -2571,6 +2571,7 @@ input.addEventListener('keyup', (e) => { if (e.key === 'Enter') slashHide(); });
 document.getElementById('stop').addEventListener('click', () => {
   send({ type: 'cancel' });
   stopAll();
+  if (typeof watchOn !== 'undefined' && watchOn) stopWatch('Terjemah otomatis dihentikan (tombol Stop).', false);   // v124
   if (typeof tlImgPending !== 'undefined' && tlImgPending) {   // v79: terjemah layar yang sedang jalan ikut dibatalkan
     clearTimeout(tlImgTimer); tlImgPending.remove(); tlImgPending = null; tlImgCancelled = true;
     addStamp(logAdd('iris', 'Terjemah layar dibatalkan.'));
@@ -3841,6 +3842,7 @@ let tlImgPending = null, tlImgTimer = 0, tlImgCancelled = false, tlImgPin = null
 const TL_LANG_NAME = { ja: 'Jepang', en: 'Inggris', auto: 'Jepang atau Inggris' };
 function startImageTranslate(u, lang = 'auto', pin = null) {
   if (tlImgPending) { showError('Terjemah layar sebelumnya masih berjalan.'); return; }
+  if (watchBusy) { showError('Terjemah otomatis sedang menerjemahkan. Tunggu sebentar, atau /terjemah henti.'); return; }   // v124
   if (!ws || ws.readyState !== WebSocket.OPEN) { showError('Belum tersambung ke server Iris.'); return; }
   tlImgCancelled = false;
   tlImgPin = pin;
@@ -3855,6 +3857,7 @@ function startImageTranslate(u, lang = 'auto', pin = null) {
   send({ type: 'translate_image', images: [u], lang });
 }
 function onTranslateImage(m) {
+  if (watchInflight > 0) { watchInflight--; onWatchResult(m); return; }   // v124: hasil terjemah otomatis (juga yang datang sesudah pantau dihentikan): tidak masuk chat dan tidak membuka jendela besar
   const pin = tlImgPin; tlImgPin = null;   // v99
   if (m.code === 'cancelled' || tlImgCancelled) { tlImgCancelled = false; return; }   // v79: dibatalkan pengguna: jangan tampilkan hasil/galat
   clearTimeout(tlImgTimer);
@@ -3888,6 +3891,94 @@ function onTranslateImage(m) {
       .catch(() => openBig());
   } else openBig();
 }
+/* v124: Terjemah layar otomatis (/terjemah pantau [detik] [ulang] [en|ja|auto], /terjemah henti).
+   Area dipilih sekali (atau area terakhir bila "ulang"). Tiap N detik (bawaan 4, 2 sampai 60) area difoto ulang; main.js hanya membalas "tidak berubah"
+   bila tampilannya sama (tanpa PNG dan tanpa server), dan bila berubah, foto dikirim diam-diam (quiet: tanpa suara dan tanpa pesan di chat)
+   lalu hasilnya ditempel di atas area asli. Blok teks yang sudah pernah diterjemahkan diambil dari cache server (iris_translate_img.py).
+   Batas keamanan: berhenti sendiri setelah 30 menit, setelah 3 kegagalan berturut-turut, atau saat tombol Stop ditekan; jeda saat Iris tidur. */
+let watchOn = false, watchBusy = false, watchInflight = 0, watchTimer = 0, watchPendingT = 0, watchLang = 'auto', watchPin = null, watchEndAt = 0, watchFail = 0;
+let watchStats = { n: 0, cached: 0, skipped: 0 };
+const TL_WATCH_MAX_MS = 30 * 60 * 1000;
+try { if (window.companion && typeof window.companion.watchMode === 'function') window.companion.watchMode(false); } catch { /* abaikan */ }   // halaman dimuat ulang: pastikan main.js tidak tertinggal di mode pantau
+
+async function startWatch(lang, secs, reuse) {
+  const api = window.companion;
+  if (!api || typeof api.snipRegion !== 'function' || typeof api.watchMode !== 'function' || typeof api.pinImage !== 'function') {
+    showError('Terjemah otomatis butuh main.js dan preload.js versi baru (watchMode).');
+    return;
+  }
+  if (!ws || ws.readyState !== WebSocket.OPEN) { showError('Belum tersambung ke server Iris.'); return; }
+  if (watchOn) stopWatch('', false, true);
+  let mode = null;
+  try { mode = await api.watchMode(true); } catch { mode = null; }
+  if (!mode || !mode.ok) { showError('Mode pantau ditolak oleh main.js.'); return; }
+  let r = null;
+  try { r = await api.snipRegion(lang, !!reuse); } catch { r = { ok: false, error: 'Jendela pilih area gagal dibuka (cek terminal Electron).' }; }
+  if (!r || !r.ok) { try { api.watchMode(false); } catch { /* abaikan */ } if (r && r.error) showError(r.error); return; }   // dibatalkan = diam
+  watchOn = true; watchLang = lang; watchFail = 0; watchStats = { n: 0, cached: 0, skipped: 0 };
+  watchEndAt = Date.now() + TL_WATCH_MAX_MS;
+  openChat();
+  addStamp(logAdd('iris', 'Terjemah otomatis nyala: area dipantau tiap ' + secs + ' detik dan diterjemahkan ulang hanya kalau tampilannya berubah (bahasa: ' + (TL_LANG_NAME[lang] || lang) + '). ' +
+    (mode.protect ? 'Aku dan tempelannya tidak ikut terfoto. ' : 'Windows-mu belum mendukung penyembunyian dari foto layar, jadi aku akan berkedip sebentar tiap putaran. ') +
+    'Berhenti sendiri setelah 30 menit; /terjemah henti atau tombol Stop untuk berhenti sekarang.'));
+  watchSend(r);
+  clearInterval(watchTimer);
+  watchTimer = setInterval(watchTick, secs * 1000);
+}
+
+function watchSend(r) {
+  watchBusy = true; watchInflight++;
+  watchPin = (SET.tlPin !== false && r.pin) ? r.pin : null;
+  clearTimeout(watchPendingT);
+  watchPendingT = setTimeout(() => { if (watchBusy) { watchBusy = false; watchInflight = 0; watchFail++; if (watchFail >= 3) stopWatch('Terjemah otomatis berhenti: server tidak menjawab 3 kali berturut-turut.', true); } }, 150000);
+  send({ type: 'translate_image', images: [r.url], lang: watchLang, quiet: true });
+}
+
+async function watchTick() {
+  if (!watchOn || watchBusy || tlImgPending || translating || asleep) return;
+  if (Date.now() > watchEndAt) { stopWatch('Terjemah otomatis berhenti: batas 30 menit tercapai. Jalankan /terjemah pantau ulang untuk melanjutkan di area yang sama.', false); return; }
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;   // tunggu tersambung lagi
+  const api = window.companion;
+  let r = null;
+  watchBusy = true;   // cegah putaran tumpang tindih selama area difoto
+  try { r = await api.snipRegion(watchLang, true, { quick: true, changeOnly: true }); } catch { r = { ok: false, error: 'Foto area gagal (cek terminal Electron).' }; }
+  if (!watchOn) { watchBusy = false; return; }
+  if (!r || !r.ok) {
+    watchBusy = false;
+    if (r && r.error && /masih berjalan/.test(r.error)) return;   // pemilih area manual sedang terbuka: lewati putaran ini
+    stopWatch((r && r.error) || 'Terjemah otomatis berhenti: area tidak bisa difoto.', true);
+    return;
+  }
+  if (r.unchanged) { watchBusy = false; watchStats.skipped++; return; }
+  watchSend(r);
+}
+
+function onWatchResult(m) {
+  clearTimeout(watchPendingT);
+  watchBusy = watchInflight > 0;
+  if (!watchOn || m.code === 'cancelled') return;
+  const api = window.companion, pin = watchPin; watchPin = null;
+  if (!m.ok) {
+    if (m.code === 'no_text' || m.code === 'nothing_drawn') { watchFail = 0; try { api.pinClose && api.pinClose(); } catch { /* abaikan */ } return; }   // teksnya hilang (mis. subtitle lewat): lepas tempelan lama
+    if (++watchFail >= 3) stopWatch('Terjemah otomatis berhenti: gagal 3 kali berturut-turut (' + (m.message || m.code || 'tanpa keterangan') + ').', true);
+    return;
+  }
+  watchFail = 0; watchStats.n++; watchStats.cached += Number(m.cached) || 0;
+  if (pin && api && typeof api.pinImage === 'function') Promise.resolve(api.pinImage(m.image, pin)).catch(() => {});
+}
+
+function stopWatch(msg, isErr, silent) {
+  const was = watchOn;
+  clearInterval(watchTimer); watchTimer = 0; clearTimeout(watchPendingT);
+  watchOn = false; watchBusy = false; watchPin = null;
+  try { window.companion && window.companion.watchMode && window.companion.watchMode(false); } catch { /* abaikan */ }
+  if (silent) return;
+  openChat();
+  if (!was) { addStamp(logAdd('iris', 'Terjemah otomatis tidak sedang berjalan.')); return; }
+  const st = watchStats;
+  addStamp(logAdd(isErr ? 'err' : 'iris', (msg || 'Terjemah otomatis dihentikan.') + ' (' + st.n + ' kali diterjemahkan, ' + st.skipped + ' kali dilewati karena tampilan sama, ' + st.cached + ' blok diambil dari cache)'));
+}
+
 /* v90: Terjemah layar ala Snipping Tool. Bawaan = pilih area dengan menyeret (jendela snip.html lewat main.js), hanya area itu yang diterjemahkan.
    Awalan perintah boleh berurutan: bahasa (en / ja / auto), "penuh" = seluruh layar seperti dulu, "area" = paksa pilih area, "teks" = balasan teks (sisanya jadi catatan).
    Pilihan dibatalkan (Esc / klik kanan) = diam saja. Kalau preload.js lama (tanpa snipRegion), jatuh ke seluruh layar. */
@@ -3908,6 +3999,21 @@ async function translateScreen(extra = '') {
     if (tpm) {
       if (tpm[1]) { SET.tlPin = /^(nyala|on|hidup)$/.test(tpm[1]); saveSet(); }
       openChat(); addStamp(logAdd('iris', 'Terjemahan menempel di atas area: ' + (SET.tlPin !== false ? 'nyala' : 'mati') + '. (/terjemah tempel nyala|mati)'));
+      return;
+    }
+    const wm = x0.match(/^(pantau|watch|live|langsung|henti|berhenti|stop)\b\s*(.*)$/);   // v124: terjemah layar otomatis
+    if (wm) {
+      if (/^(henti|berhenti|stop)$/.test(wm[1])) { stopWatch('Terjemah otomatis dihentikan.', false); return; }
+      let secs = 4, wl = (SET.tlLang === 'ja' || SET.tlLang === 'en') ? SET.tlLang : 'auto', reuse = false;
+      for (const t of wm[2].split(/\s+/).filter(Boolean)) {
+        if (/^\d{1,3}$/.test(t)) secs = Math.max(2, Math.min(60, Number(t)));
+        else if (/^(ulang|ulangi|terakhir|repeat)$/.test(t)) reuse = true;
+        else if (/^(en|eng|inggris|english)$/.test(t)) wl = 'en';
+        else if (/^(ja|jp|jepang)$/.test(t)) wl = 'ja';
+        else if (/^(auto|otomatis)$/.test(t)) wl = 'auto';
+        else { showError('Pakai: /terjemah pantau [detik 2-60] [ulang] [en|ja|auto]  atau  /terjemah henti'); return; }
+      }
+      await startWatch(wl, secs, reuse);
       return;
     }
     let tlLang = (SET.tlLang === 'ja' || SET.tlLang === 'en') ? SET.tlLang : 'auto';   // v77: bawaan dari pilihan di menu (pil Auto / Jepang / Inggris di bawah Terjemah layar); "/terjemah en|ja|auto" menimpanya untuk satu kali jalan
@@ -3940,6 +4046,111 @@ async function translateScreen(extra = '') {
     const body = TRANSLATE_PROMPT + (extra ? '\nCatatan dari pengguna: ' + extra : '');
     submitText(body, '🈯 Terjemahkan layar' + (extra ? ': ' + extra : ''), [u]);
   } finally { translating = false; }
+}
+
+/* v121: Tanya area layar. Memakai pemilih area milik Terjemah layar (snipRegion): seret area, hanya potongan itu yang dikirim ke model
+   bersama pertanyaan. "/area <pertanyaan>" atau "/layar area <pertanyaan>"; "ulang" = pakai lagi area terakhir tanpa menyeret.
+   Esc / klik kanan = batal (diam). Tanpa pertanyaan: Iris menjelaskan isi area itu dan, kalau ada galat, penyebab dan cara memperbaikinya. */
+const DEFAULT_AREA_PROMPT = 'Tolong jelaskan isi potongan layar ini. Kalau ada pesan galat atau peringatan, jelaskan artinya, penyebab yang paling mungkin, dan cara memperbaikinya.';
+let askingArea = false;
+/* v121: popover tawaran kecil (memakai ulang kartu clipPop): teks + deretan tombol [label, fungsi]. Menutup sendiri setelah ms. */
+function openOfferPop(text, chips, ms) {
+  gid('clipPrev').textContent = text;
+  const box = gid('clipChips'); box.textContent = '';
+  for (const [lab, fn] of chips) {
+    const b = document.createElement('button'); b.className = 'pill'; b.textContent = lab;
+    b.addEventListener('click', () => { closePops(); try { fn(); } catch { /* abaikan */ } });
+    box.appendChild(b);
+  }
+  openPop(clipPop); clearTimeout(popT); popT = setTimeout(closePops, ms || 15000);
+}
+const AREA_ACTIONS = [
+  ['Jelaskan', DEFAULT_AREA_PROMPT, 'Jelaskan area ini'],
+  ['Terjemah', 'Terjemahkan semua teks di potongan layar ini ke bahasa Indonesia (kalau sudah berbahasa Indonesia, terjemahkan ke Inggris). Tampilkan terjemahannya saja.', 'Terjemahkan area ini'],
+  ['Galat / kode', 'Potongan ini berisi kode atau pesan galat. Jelaskan masalahnya, penyebab yang paling mungkin, dan tunjukkan perbaikan yang konkret.', 'Perbaiki kode / galat di area ini'],
+  ['Ambil teks', 'Tulis ulang persis semua teks yang terbaca di potongan layar ini, tanpa komentar, supaya bisa disalin.', 'Ambil teks dari area ini'],
+];
+async function askScreenArea(arg = '') {
+  if (askingArea || translating) return;
+  const api = window.companion;
+  if (!api || typeof api.snipRegion !== 'function') {
+    showError('Tanya area layar butuh main.js dan preload.js versi baru (snipRegion).');
+    return;
+  }
+  askingArea = true;
+  try {
+    let q = String(arg || '').trim(), repeat = false;
+    const m = q.match(/^(ulang|ulangi|repeat|terakhir)\b[:\s]*/i);
+    if (m) { repeat = true; q = q.slice(m[0].length).trim(); }
+    let r = null;
+    try { r = await api.snipRegion('auto', repeat); } catch { r = { ok: false, error: 'Jendela pilih area gagal dibuka (cek terminal Electron).' }; }
+    if (!r || !r.ok) { if (r && r.error) showError(r.error); return; }   // dibatalkan = diam
+    if (!q) {   // v121: tanpa pertanyaan = tawarkan aksi cepat
+      const url = r.url;
+      openOfferPop('Area layar terpilih. Mau diapakan?', [
+        ...AREA_ACTIONS.map(([lab, ask, shown]) => [lab, () => submitText(ask, '\u{1F50D} ' + shown, [url])]),
+        ['Tanya sendiri', () => addScreenshot(url)],
+      ], 25000);
+      return;
+    }
+    submitText(q, '\u{1F50D} ' + q, [r.url]);
+  } finally { askingArea = false; }
+}
+
+/* v121: pantau RAM. Tiap 30 dtk (hanya saat Iris terjaga dan jendela terlihat) baca RAM sistem; >= 90% dua kali berturut-turut = titik status kuning
+   dan, kalau VOICEVOX menyala, tawarkan menidurkannya (maks. sekali per 30 menit). Kembali normal di bawah 85%. Hanya angka persen RAM yang dibaca. /vv pantau mati = matikan. */
+const RAM_ON = 90, RAM_OFF = 85, RAM_OFFER_GAP = 30 * 60 * 1000;
+let ramHits = 0, ramOfferAt = 0;
+async function ramWatch() {
+  try {
+    if (SET.ramWatch === false || asleep || document.hidden) return;
+    if (!window.companion || typeof window.companion.sysStats !== 'function') return;
+    const r = await window.companion.sysStats(); if (!r || !r.ok || !Number.isFinite(r.ram)) return;
+    ramNow = r.ram;
+    const was = ramHigh;
+    if (r.ram >= RAM_ON) ramHits++; else if (r.ram < RAM_OFF) { ramHits = 0; ramHigh = false; }
+    if (ramHits >= 2) ramHigh = true;
+    if (ramHigh !== was) connRender();
+    if (ramHigh && connState && connState.voicevox === 'ok' && !voiceSleepOn && Date.now() - ramOfferAt > RAM_OFFER_GAP
+        && !quiet && !peekMode && !peeking && !current
+        && ![menuEl, setPop, timerPop, outfitPop, clipPop].some((p) => p.classList.contains('open'))
+        && typeof window.companion.voiceSleepNow === 'function') {
+      ramOfferAt = Date.now();
+      openOfferPop('RAM ' + Math.round(r.ram) + '%: hampir penuh. VOICEVOX makan memori; tidurkan dulu? (dibangunkan lagi dengan /vv bangun atau setelah kamu menjauh sebentar)', [
+        ['Tidurkan VOICEVOX', () => vvCmd('tidur')],
+        ['Nanti saja', () => {}],
+      ], 20000);
+    }
+  } catch { /* abaikan */ }
+}
+setInterval(ramWatch, 30000);
+async function vvCmd(arg) {
+  openChat();
+  const a = String(arg || '').trim().toLowerCase(), api = window.companion;
+  const pm = a.match(/^pantau(?:\s+(nyala|on|hidup|mati|off))?$/);
+  if (pm) {
+    if (pm[1]) { SET.ramWatch = /^(nyala|on|hidup)$/.test(pm[1]); saveSet(); if (!SET.ramWatch) { ramHigh = false; ramHits = 0; connRender(); } }
+    logAdd('task', 'Pantau RAM (titik kuning + tawaran menidurkan VOICEVOX): ' + (SET.ramWatch !== false ? 'nyala' : 'mati') + '. /vv pantau nyala|mati');
+    return;
+  }
+  const sleep = /^(tidur|sleep)$/.test(a), wake = /^(bangun|wake|nyala)$/.test(a);
+  if (!sleep && !wake) { logAdd('task', 'Format: /vv tidur (hemat RAM) | /vv bangun | /vv pantau nyala|mati'); return; }
+  const fn = api && (sleep ? api.voiceSleepNow : api.voiceWakeNow);
+  if (typeof fn !== 'function') { showError('Butuh main.js dan preload.js versi baru (v121).'); return; }
+  let r = null; try { r = await fn(); } catch { r = { ok: false, error: 'gagal menghubungi main.js' }; }
+  if (r && r.ok) logAdd('task', sleep ? (r.already ? 'VOICEVOX sudah tidur.' : 'VOICEVOX ditidurkan. Suara Iris berhenti sampai /vv bangun atau kamu menjauh sebentar lalu kembali.') : (r.already ? 'VOICEVOX sudah menyala.' : 'VOICEVOX dibangunkan.'));
+  else addStamp(logAdd('err', (sleep ? 'Gagal menidurkan VOICEVOX' : 'Gagal membangunkan VOICEVOX') + (r && r.error ? ': ' + r.error : '.')));
+}
+/* v121: /rekap = ringkasan hari ini dari data yang sudah tersimpan: sesi fokus (Pomodoro), alarm, dan usulan memori yang menunggu persetujuan. */
+function rekapCmd() {
+  openChat();
+  const now = new Date(), o = focusLoad(), td = o[dayKey(now)] || { n: 0, min: 0 };
+  let wk = 0;
+  for (let i = 0; i < 7; i++) { const d = o[dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i))]; if (d) wk += Number(d.min) || 0; }
+  const nx = alarms.length ? alarms[0] : null;
+  logAdd('task', 'Rekap hari ini:\n• Fokus: ' + (Number(td.n) ? td.n + ' sesi, ' + fmtMin(Number(td.min) || 0) : 'belum ada sesi Pomodoro') + ' (7 hari: ' + fmtMin(wk) + ')\n• Alarm: ' +
+    (nx ? alarms.length + ' menunggu, berikutnya ' + pad2(nx.hh) + ':' + pad2(nx.mm) + (nx.label ? ' ' + nx.label : '') : 'tidak ada'));
+  if (ws && ws.readyState === 1) submitText('/usul daftar', '/usul daftar');   // daftar usulan memori dari server (tanpa memanggil model)
 }
 
 /* ---- v14: bicara langsung (mic -> WAV 16 kHz -> server STT -> dikirim sebagai pesan biasa) ---- */
@@ -4920,10 +5131,14 @@ const HELP = [
   '/clip             tanya isi clipboard (teks atau gambar)',
   '/tawar [nyala|mati]  tawarkan Terjemah / Rangkum / Perbaiki saat kamu menyalin teks (bawaan mati; kata sandi dan token diabaikan)',
   '/ekspor           simpan percakapan sebagai HTML ke Downloads',
+  '/rekap            ringkasan hari ini: sesi fokus, alarm, dan usulan memori yang menunggu',
+  '/vv tidur|bangun  tidurkan / bangunkan VOICEVOX sekarang (hemat RAM); /vv pantau nyala|mati = titik kuning + tawaran saat RAM >= 90%',
   '/layar [tanya]    foto layar lalu langsung tanya',
+  '/area [pertanyaan]  seret area layar (seperti Snipping Tool), hanya area itu yang ditanyakan ke Iris; tanpa pertanyaan muncul pilihan cepat (Jelaskan, Terjemah, Galat / kode, Ambil teks, Tanya sendiri). /area ulang = area terakhir. Sama dengan /layar area',
   '/terjemah [en|ja|auto]  pilih area layar dengan menyeret (seperti Snipping Tool), lalu ganti teks Jepang/Inggris di area itu jadi gambar berbahasa Indonesia (Ctrl+Alt+T; Esc atau klik kanan = batal; tanpa pilihan bahasa = sesuai pilihan di menu, di bawah Terjemah layar)',
   '/terjemah penuh [en|ja|auto]  seluruh layar tanpa memilih area (cara lama)',
   '/terjemah ulang [en|ja|auto]  pakai lagi area terakhir tanpa menyeret (Ctrl+Alt+Y); area kecil diperbesar otomatis supaya OCR terbaca',
+  '/terjemah pantau [detik] [ulang] [en|ja|auto]  terjemah otomatis: area dipantau tiap N detik (bawaan 4) dan diterjemahkan ulang hanya bila tampilannya berubah, hasilnya menempel di atas area, tanpa suara dan tanpa pesan di chat; berhenti sendiri setelah 30 menit; /terjemah henti atau tombol Stop untuk berhenti',
   '/terjemah tutup  lepas terjemahan yang menempel di layar; /terjemah tempel nyala|mati mengatur apakah hasil ditempel di atas area (bawaan nyala; klik gambar tempelan = tutup)',
   '/terjemah teks [catatan]  pilih area lalu terjemahkan sebagai balasan teks (tambah penuh untuk seluruh layar)',
   '/fokus            mode fokus (diam dan transparan)',
@@ -4952,6 +5167,7 @@ const HELP = [
   '/ingat <hal>      suruh Iris mengingat sesuatu (disimpan lokal)',
   '/memori           lihat yang Iris ingat',
   '/lupa <no|semua>  hapus satu hal atau semuanya',
+  '/usul [baru]     Iris mengusulkan fakta yang layak diingat dari obrolan (juga otomatis setelah sesi); tidak ada yang tersimpan sebelum kamu setuju: /usul terima <no|semua>, /usul ubah <no> <teks>, /usul tolak <no|semua>',
   '/alarm HH:MM [nama]  alarm jam tertentu (/alarm = daftar, /alarm batal <no|semua>)',
   '/palet           Command Palette: cari semua perintah dan aksi (juga Ctrl+K)',
   '/sistem [nyala|mati]  monitor FPS, CPU, dan RAM langsung di pojok kiri atas (CPU / RAM hanya angka agregat dari sistem)',
@@ -5123,7 +5339,11 @@ function slashCmd(text) {
     case 'rea': case 'reverse': reaCmd(arg); return true;   // v82
     case 'lokal': case 'local': localCmdCmd(arg); return true;
     case 'vagen': case 'suara': voiceAgentCmd(arg); return true;
+    case 'area': case 'potong': askScreenArea(arg); return true;
+    case 'rekap': case 'recap': rekapCmd(); return true;   // v121
+    case 'vv': case 'voicevox': vvCmd(arg); return true;   // v121   // v121 (/tanya sudah dipakai adapter /chrome)
     case 'layar': case 'screen':
+      if (/^(area|potong|snip)\b/i.test(String(arg || '').trim())) { askScreenArea(String(arg).trim().replace(/^\S+\s*/, '')); return true; }   // v121: "/layar area <tanya>"
       (async () => {
         let u = null;
         try { u = await window.companion.captureScreen(); } catch { /* gagal */ }

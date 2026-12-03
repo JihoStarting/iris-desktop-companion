@@ -18,6 +18,8 @@ Pengaturan .env (semua opsional):
   IRIS_TL_PAR=2              (v91: jumlah permintaan model yang boleh jalan bersamaan; turunkan ke 1 bila 9Router sering menolak/429)
   IRIS_TL_BUDGET=100         (v90: detik maksimum untuk putaran ulang terjemah)
   IRIS_TL_TIMEOUT=45         (v93: detik maksimum satu permintaan ke model sebelum dianggap gagal dan diulang)
+  IRIS_TL_CACHE=1000         (v124: jumlah blok terjemahan yang diingat di memori server agar blok sama tidak dikirim ke model lagi; 0 = matikan)
+  IRIS_TL_CACHE_FILE=        (v125: kosong = cache hanya di memori (bawaan). Isi dengan jalur berkas .json agar cache bertahan sesudah server restart; lihat catatan privasi di bawah)
   IRIS_TL_ALIGN=left|center  (v93: center = teks satu baris diratakan tengah di kotaknya; cocok untuk judul/tombol)
 
 Modul ini tidak mengimpor apa pun dari server.py. `complete` (pemanggil LLM) diberikan oleh pemanggil, jadi bisa diuji sendiri.
@@ -25,6 +27,7 @@ Modul ini tidak mengimpor apa pun dari server.py. `complete` (pemanggil LLM) dib
 from __future__ import annotations
 
 import asyncio
+import atexit
 import base64
 import functools
 import io
@@ -33,7 +36,8 @@ import os
 import re
 import threading
 import time
-from collections import Counter
+import unicodedata
+from collections import Counter, OrderedDict
 from dataclasses import dataclass, field
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
@@ -138,6 +142,7 @@ class Result:
     text: str = ""        # v77: terjemahan dalam urutan baca (atas ke bawah), untuk pertanyaan lanjutan ("isinya apa?")
     dropped: int = 0      # v77: baris OCR yang dibuang karena sampah (ikon/gambar terbaca "0000")
     truncated: int = 0    # v93: blok yang tidak diproses karena melebihi IRIS_TL_MAX_BLOCKS
+    cached: int = 0       # v124: blok yang terjemahannya diambil dari cache (tidak dikirim ke model)
 
     def as_context(self, limit: int = 4000) -> str:
         """v93: teks hasil untuk disisipkan ke konteks chat. Teks layar adalah DATA tak tepercaya (bisa memuat kalimat
@@ -730,11 +735,211 @@ async def translate_blocks(blocks: list[Block], complete, lang: str = "ja", cont
         if i in out or i in same:
             why.pop(i, None)
     st["why"] = why
+    st["same"] = sorted(same)   # v124: blok yang sengaja dibiarkan (sudah Indonesia / nama / sampah): ikut di-cache supaya tidak ditanyakan ulang
     st["errors"] = len(errors)
     st["err_msgs"] = [f"{type(e).__name__}: {str(e)[:140]}" for e in errors[:3]]
     if not out and errors:
         raise TranslateImageError("llm_failed", f"Model terjemahan gagal atau balasannya tidak sesuai format ({errors[0]!r}).")
     return out
+
+
+# ----------------------------------------------------------------------------
+# v124: cache terjemahan per blok (dipakai terjemah layar otomatis /terjemah pantau, juga /terjemah ulang)
+# ----------------------------------------------------------------------------
+# Kunci = (bahasa, teks blok yang dinormalisasi). Nilai = terjemahan, atau "" bila blok sengaja dibiarkan (sudah Indonesia / nama / sampah).
+# Bawaan: hanya di memori proses server (isinya potongan teks layar, jadi TIDAK ditulis ke disk) dan hilang saat server mati.
+# v125: IRIS_TL_CACHE_FILE=<jalur.json> mengaktifkan penyimpanan ke disk (opt-in). Isinya teks layar apa adanya (bisa pesan pribadi),
+#       jadi hanya nyalakan bila folder tujuannya milik Anda sendiri. Berkas ditulis atomik, 0600, dan dimuat lagi saat pemakaian pertama.
+# Konteks (judul tab) tidak ikut kunci: terjemahan blok yang sama dianggap sama. IRIS_TL_CACHE=0 mematikan; bawaan 1000 entri (LRU).
+_TL_CACHE: "OrderedDict[tuple, str]" = OrderedDict()
+_TL_CACHE_LOCK = threading.Lock()
+
+
+def _cache_max() -> int:
+    return _env_num("IRIS_TL_CACHE", 1000, int, 0)
+
+
+def _cache_key(lang: str, text: str):
+    t = unicodedata.normalize("NFKC", text or "")
+    t = re.sub(r"\s+", " ", t).strip()
+    if not t or len(t) > 2000:
+        return None
+    return (lang, t)
+
+
+def cache_get(key):
+    if key is None or _cache_max() <= 0:
+        return None
+    _cache_autoload()
+    with _TL_CACHE_LOCK:
+        if key in _TL_CACHE:
+            _TL_CACHE.move_to_end(key)
+            return _TL_CACHE[key]
+    return None
+
+
+def cache_put(key, value: str) -> None:
+    mx = _cache_max()
+    if key is None or mx <= 0:
+        return
+    _cache_autoload()
+    with _TL_CACHE_LOCK:
+        _TL_CACHE[key] = value
+        _TL_CACHE.move_to_end(key)
+        while len(_TL_CACHE) > mx:
+            _TL_CACHE.popitem(last=False)
+    _cache_dirty_soon()
+
+
+def cache_clear() -> int:
+    _cache_autoload()   # v125: muat dulu supaya jumlah yang dikembalikan benar dan berkas ikut dikosongkan
+    with _TL_CACHE_LOCK:
+        n = len(_TL_CACHE)
+        _TL_CACHE.clear()
+    cache_save()
+    return n
+
+
+def cache_size() -> int:
+    with _TL_CACHE_LOCK:
+        return len(_TL_CACHE)
+
+
+# v125: penyimpanan opsional ke disk (IRIS_TL_CACHE_FILE). Format: {"v": 1, "items": [[bahasa, teks, terjemahan], ...]} dari yang terlama ke terbaru.
+_TL_FILE_VER = 1
+_TL_FILE_MAX_BYTES = 16_000_000   # berkas lebih besar dari ini dianggap rusak dan diabaikan
+_TL_SAVE_DELAY = 3.0              # detik; beberapa perubahan berdekatan digabung jadi satu penulisan
+_tl_loaded_path = None
+_tl_dirty = False
+_tl_timer = None
+
+
+def _cache_file() -> str:
+    return os.getenv("IRIS_TL_CACHE_FILE", "").strip()
+
+
+def _cache_autoload() -> None:
+    """Muat berkas sekali per jalur (dan lagi bila jalurnya diganti). Berkas rusak / versi lain / terlalu besar diabaikan tanpa galat."""
+    global _tl_loaded_path
+    p = _cache_file()
+    if not p or p == _tl_loaded_path:
+        return
+    with _TL_CACHE_LOCK:
+        if p == _tl_loaded_path:
+            return
+        _tl_loaded_path = p
+        mx = _cache_max()
+        if mx <= 0:
+            return
+        try:
+            if os.path.getsize(p) > _TL_FILE_MAX_BYTES:
+                return
+            with open(p, "rb") as f:
+                data = json.loads(f.read().decode("utf-8"))
+        except (OSError, ValueError):
+            return
+        if not isinstance(data, dict) or data.get("v") != _TL_FILE_VER or not isinstance(data.get("items"), list):
+            return
+        for it in data["items"]:
+            if isinstance(it, list) and len(it) == 3 and all(isinstance(x, str) for x in it):
+                k = _cache_key(it[0], it[1])
+                if k is not None and k == (it[0], it[1]):   # hanya kunci yang sudah ternormalisasi
+                    _TL_CACHE[k] = it[2]
+        while len(_TL_CACHE) > mx:
+            _TL_CACHE.popitem(last=False)
+
+
+def cache_save() -> bool:
+    """Tulis cache ke IRIS_TL_CACHE_FILE (atomik, 0600). Mengembalikan True bila berkas tertulis. Tidak melakukan apa-apa bila fitur mati."""
+    global _tl_dirty
+    p = _cache_file()
+    if not p or _cache_max() <= 0:
+        return False
+    _cache_autoload()   # penting: jangan menimpa berkas lama dengan memori yang masih kosong
+    with _TL_CACHE_LOCK:
+        items = [[k[0], k[1], v] for k, v in _TL_CACHE.items()]
+        _tl_dirty = False
+    try:
+        d = os.path.dirname(os.path.abspath(p))
+        os.makedirs(d, exist_ok=True)
+        _safe_write(d, os.path.basename(p), json.dumps({"v": _TL_FILE_VER, "items": items}, ensure_ascii=False).encode("utf-8"))
+        return True
+    except (OSError, ValueError) as e:
+        print("[iris_tl] cache tidak bisa disimpan: %s" % e, flush=True)
+        return False
+
+
+def _flush_timer() -> None:
+    global _tl_timer
+    with _TL_CACHE_LOCK:
+        _tl_timer = None
+    cache_save()
+
+
+def _cache_dirty_soon() -> None:
+    global _tl_dirty, _tl_timer
+    if not _cache_file():
+        return
+    with _TL_CACHE_LOCK:
+        _tl_dirty = True
+        if _tl_timer is not None:
+            return
+        t = threading.Timer(_TL_SAVE_DELAY, _flush_timer)
+        t.daemon = True
+        _tl_timer = t
+    t.start()
+
+
+def _cache_atexit() -> None:
+    if _tl_dirty:
+        cache_save()
+
+
+atexit.register(_cache_atexit)
+
+
+async def translate_blocks_cached(blocks: list[Block], complete, lang: str = "ja", context: str = "", stats: dict | None = None) -> tuple[dict[int, str], int]:
+    """Seperti translate_blocks, tetapi blok yang teksnya pernah diterjemahkan (atau pernah dinilai \"biarkan\") tidak dikirim ke model.
+    Mengembalikan ({indeks_blok: terjemahan}, jumlah blok yang terjawab dari cache). Hanya hasil berhasil yang disimpan; blok gagal
+    dicoba lagi pada panggilan berikutnya. Statistik (`stats`) memakai indeks blok ASLI."""
+    st = _LAST if stats is None else stats
+    keys = [_cache_key(lang, b.text) for b in blocks]
+    out: dict[int, str] = {}
+    skip: set[int] = set()
+    todo: list[int] = []
+    for i, k in enumerate(keys):
+        v = cache_get(k)
+        if v is None:
+            todo.append(i)
+        elif v:
+            out[i] = v
+        else:
+            skip.add(i)
+    hits = len(out) + len(skip)
+    if not todo:
+        st.update({"why": {}, "same": sorted(skip), "errors": 0, "err_msgs": [], "reqs": []})
+        return out, hits
+    sub = {"why": {}, "errors": 0, "err_msgs": [], "reqs": []}
+    try:
+        got = await translate_blocks([blocks[i] for i in todo], complete, lang, context, sub)
+    except TranslateImageError:
+        if not out:   # tidak ada cache yang bisa menyelamatkan: galatnya diteruskan seperti biasa
+            st.update({k: v for k, v in sub.items()})
+            raise
+        got = {}      # sebagian dari cache: tetap tampilkan yang ada
+    for j, t in got.items():
+        out[todo[j]] = t
+        cache_put(keys[todo[j]], t)
+    for j in sub.get("same") or []:
+        if 0 <= j < len(todo):
+            skip.add(todo[j])
+            cache_put(keys[todo[j]], "")
+    st["why"] = {todo[j]: w for j, w in (sub.get("why") or {}).items() if 0 <= j < len(todo)}
+    st["same"] = sorted(skip)
+    st["errors"] = sub.get("errors", 0)
+    st["err_msgs"] = sub.get("err_msgs") or []
+    st["reqs"] = sub.get("reqs") or []
+    return out, hits
 
 
 # ----------------------------------------------------------------------------
@@ -1107,11 +1312,13 @@ async def translate_image(data_url: str, complete, lang: str = "ja", context: st
     t_tl0 = time.monotonic()
     stats: dict = {"why": {}, "errors": 0, "err_msgs": [], "reqs": []}
     try:
-        tr = await translate_blocks(blocks, complete, lang, context, stats)
+        tr, n_cached = await translate_blocks_cached(blocks, complete, lang, context, stats)
     except TranslateImageError:
         _write_last(lang, t_ocr, time.monotonic() - t_tl0, len(blocks), 0, dict(stats.get("why") or {}), "gagal (llm_failed)", stats)
         raise
     t_tl = time.monotonic() - t_tl0
+    if n_cached:
+        print(f"[iris_tl] {n_cached}/{len(blocks)} blok dari cache terjemahan (tidak dikirim ke model)", flush=True)
     why = dict(stats.get("why") or {})
     for i_ in range(len(blocks)):
         if i_ not in tr:
@@ -1133,4 +1340,4 @@ async def translate_image(data_url: str, complete, lang: str = "ja", context: st
     bucket = max(12, int(lh * 1.5))   # v93: tinggi baris acuan mengikuti ukuran huruf layar, bukan 40 px tetap
     order = sorted(drawable, key=lambda i: (blocks[i].y // bucket, blocks[i].x))   # baris kasar atas ke bawah, lalu kiri ke kanan
     text = "\n".join(drawable[i] for i in order)
-    return Result(lang, await asyncio.to_thread(encode_data_url, out), len(blocks), len(drawable), ocr_name, text, dropped, truncated)
+    return Result(lang, await asyncio.to_thread(encode_data_url, out), len(blocks), len(drawable), ocr_name, text, dropped, truncated, n_cached)
