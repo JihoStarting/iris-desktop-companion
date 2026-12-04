@@ -639,7 +639,7 @@ function animate(now) {
 
 let talk = 0;   // 0..1, naik saat Iris sedang bicara
 // ---- Pengaturan (disimpan di localStorage) + keadaan interaksi; dipakai frame() dan blok 'v6' di bawah ----
-const SET = { tlLang: 'auto', vol: 100, op: 100, follow: true, idle: true, fx: true, sleep: true, sleepMin: 5, sleepMax: 20, arms: false, voiceTimer: true, breakOn: false, breakMin: 60, mood: true, top: true, hourly: false, greetOn: false, shadow: true, sit: false, dragChar: true, dragGrip: true, watchOn: false, watchMin: 5, watchMax: 60, funOn: true, localCmd: true, funMin: 5, funMax: 60, peekHide: 3, fullBody: true, funGen: true, funTopic: '', theme: 'iris', outfitSeason: false, outfitSituasi: false, seasonFx: true, connPill: false, thoughts: true, clipOffer: false, menuStyle: 'panel' };
+const SET = { tlLang: 'auto', vol: 100, op: 100, follow: true, idle: true, fx: true, sleep: true, sleepMin: 5, sleepMax: 20, arms: false, voiceTimer: true, breakOn: false, breakMin: 60, mood: true, top: true, hourly: false, greetOn: false, shadow: true, sit: false, dragChar: true, dragGrip: true, watchOn: false, watchMin: 5, watchMax: 60, funOn: true, localCmd: true, funMin: 5, funMax: 60, peekHide: 3, fullBody: true, funGen: true, funTopic: '', theme: 'iris', outfitSeason: false, outfitSituasi: false, seasonFx: true, connPill: false, sysReact: true, persona: 'santai', jadwalOn: true, thoughts: true, clipOffer: false, menuStyle: 'panel' };
 const SET_DEFAULT = Object.assign({}, SET);
 let clipSelf = '';   // v80: teks yang baru disalin oleh Iris sendiri (tombol salin), tidak ditawarkan lagi
 let peekTalkUntil = 0;   // v35: sampai kapan ucapan otomatis (fun fact, istirahat, jam) boleh keluar dari tepi layar tanpa memunculkan Iris
@@ -728,6 +728,33 @@ function moodCmd(arg) {
   addStamp(logAdd('task', `Mood Iris: ${lv[2]} (${Math.round(moodS.v)}/100)`));
   const [id, jp, emo] = MOOD_SAY[lv[0]];
   say(id, emo, 4000, jp);
+}
+/* v127: gaya bicara Iris (/mode santai | guru | serius, atau Pengaturan > Gaya). Hanya nama gaya yang dikirim ke server di tiap pesan chat
+   (persona); teks catatannya ada di server.py (PERSONAS). Berlaku mulai pesan berikutnya; balasan lama di riwayat tetap bergaya lama, jadi
+   beberapa balasan pertama bisa masih terasa seperti gaya sebelumnya. Hanya balasan chat (termasuk komentar layar otomatis dan jawaban /belajar):
+   fun fact dan soal /belajar yang dibuat model tidak ikut berubah. Bukan "mode fokus" (/fokus = senyap). */
+const PERSONA_LIST = [   // [id, nama, ucapan Indonesia, ucapan Jepang, emosi]
+  ['santai', 'Santai (bawaan)', 'Oke, balik santai ya!', 'よし、いつものノリでいくよ！', 'happy'],
+  ['guru', 'Guru', 'Siap, Iris mode guru. Pelan-pelan ya.', 'わかった、先生モードでいくね。ゆっくりやろう。', 'neutral'],
+  ['serius', 'Serius', 'Oke, Iris serius dulu.', 'わかりました、真面目にいきますね。', 'neutral'],
+];
+const PERSONA_ALIAS = { biasa: 'santai', normal: 'santai', bawaan: 'santai', ngajar: 'guru', belajar: 'guru', formal: 'serius', tenang: 'serius' };
+function personaGet() { return PERSONA_LIST.some((p) => p[0] === SET.persona) ? SET.persona : 'santai'; }
+function personaHint() { const p = personaGet(); return p === 'santai' ? undefined : p; }   // undefined = tidak dikirim (server memakai bawaan)
+function personaSet(id) {
+  if (!PERSONA_LIST.some((p) => p[0] === id)) return false;
+  SET.persona = id; saveSet();
+  const sel = document.getElementById('sPersona'); if (sel) sel.value = id;
+  return true;
+}
+function personaCmd(arg) {
+  openChat();
+  const a = String(arg || '').trim().toLowerCase(), id = PERSONA_ALIAS[a] || a;
+  if (!a) { addStamp(logAdd('task', 'Gaya Iris sekarang: ' + PERSONA_LIST.find((p) => p[0] === personaGet())[1] + '. Pilihan: ' + PERSONA_LIST.map((p) => p[0]).join(' | ') + ' (contoh: /mode guru)')); return; }
+  if (!personaSet(id)) { addStamp(logAdd('err', 'Format: /mode [' + PERSONA_LIST.map((p) => p[0]).join(' | ') + ']')); return; }
+  const p = PERSONA_LIST.find((x) => x[0] === id);
+  addStamp(logAdd('task', 'Gaya Iris: ' + p[1] + '. Berlaku mulai pesan berikutnya.'));
+  say(p[2], p[4], 4000, p[3]);
 }
 let asleep = false, sleepW = 0, quiet = false;   // tidur, bobot pose tidur, mode fokus
 let peekEdge = 'right', peekLean = 0, peekW = 0, PEEK_LEAN = 0.35, PEEK_SHIFT = 110, PEEK_SHADOW = 110;   /* v46d: PEEK_SHIFT 70 -> 110, rambut/badan sisi dalam terpotong batas kiri kanvas (bayangan ikut terpotong lurus) */   // v21d: condong (rad), badan digeser ke tepi (px) supaya kepala tidak terpotong kanvas, jarak bayangan (px)
@@ -1055,6 +1082,35 @@ function actOr(clipName, gestName) {   // klip VRMA kalau ada dan bebas, kalau t
   if (k && !clipAct && playClip(k)) return;
   playGesture(gestName);
 }
+/* v125: reaksi animasi ke kejadian sistem. Klip VRMA yang sudah ada dipakai ulang; tidak ada klip baru dan tidak ada data dibaca.
+   Kejadian: taskDone / taskDoneLong / taskFail (tugas /agen), svcDown / svcUp (VOICEVOX, 9Router, Hermes), ramHigh (RAM >= 90%).
+   Aturan: mati lewat Pengaturan "Reaksi ke kejadian sistem" (SET.sysReact), tidak jalan saat tidur / mode fokus / mengintip / ada klip lain,
+   jeda per kejadian + jeda umum supaya tidak berisik. Klip yang tidak ada dilewati (cukup efek emoji). Uji dari konsol: sysReact('svcDown', true). */
+const SYS_REACT = {
+  taskDone:     { clips: ['angguk'],               fx: '✨', gap: 15, talk: true },
+  taskDoneLong: { clips: ['tari_ceria', 'angguk'], fx: '🎉', gap: 15, talk: true },
+  taskFail:     { clips: ['geleng', 'tunduk'],     fx: '💦', gap: 15, talk: true },
+  svcDown:      { clips: ['tunduk', 'miring'],     fx: '❗', gap: 60 },
+  svcUp:        { clips: ['angguk'],               fx: '✅', gap: 60 },
+  ramHigh:      { clips: ['miring', 'dagu'],       fx: '💦', gap: 300 },
+};
+const SYS_REACT_GAP = 6;   // detik antar dua reaksi sistem apa pun
+let sysReactAt = {}, sysReactLast = 0;
+function sysReact(kind, force) {
+  const d = SYS_REACT[kind];
+  if (!d) return false;
+  if (!force) {
+    if (SET.sysReact === false || quiet || asleep || peekMode || peeking || document.hidden) return false;
+    if (current && !d.talk) return false;   // sedang bicara: hanya kejadian tugas yang boleh menyela
+  }
+  const now = performance.now() / 1000;
+  if (!force && (now - sysReactLast < SYS_REACT_GAP || now - (sysReactAt[kind] || -1e9) < d.gap)) return false;
+  sysReactAt[kind] = sysReactLast = now;
+  if (d.fx) fx(d.fx, 1);
+  for (const n of d.clips) { const k = findClip(n); if (k && !clipAct && playClip(k)) return true; }
+  return false;
+}
+window.sysReact = sysReact;
 const DEFAULT_CLIPS = {};
 async function loadClips() {
   if (!vrmaOn || !idleAction) return;
@@ -1409,6 +1465,7 @@ function connect() {
     if (typeof e.data !== 'string') return;
     try { m = JSON.parse(e.data); } catch { return; }
     if (!m || typeof m !== 'object' || Array.isArray(m)) return;
+    if (m.type === 'done' || m.type === 'error') replyUntil = 0;   // v128
     if (m.type === 'segment') { fixSegmentOrder(m); lastSegAt = performance.now(); if (m.audio && m.jp) vcSet(m.jp, { audio: m.audio, moras: m.moras }); queue.push(m); pump(); if (m.text && !m.local) logIris(m.text, m.jp, m.emotion); }
     else if (m.type === 'voice_cache') vcSet(m.jp, { audio: m.audio, moras: m.moras });
     else if (m.type === 'funfact') onFunFact(m);
@@ -1475,6 +1532,7 @@ if (window.companion && typeof window.companion.onVoiceSleep === 'function') {
 }
 function onHealth(m) {
   const prev = connState;
+  serverCaps = Array.isArray(m.caps) ? m.caps.filter((s) => typeof s === 'string').slice(0, 20) : [];   // v129
   const hs = (v) => (v === 'ok' || v === 'warn' || v === 'down') ? v : 'warn';   // hanya tiga nilai ini yang boleh masuk ke class / innerHTML
   connState = { voicevox: hs(m.voicevox), ninerouter: hs(m.ninerouter), hermes: hs(m.hermes), detail: (m.detail && typeof m.detail === 'object') ? m.detail : {} };
   if ((voiceSleepOn || performance.now() < voiceSleepUntil) && connState.voicevox === 'down') {
@@ -1482,8 +1540,8 @@ function onHealth(m) {
     connState.detail.voicevox = 'tidur (hemat RAM); menyala lagi saat ada input';
   }
   if (prev) for (const [k, , n] of CONN_KEYS) {
-    if (prev[k] === 'ok' && connState[k] !== 'ok') addStamp(logAdd('err', n + (connState[k] === 'down' ? ' tidak merespons.' : ' bermasalah.') + ' Ketik /status untuk detail.'));
-    else if (prev[k] !== 'ok' && connState[k] === 'ok') addStamp(logAdd('task', n + ' aktif lagi.'));
+    if (prev[k] === 'ok' && connState[k] !== 'ok') { addStamp(logAdd('err', n + (connState[k] === 'down' ? ' tidak merespons.' : ' bermasalah.') + ' Ketik /status untuk detail.')); if (connState[k] === 'down') sysReact('svcDown'); }
+    else if (prev[k] !== 'ok' && connState[k] === 'ok') { addStamp(logAdd('task', n + ' aktif lagi.')); if (prev[k] === 'down') sysReact('svcUp'); }
   }
   connRender();
   if (connWant) { connWant = false; showConn(); }
@@ -1495,6 +1553,7 @@ function onHealth(m) {
 const statusEl = document.getElementById('status');
 const statusT = statusEl.querySelector('.t'), statusS = statusEl.querySelector('.s');
 let thinkIv = null, busyStart = 0, busyText = '', statusHide = null;
+let serverCaps = null;   // v129: kemampuan yang dilaporkan server.py lewat 'health' (null = belum ada status); dipakai /uji
 function renderBusy() {
   const s = Math.max(0, Math.round((performance.now() - busyStart) / 1000));
   statusEl.dataset.kind = 'busy';
@@ -1521,7 +1580,9 @@ function onStatus(m) {
     startThinking();
     return;
   }
+  const wasBusy = !!thinkIv, took = (performance.now() - busyStart) / 1000;   // v125: reaksi hanya untuk tugas yang benar-benar sempat berjalan
   stopThinking();
+  if (wasBusy && took >= 8) { if (m.state === 'done') sysReact(took >= 45 ? 'taskDoneLong' : 'taskDone'); else if (m.state === 'failed') sysReact('taskFail'); }
   if (m.state === 'done') { statusEl.classList.remove('show'); return; }
   statusEl.dataset.kind = m.state === 'failed' ? 'failed' : 'stopped';
   statusT.textContent = m.text || (m.state === 'failed' ? 'Tugas gagal' : 'Tugas dihentikan');
@@ -1533,6 +1594,7 @@ function onStatus(m) {
 function send(obj) {
   if (obj && obj.type === 'user') {            // v16: petunjuk mood ke server, dan ngobrol menaikkan mood
     const mh = moodHint(); if (mh) obj.mood = mh;
+    const ph = personaHint(); if (ph) obj.persona = ph;   // v127
     moodAdd('chat', 1.5, 12);
   }
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
@@ -1898,7 +1960,7 @@ function logAdd(cls, text) {
   return d;
 }
 function logUser(text, imgs) {
-  irisBlock = null;
+  irisBlock = null; replyUntil = performance.now() + 45000;   // v128: balasan atas pesan ini dianggap berjalan sampai 'done' / 'error' atau 45 detik
   const d = logAdd('user', text);
   for (const url of (imgs || [])) {
     const im = document.createElement('img');
@@ -2448,6 +2510,7 @@ input.addEventListener('keydown', (e) => {
   if (!text && !attachments.length) return;
   bumpSlash(text);   // v36c: hitung pemakaian perintah untuk urutan menu "/"
   if (kanaGame && !attachments.length && !text.startsWith('/') && kanaAnswer(text)) { input.value = ''; return; }   // v83: jawaban kuis kana
+  if (cardGame && !attachments.length && !text.startsWith('/') && cardAnswer(text)) { input.value = ''; return; }   // v126: jawaban latihan kartu
   if (!attachments.length) {
     const ch = takeChoice(text);
     if (ch && ch.it) { input.value = ''; stopAll(); logUser(text); ch.it.run(); return; }
@@ -3080,6 +3143,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePops(
 /* ---- pengaturan ---- */
 function bind(id, key, cb) {
   const el = gid(id);
+  if (!el) return;   // v129: index.html lama (elemen belum ada) tidak boleh mematikan seluruh skrip; /uji melaporkannya
   if (el.type === 'checkbox') {
     el.checked = !!SET[key];
     el.addEventListener('change', () => { SET[key] = el.checked; saveSet(); if (cb) cb(); });
@@ -3182,8 +3246,10 @@ function cycleTheme() {
 }
 { const sel = gid('sTheme'); THEMES.forEach((t) => { const op = document.createElement('option'); op.value = t.id; op.textContent = t.name; sel.appendChild(op); }); sel.addEventListener('change', () => { const t = findTheme(sel.value); if (t) setTheme(t); }); }
 bind('sSeasonFx', 'seasonFx', applySeasonFx);
+{ const sel = gid('sPersona'); if (sel) { PERSONA_LIST.forEach((p) => { const op = document.createElement('option'); op.value = p[0]; op.textContent = p[1]; sel.appendChild(op); }); sel.value = personaGet(); sel.addEventListener('change', () => { personaSet(sel.value); }); } }   // v127 (v129: dilewati bila elemennya tidak ada)
 // v39: dipasang di sini (bukan di blok status koneksi) karena gid/saveSet/bind baru siap di titik ini
 bind('sConnPill', 'connPill', connRender);
+bind('sSysReact', 'sysReact');   // v125
 bind('sClipOffer', 'clipOffer', () => clipWatchApply());
 dot.addEventListener('click', askConn); gid('conn').addEventListener('click', askConn);
 applyTheme();
@@ -3387,6 +3453,7 @@ function kanaStart(arg) {
   if (a.includes('stop') || a.includes('selesai') || a.includes('berhenti')) { if (kanaGame) kanaEnd('dihentikan'); else logAdd('task', 'Tidak ada kuis kana yang jalan.'); return; }
   const script = a.includes('kata') || a.includes('katakana') ? 'kata' : (a.includes('campur') ? 'both' : 'hira'), full = a.includes('lengkap'), combo = a.includes('kombinasi') || a.includes('yoon');
   if (kanaGame) kanaEnd('diganti');
+  if (cardGame) cardEnd('diganti');   // v126
   openChat();
   kanaGame = { pool: kanaPool(script, full, combo), retry: [], missed: [], asked: 0, lastRetry: 0, right: 0, wrong: 0, streak: 0, best: 0, total: KANA_ROUND, cur: null, last: performance.now() };
   logAdd('task', '🎌 Kuis kana (' + (script === 'hira' ? 'hiragana' : script === 'kata' ? 'katakana' : 'hiragana + katakana') + (full ? ', lengkap dengan dakuten' : '') + (combo ? ', ditambah kana kombinasi' : '') + '). Ketik romaji-nya. "?" = lihat jawaban, "stop" = selesai.');
@@ -3406,6 +3473,163 @@ function kanaAnswer(text) {
   if (g.asked >= g.total && !g.retry.length) { kanaEnd(); return true; }
   if (g.asked >= g.total) g.total = g.asked + 1;   // sisa soal ulang tetap ditanyakan
   kanaNext(); return true;
+}
+
+/* ---- v126: kartu belajar dari Terjemah layar + kuis /kartu ----
+   Hasil Terjemah layar membawa pasangan [teks asli, terjemahan] (server: pairs, maks 40). Di chat muncul "Simpan ke kartu": centang yang mau disimpan
+   (yang berisi kana / kanji dan tidak terlalu panjang sudah tercentang), lalu Simpan terpilih. Kartu disimpan di localStorage 'iris.cards' (maks 500),
+   hanya teks yang kamu pilih; tidak ada gambar dan tidak dikirim ke model. Kuis /kartu lokal seperti /kana: Iris menampilkan teks asli, kamu menjawab artinya,
+   dan jawabanmu dibandingkan dengan terjemahan lewat kata kunci (kira-kira, bukan pasti): /kartu betul atau /kartu salah mengoreksi penilaian terakhir.
+   Jadwal ulang berkotak: benar naik kotak (jeda 1, 3, 7, 16, 35 hari), salah kembali ke kotak 0 dan muncul lagi 10 menit kemudian. */
+const CARD_KEY = 'iris.cards', CARD_MAX = 500, CARD_DAYS = [0, 1, 3, 7, 16, 35], CARD_ROUND = 10, CARD_IDLE_MS = 600000;
+const CARD_JP_RE = /[\u3040-\u30ff\u3400-\u9fff]/;
+const cardNorm = (s) => String(s || '').normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+function cardsLoad() {
+  try {
+    const a = JSON.parse(localStorage.getItem(CARD_KEY) || '[]');
+    if (!Array.isArray(a)) return [];
+    return a.filter((c) => c && typeof c === 'object' && typeof c.o === 'string' && typeof c.t === 'string' && c.o && c.t).slice(0, CARD_MAX)
+      .map((c) => ({ o: c.o.slice(0, 240), t: c.t.slice(0, 240), l: c.l === 'en' ? 'en' : 'ja', at: Number(c.at) || 0, due: Number(c.due) || 0, s: Math.max(0, Math.min(5, Math.floor(Number(c.s)) || 0)), x: Math.max(0, Math.floor(Number(c.x)) || 0) }));
+  } catch { return []; }
+}
+function cardsSave(a) { try { localStorage.setItem(CARD_KEY, JSON.stringify(a.slice(0, CARD_MAX))); return true; } catch { return false; } }
+function cardsAdd(list) {
+  const a = cardsLoad(), have = new Set(a.map((c) => cardNorm(c.o)));
+  let added = 0, dup = 0, full = 0; const now = Date.now();
+  for (const c of list) {
+    const k = cardNorm(c.o);
+    if (!k || have.has(k)) { dup++; continue; }
+    if (a.length >= CARD_MAX) { full++; continue; }
+    a.push({ o: c.o, t: c.t, l: c.l, at: now, due: now, s: 0, x: 0 }); have.add(k); added++;
+  }
+  if (added && !cardsSave(a)) return { added: 0, dup, full, failed: true };
+  return { added, dup, full, failed: false };
+}
+// dipanggil dari onTranslateImage: tambahkan panel "Simpan ke kartu" ke entri hasil (teks dari server diperlakukan sebagai teks biasa)
+function tlCardUi(d, m) {
+  const rows = [];
+  for (const p of (Array.isArray(m.pairs) ? m.pairs : []).slice(0, 30)) {
+    if (!Array.isArray(p) || typeof p[0] !== 'string' || typeof p[1] !== 'string') continue;
+    const o = p[0].trim().slice(0, 240), t = p[1].trim().slice(0, 240);
+    if (o.length >= 2 && t) rows.push({ o, t });
+  }
+  if (!rows.length) return;
+  const lang = m.lang === 'en' ? 'en' : 'ja', have = new Set(cardsLoad().map((c) => cardNorm(c.o)));
+  const box = document.createElement('details'); box.className = 'tlcards';
+  const sum = document.createElement('summary'); sum.textContent = '💾 Simpan ke kartu (' + rows.length + ')'; box.appendChild(sum);
+  const items = [];
+  for (const r of rows) {
+    const lab = document.createElement('label'); lab.className = 'tlc';
+    const cb = document.createElement('input'); cb.type = 'checkbox';
+    const saved = have.has(cardNorm(r.o));
+    cb.disabled = saved; cb.checked = !saved && r.o.length <= 60 && (lang !== 'ja' || CARD_JP_RE.test(r.o));
+    const jp = document.createElement('span'); jp.className = 'jp'; jp.textContent = r.o;
+    const id = document.createElement('span'); id.className = 'id'; id.textContent = r.t + (saved ? '  (sudah ada)' : '');
+    lab.append(cb, jp, id); box.appendChild(lab); items.push([cb, r]);
+  }
+  const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'tlcsave'; btn.textContent = 'Simpan terpilih';
+  btn.addEventListener('click', () => {
+    const pick = items.filter(([cb]) => cb.checked && !cb.disabled);
+    if (!pick.length) { btn.textContent = 'Belum ada yang dicentang'; return; }
+    const res = cardsAdd(pick.map(([, r]) => ({ o: r.o, t: r.t, l: lang })));
+    if (res.failed) { btn.textContent = 'Gagal menyimpan (penyimpanan penuh?)'; return; }
+    for (const [cb] of pick) { cb.checked = false; cb.disabled = true; }
+    btn.textContent = '✓ ' + res.added + ' kartu disimpan' + (res.dup ? ', ' + res.dup + ' sudah ada' : '') + (res.full ? ', ' + res.full + ' ditolak (maks ' + CARD_MAX + ')' : '') + '. /kartu untuk berlatih';
+  });
+  box.appendChild(btn); d.appendChild(box); logScroll();
+}
+const CARD_STOPW = new Set(['yang', 'dan', 'dari', 'untuk', 'dengan', 'ini', 'itu', 'adalah', 'akan', 'pada', 'atau', 'juga', 'aku', 'saya', 'kamu', 'kau', 'nya', 'sudah', 'ada', 'jadi', 'sih', 'deh', 'nih', 'kok']);
+const cardWords = (s) => [...new Set(String(s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length >= 3 && !CARD_STOPW.has(w)))];
+const cardClose = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+function cardJudge(guess, truth) {   // kira-kira: minimal separuh kata kunci terjemahan muncul di jawaban (imbuhan ditoleransi lewat awalan sama)
+  const tw = cardWords(truth), gw = cardWords(guess);
+  if (!tw.length) return cardNorm(guess) === cardNorm(truth);
+  const hit = tw.filter((w) => gw.some((g) => cardClose(g, w))).length;
+  return hit >= 1 && hit / tw.length >= 0.5;
+}
+let cardGame = null, cardLast = null;   // cardLast = keadaan kartu SEBELUM dinilai, untuk /kartu betul | salah
+function cardApply(key, ok, restore) {
+  const a = cardsLoad(), c = a.find((x) => cardNorm(x.o) === key); if (!c) return null;
+  if (restore) { c.s = restore.s; c.x = restore.x; c.due = restore.due; }
+  const now = Date.now();
+  if (ok) { c.s = Math.min(5, c.s + 1); c.due = now + CARD_DAYS[c.s] * 86400000; }
+  else { c.s = 0; c.x++; c.due = now + 10 * 60000; }
+  cardsSave(a); return c;
+}
+function cardGrade(card, ok) {
+  const key = cardNorm(card.o), a = cardsLoad(), c = a.find((x) => cardNorm(x.o) === key); if (!c) return;
+  cardLast = { k: key, s: c.s, x: c.x, due: c.due, ok };
+  cardApply(key, ok);
+  const g = cardGame; if (g) { if (ok) g.right++; else { g.wrong++; g.missed.push(card); } }
+}
+function cardNext() {
+  const g = cardGame; if (!g) return;
+  g.cur = g.q.shift(); g.last = performance.now();
+  logAdd('task', '【 ' + g.cur.o + ' 】  (' + (g.total - g.q.length) + '/' + g.total + ')  artinya?');
+}
+function cardEnd(why) {
+  const g = cardGame; cardGame = null; if (!g) return;
+  const n = g.right + g.wrong;
+  let t = '📇 Latihan kartu ' + (why || 'selesai') + ': benar ' + g.right + ' dari ' + n + (n ? ' (' + Math.round(g.right / n * 100) + '%)' : '') + '.';
+  if (g.missed.length) t += '\nPerlu diulang (muncul lagi sebentar lagi): ' + g.missed.map((c) => c.o + ' = ' + c.t).join('  |  ');
+  logAdd('task', t);
+  if (n >= 5 && g.right === n) { try { fx('✨', 4); playGesture('cheer'); } catch { /* abaikan */ } }
+}
+function cardAnswer(text) {   // true = teks sudah ditangani kuis kartu (tidak dikirim ke model)
+  const g = cardGame; if (!g || !g.cur) return false;
+  if (performance.now() - g.last > CARD_IDLE_MS) { cardEnd('berakhir (lama tidak dijawab)'); return false; }
+  const t = text.trim();
+  if (/^(stop|selesai|berhenti)$/i.test(t)) { logUser(text); cardEnd('dihentikan'); return true; }
+  logUser(text);
+  const c = g.cur, ok = t !== '?' && cardJudge(t, c.t);
+  cardGrade(c, ok);
+  logAdd('task', (ok ? '✓ mirip' : '✗') + '  →  ' + c.t + (ok ? '' : '   (kalau sebenarnya benar: /kartu betul)'));
+  if (g.q.length) cardNext(); else cardEnd();
+  return true;
+}
+function cardCmd(arg) {
+  openChat();
+  const a = String(arg || '').trim().toLowerCase().split(/\s+/).filter(Boolean), sub = a[0] || '';
+  const cards = cardsLoad(), now = Date.now(), due = cards.filter((c) => c.due <= now).sort((x, y) => x.due - y.due);
+  if (sub === 'stop' || sub === 'selesai' || sub === 'berhenti') { if (cardGame) cardEnd('dihentikan'); else logAdd('task', 'Tidak ada latihan kartu yang jalan.'); return; }
+  if (sub === 'betul' || sub === 'salah') {
+    if (!cardLast) { logAdd('task', 'Belum ada kartu yang baru dinilai.'); return; }
+    const ok = sub === 'betul', c = cardApply(cardLast.k, ok, cardLast);
+    if (!c) { logAdd('task', 'Kartu itu sudah tidak ada.'); return; }
+    if (cardGame && cardLast.ok !== ok) { if (ok) { cardGame.right++; cardGame.wrong--; cardGame.missed = cardGame.missed.filter((m) => cardNorm(m.o) !== cardLast.k); } else { cardGame.right--; cardGame.wrong++; cardGame.missed.push(c); } }
+    cardLast.ok = ok;
+    logAdd('task', 'Kartu ' + c.o + ' dinilai ' + (ok ? 'benar' : 'salah') + '.'); return;
+  }
+  if (sub === 'daftar') {
+    if (!cards.length) { logAdd('task', 'Belum ada kartu. Terjemahkan area layar (/terjemah), lalu buka "Simpan ke kartu" di hasilnya.'); return; }
+    const from = Math.max(0, cards.length - 30);
+    logAdd('task', '📇 ' + cards.length + ' kartu' + (from ? ' (30 terakhir)' : '') + ':\n' + cards.slice(from).map((c, i) => (from + i + 1) + '. ' + c.o + ' = ' + c.t + '  [kotak ' + c.s + (c.due <= now ? ', jatuh tempo' : '') + ']').join('\n') + '\n/kartu hapus <nomor> untuk menghapus.');
+    return;
+  }
+  if (sub === 'hapus') {
+    if (a[1] === 'semua') {
+      if (a[2] !== 'ya') { logAdd('task', 'Ini menghapus SEMUA ' + cards.length + ' kartu. Kalau yakin: /kartu hapus semua ya'); return; }
+      cardsSave([]); cardLast = null; if (cardGame) cardEnd('dihentikan'); logAdd('task', 'Semua kartu dihapus.'); return;
+    }
+    const n = parseInt(a[1], 10);
+    if (!(n >= 1 && n <= cards.length)) { logAdd('task', 'Pakai /kartu hapus <nomor> (lihat /kartu daftar) atau /kartu hapus semua.'); return; }
+    const gone = cards.splice(n - 1, 1)[0]; cardsSave(cards);
+    if (cardGame) { cardGame.q = cardGame.q.filter((c) => cardNorm(c.o) !== cardNorm(gone.o)); if (cardGame.cur && cardNorm(cardGame.cur.o) === cardNorm(gone.o)) { if (cardGame.q.length) cardNext(); else cardEnd(); } }
+    logAdd('task', 'Kartu ' + gone.o + ' dihapus.'); return;
+  }
+  if (sub && sub !== 'mulai') { logAdd('task', 'Pakai: /kartu [mulai [jumlah]] | daftar | hapus <nomor|semua ya> | betul | salah | stop'); return; }
+  if (!cards.length) { logAdd('task', 'Belum ada kartu. Terjemahkan area layar (/terjemah), lalu buka "Simpan ke kartu" di hasilnya dan simpan yang kamu mau.'); return; }
+  if (!due.length) {
+    const next = cards.reduce((m, c) => Math.min(m, c.due), Infinity), mins = Math.max(1, Math.round((next - now) / 60000));
+    logAdd('task', '📇 ' + cards.length + ' kartu tersimpan, belum ada yang jatuh tempo. Berikutnya sekitar ' + (mins >= 1440 ? Math.round(mins / 1440) + ' hari' : mins >= 60 ? Math.round(mins / 60) + ' jam' : mins + ' menit') + ' lagi.'); return;
+  }
+  const want = Math.max(1, Math.min(30, parseInt(a[1], 10) || CARD_ROUND));
+  if (kanaGame) kanaEnd('diganti');
+  if (cardGame) cardEnd('diganti');
+  const q = due.slice(0, want);
+  cardGame = { q: q.slice(), total: q.length, cur: null, right: 0, wrong: 0, missed: [], last: performance.now() };
+  logAdd('task', '📇 Latihan kartu: ' + q.length + ' dari ' + due.length + ' kartu jatuh tempo. Ketik artinya (jawabannya dibandingkan kira-kira dengan terjemahan). ? = lihat jawaban, /kartu betul|salah = koreksi penilaian terakhir, stop = selesai.');
+  cardNext();
 }
 
 /* ---- timer + pomodoro ---- */
@@ -3869,6 +4093,7 @@ function onTranslateImage(m) {
   im.src = m.image;
   im.addEventListener('load', logScroll);
   d.appendChild(im);
+  tlCardUi(d, m);   // v126
   addStamp(d);
   // v99: hasil dari area yang dipilih ditempel di atas area aslinya (klik = tutup); kalau gagal / dimatikan, jendela besar seperti sebelumnya
   const openBig = () => {
@@ -4110,7 +4335,7 @@ async function ramWatch() {
     const was = ramHigh;
     if (r.ram >= RAM_ON) ramHits++; else if (r.ram < RAM_OFF) { ramHits = 0; ramHigh = false; }
     if (ramHits >= 2) ramHigh = true;
-    if (ramHigh !== was) connRender();
+    if (ramHigh !== was) { connRender(); if (ramHigh) sysReact('ramHigh'); }
     if (ramHigh && connState && connState.voicevox === 'ok' && !voiceSleepOn && Date.now() - ramOfferAt > RAM_OFFER_GAP
         && !quiet && !peekMode && !peeking && !current
         && ![menuEl, setPop, timerPop, outfitPop, clipPop].some((p) => p.classList.contains('open'))
@@ -4528,7 +4753,7 @@ async function watchTick(force) {
   if (!u) { watchBusy = false; return; }   // gagal atau Iris sedang disembunyikan: lewati diam-diam
   fx('👁', 1);
   watchSpeak = true;
-  ws.send(JSON.stringify({ type: 'user', auto: true, text: '(komentar layar otomatis)', images: [u], mood: moodHint() || undefined }));
+  ws.send(JSON.stringify({ type: 'user', auto: true, text: '(komentar layar otomatis)', images: [u], mood: moodHint() || undefined, persona: personaHint() }));
   setTimeout(() => { watchBusy = false; watchSpeak = false; }, 90000);   // jaring pengaman kalau 'done' tidak datang
 }
 function setWatch(arg) {
@@ -4818,6 +5043,193 @@ function checkAlarms(now = Date.now()) {
 }
 loadAlarms();
 
+/* ---- v129: /uji, pemeriksaan mandiri ----
+   /uji          laporan satu layar: berkas sepaket (index.html dan server.py cocok dengan app.js), klip reaksi, penyimpanan, data kartu / jadwal / alarm, jembatan Electron
+   /uji reaksi   memutar semua reaksi sistem (taskDone, svcDown, ...) satu per satu supaya kamu bisa melihat avatarnya
+   Hanya MEMBACA keadaan (kecuali menulis dan menghapus satu kunci uji di localStorage); tidak mengirim apa pun ke server dan tidak memanggil model. */
+const UJI_NEED_IDS = ['sSysReact', 'sPersona'], UJI_NEED_CAPS = ['persona', 'pairs'], UJI_BRIDGE = ['snipRegion', 'captureScreen', 'listAnims', 'setQuiet'];
+const UJI_GAP = 1800, UJI_POLL = 700, UJI_POLL_MAX = 40;
+function ujiRows() {
+  const rows = [], add = (st, t) => rows.push([st, t]);
+  const miss = UJI_NEED_IDS.filter((id) => !document.getElementById(id));
+  if (miss.length) add('bad', 'index.html belum diperbarui: elemen ' + miss.join(', ') + ' tidak ada. Ganti index.html bersama app.js.');
+  else add('ok', 'index.html cocok dengan app.js (elemen Pengaturan baru ada).');
+  if (!(ws && ws.readyState === WebSocket.OPEN)) add('bad', 'Server tidak tersambung: jalankan server.py. Pemeriksaan server dilewati.');
+  else if (serverCaps === null) add('warn', 'Belum ada status dari server. Ketik /status, lalu /uji lagi.');
+  else {
+    const lack = UJI_NEED_CAPS.filter((c) => !serverCaps.includes(c));
+    if (lack.length) add('bad', 'server.py tidak melaporkan kemampuan: ' + lack.join(', ') + '. Kemungkinan server.py belum versi terbaru: ganti server.py bersama app.js, lalu mulai ulang.');
+    else add('ok', 'server.py cocok (kemampuan: ' + serverCaps.join(', ') + ').');
+  }
+  const kinds = new Set(Object.values(SYS_REACT).flatMap((d) => d.clips)), total = Object.keys(clipLib).length, gone = [...kinds].filter((n) => !findClip(n));
+  if (!total) add('warn', 'Belum ada klip animasi termuat (VRMA belum siap atau folder animasi kosong): reaksi hanya berupa efek emoji.');
+  else if (gone.length) add('warn', 'Klip reaksi tidak ada: ' + gone.join(', ') + ' (yang tidak ada dilewati, cukup efek emoji). Termuat: ' + total + ' klip.');
+  else add('ok', 'Semua klip reaksi ada (' + kinds.size + ' dari ' + total + ' klip termuat).');
+  try {
+    localStorage.setItem('iris.uji', '1'); const v = localStorage.getItem('iris.uji'); localStorage.removeItem('iris.uji');
+    if (v === '1') add('ok', 'Penyimpanan lokal bisa ditulis dan dibaca.'); else add('bad', 'Penyimpanan lokal tidak mengembalikan nilai yang ditulis: kartu, jadwal, dan alarm tidak akan tersimpan.');
+  } catch { add('bad', 'Penyimpanan lokal tidak bisa ditulis: kartu, jadwal, dan alarm tidak akan tersimpan.'); }
+  let kartu = 0, tempo = 0;
+  try { const c = cardsLoad(); kartu = c.length; tempo = c.filter((x) => x.due <= Date.now()).length; } catch { /* abaikan */ }
+  add('ok', 'Kartu: ' + kartu + ' tersimpan, ' + tempo + ' jatuh tempo. Jadwal: ' + jadwal.length + (SET.jadwalOn === false ? ' (saklar MATI)' : '') + '. Alarm: ' + alarms.length + '.');
+  add('ok', 'Gaya Iris: ' + personaGet() + '. Reaksi sistem: ' + (SET.sysReact === false ? 'mati' : 'nyala') + '.');
+  const br = window.companion, lackB = UJI_BRIDGE.filter((k) => !br || typeof br[k] !== 'function');
+  if (!br) add('warn', 'Jembatan Electron (preload.js) tidak ada: kamu membuka overlay di peramban biasa? Terjemah layar dan sebagian fitur tidak jalan.');
+  else if (lackB.length) add('warn', 'preload.js tidak punya: ' + lackB.join(', ') + '. Kemungkinan preload.js / main.js lama: ganti bersama.');
+  else add('ok', 'Jembatan Electron lengkap.');
+  return rows;
+}
+function ujiReaksi() {
+  openChat();
+  const kinds = Object.keys(SYS_REACT); let i = 0, tries = 0;
+  logAdd('task', 'Uji reaksi: ' + kinds.length + ' reaksi diputar satu per satu (' + kinds.join(', ') + '). Lihat avatarnya; /animasi stop untuk membatalkan.');
+  const next = () => {
+    if (i >= kinds.length) { logAdd('task', 'Uji reaksi selesai.'); return; }
+    if (clipAct && ++tries <= UJI_POLL_MAX) { setTimeout(next, UJI_POLL); return; }   // tunggu klip sebelumnya selesai (maks ~28 detik)
+    tries = 0;
+    const k = kinds[i++], played = sysReact(k, true);
+    logAdd('task', (played ? '▶ ' : '· ') + k + (played ? '' : '  (tidak ada klip yang bisa diputar; hanya efek emoji)'));
+    setTimeout(next, UJI_GAP);
+  };
+  next();
+}
+function ujiCmd(arg) {
+  const q = String(arg || '').trim().toLowerCase();
+  if (q === 'reaksi') { ujiReaksi(); return; }
+  openChat();
+  const rows = ujiRows(), n = { ok: 0, warn: 0, bad: 0 }; rows.forEach((r) => { n[r[0]]++; });
+  const ic = { ok: '✓', warn: '⚠', bad: '✗' };
+  logAdd('task', 'Pemeriksaan mandiri:\n' + rows.map((r) => ic[r[0]] + ' ' + r[1]).join('\n') + '\n\n' + n.ok + ' beres, ' + n.warn + ' peringatan, ' + n.bad + ' masalah.' + (n.bad ? ' Perbaiki yang bertanda ✗ dulu.' : '') + '\n/uji reaksi untuk melihat semua reaksi sistem.');
+}
+
+/* ---- v128: /jadwal, tugas agen terjadwal ----
+   /jadwal [harian|kerja] HH:MM <tugas>   pasang jadwal: sekali (bawaan; hari ini bila belum lewat, kalau sudah: besok), harian, atau hari kerja (Sen sampai Jum)
+   /jadwal   daftar | /jadwal batal <no|semua> | /jadwal jalan <no> (jalankan sekarang, jadwal tidak berubah) | /jadwal mati|nyala (saklar semua jadwal)
+   Cara kerja: murni di overlay. Saat waktunya, jadwal dikirim sebagai pesan "/agen <tugas>" lewat jalur yang SAMA dengan yang kamu ketik, jadi gerbang server yang
+   aktif tetap berlaku (kartu izin Hermes: tanpa jawaban dalam AGENT_APPROVAL_TTL = ditolak; kartu konfirmasi v34 untuk kata pemicu hapus / pindah / timpa hanya bila
+   server dikonfigurasi memintanya, AGENT_CONFIRM_ALWAYS). Tugas tanpa pengawasan karenanya tidak mendapat izin lebih dari /agen yang diketik. Hanya tugas agen yang bisa dijadwalkan (bukan perintah garis miring lain),
+   dan hanya kamu yang bisa memasangnya: jawaban model tidak pernah dieksekusi sebagai perintah.
+   Jalan HANYA saat overlay aktif dan tersambung ke server. Jadwal yang waktunya terlewat (overlay tertutup / laptop tidur) TIDAK dijalankan otomatis: disebut sekali
+   dengan tawaran jalankan sekarang (ketik angkanya). Jadwal berulang dijadwalkan ulang dulu, baru dijalankan (macet di tengah tidak mengulang). Antrean menunggu Iris
+   selesai bicara, tugas agen lain selesai, dan balasan chat yang sedang berjalan selesai (server membatalkan balasan chat yang sedang jalan saat ada tugas /agen masuk,
+   jadi tugas otomatis tidak boleh menyela: ditunda sampai 45 detik sesudah pesanmu terakhir atau sampai server mengirim "done", dan 6 detik sesudah segmen balasan
+   terakhir). Maks 10 menit mengantre, lalu dilewati dan dilaporkan; satu tugas dijalankan tiap 4 detik. Eksekusi manual (/jadwal jalan, atau menjawab tawaran
+   terlewat) tidak menunggu syarat balasan itu, karena itu tindakanmu sendiri. Antrean tidak disimpan: bila overlay
+   ditutup saat tugas masih mengantre, tugas itu hilang (jadwal berulangnya tetap ada). Tersimpan di localStorage 'iris.jadwal' (maks 8). */
+const JADWAL_KEY = 'iris.jadwal', JADWAL_MAX = 8, JADWAL_GRACE = 120 * 1000, JADWAL_TASK_MAX = 300, JADWAL_WAIT = 10 * 60 * 1000, JADWAL_GAP = 4000;
+const JADWAL_REP = { '': 'sekali', harian: 'harian', kerja: 'hari kerja' }, HARI_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+let jadwal = [], jadwalQ = [], jadwalLastRun = 0, replyUntil = 0;   // jadwal: { id, at, hh, mm, rep, task, n }; replyUntil: sampai kapan balasan chat dianggap masih berjalan (diisi logUser, dikosongkan 'done' / 'error')
+function jadwalLoad() {
+  try {
+    const a = JSON.parse(localStorage.getItem(JADWAL_KEY) || '[]');
+    jadwal = (Array.isArray(a) ? a : []).filter((x) => x && typeof x === 'object' && Number.isFinite(x.at) && Number.isInteger(x.hh) && x.hh >= 0 && x.hh <= 23 && Number.isInteger(x.mm) && x.mm >= 0 && x.mm <= 59
+      && typeof x.task === 'string' && x.task.length >= 3 && x.task.length <= JADWAL_TASK_MAX && !x.task.startsWith('/') && (x.rep === '' || x.rep === 'harian' || x.rep === 'kerja'))
+      .slice(0, JADWAL_MAX).map((x) => ({ id: String(x.id || '').slice(0, 40), at: x.at, hh: x.hh, mm: x.mm, rep: x.rep, task: x.task.replace(/[\x00-\x1f\x7f]/g, ' '), n: Math.max(0, Math.floor(Number(x.n)) || 0) }));
+  } catch { jadwal = []; }
+}
+function jadwalSave() { try { localStorage.setItem(JADWAL_KEY, JSON.stringify(jadwal)); } catch { /* abaikan */ } }
+function jadwalNext(rep, hh, mm, from = Date.now()) {   // kemunculan berikutnya; 'kerja' melewati Sabtu dan Minggu
+  let at = nextAt(hh, mm, from);
+  for (let i = 0; i < 3 && rep === 'kerja'; i++) {
+    const w = new Date(at).getDay(); if (w !== 0 && w !== 6) break;
+    const d = new Date(at); d.setDate(d.getDate() + 1); d.setHours(hh, mm, 0, 0); at = d.getTime();
+  }
+  return at;
+}
+function jadwalWhen(at) {
+  const d = new Date(at), t = new Date(), tm = new Date(); tm.setDate(t.getDate() + 1);
+  return d.toDateString() === t.toDateString() ? 'hari ini' : d.toDateString() === tm.toDateString() ? 'besok' : HARI_ID[d.getDay()];
+}
+function jadwalParse(arg) {
+  let s = String(arg || '').trim(), rep = '';
+  const m0 = s.match(/^(harian|tiap|setiap|kerja|sekali)\s+(.*)$/is);
+  if (m0) { const k = m0[1].toLowerCase(); rep = k === 'kerja' ? 'kerja' : k === 'sekali' ? '' : 'harian'; s = m0[2]; }
+  const m = s.match(/^(\S+)\s+(.+)$/s), t = m && parseClock(m[1]);
+  if (!t) return { err: 'Format: /jadwal [harian|kerja] HH:MM <tugas>   contoh: /jadwal harian 07:00 cek tugas baru di e-learning' };
+  let task = m[2].replace(/[\x00-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim();   // satu baris; tanpa karakter kontrol / tak terlihat
+  task = task.replace(/^\/(?:agen|agent|h)\s+/i, '');
+  if (task.startsWith('/')) return { err: 'Yang bisa dijadwalkan hanya tugas untuk agen (bukan perintah garis miring lain).' };
+  if (task.length < 3) return { err: 'Tugasnya terlalu pendek.' };
+  if (task.length > JADWAL_TASK_MAX) return { err: 'Tugas maksimal ' + JADWAL_TASK_MAX + ' huruf (sekarang ' + task.length + ').' };
+  return { rep, hh: t.hh, mm: t.mm, task };
+}
+function jadwalAdd(arg) {
+  openChat();
+  const p = jadwalParse(arg);
+  if (p.err) { addStamp(logAdd('err', p.err)); return; }
+  if (jadwal.length >= JADWAL_MAX) { addStamp(logAdd('err', 'Maksimal ' + JADWAL_MAX + ' jadwal. Hapus dulu dengan /jadwal batal <no>.')); return; }
+  const at = jadwalNext(p.rep, p.hh, p.mm);
+  jadwal.push({ id: Date.now() + '-' + Math.floor(Math.random() * 1e4), at, hh: p.hh, mm: p.mm, rep: p.rep, task: p.task, n: 0 });
+  jadwal.sort((x, y) => x.at - y.at); jadwalSave();
+  addStamp(logAdd('iris', '📅 Jadwal ' + pad2(p.hh) + ':' + pad2(p.mm) + ' (' + JADWAL_REP[p.rep] + '): ' + p.task + '. Berikutnya ' + jadwalWhen(at) + '. Jalan hanya saat overlay aktif; izin agen tetap lewat kartu seperti biasa.'
+    + (SET.jadwalOn === false ? ' (Saklar jadwal sedang MATI: /jadwal nyala.)' : '')));
+}
+function jadwalList() {
+  openChat();
+  if (!jadwal.length) { logAdd('task', 'Belum ada jadwal. Pakai: /jadwal [harian|kerja] HH:MM <tugas>' + (SET.jadwalOn === false ? '\n(Saklar jadwal MATI.)' : '')); return; }
+  logAdd('task', 'Jadwal' + (SET.jadwalOn === false ? ' (saklar MATI: /jadwal nyala)' : '') + ':\n' + jadwal.map((e, i) => (i + 1) + '. ' + pad2(e.hh) + ':' + pad2(e.mm) + ' ' + JADWAL_REP[e.rep] + ', berikutnya ' + jadwalWhen(e.at) + ' (' + e.n + 'x jalan): ' + e.task).join('\n')
+    + '\n\n/jadwal batal <no|semua>   /jadwal jalan <no>');
+}
+function jadwalCancel(arg) {
+  const a = String(arg || '').trim().toLowerCase();
+  if (!jadwal.length) { addStamp(logAdd('err', 'Tidak ada jadwal untuk dibatalkan.')); return; }
+  if (a === 'semua' || a === 'all') { jadwal = []; jadwalQ = []; }
+  else {
+    const n = parseInt(a, 10);
+    if (!Number.isFinite(n) || n < 1 || n > jadwal.length) { addStamp(logAdd('err', 'Format: /jadwal batal <no|semua>   (lihat nomor lewat /jadwal)')); return; }
+    const gone = jadwal.splice(n - 1, 1)[0]; jadwalQ = jadwalQ.filter((x) => x.e.id !== gone.id);
+  }
+  jadwalSave();
+  addStamp(logAdd('task', a === 'semua' || a === 'all' ? 'Semua jadwal dibatalkan.' : 'Jadwal dibatalkan.'));
+}
+function jadwalEnqueue(e, manual) { jadwalQ.push({ e, manual: !!manual, until: Date.now() + JADWAL_WAIT }); }
+function jadwalPump(now = Date.now()) {
+  while (jadwalQ.length && jadwalQ[0].until < now) {
+    const x = jadwalQ.shift();
+    addStamp(logAdd('err', '📅 Jadwal dilewati (Iris terlalu lama sibuk atau server tidak terhubung): ' + x.e.task + '\nUntuk menjalankannya sekarang ketik: /agen ' + x.e.task));
+  }
+  if (!jadwalQ.length || !(ws && ws.readyState === WebSocket.OPEN) || thinkIv || playing || now - jadwalLastRun < JADWAL_GAP) return;
+  const pn = performance.now();
+  if (!jadwalQ[0].manual && (pn < replyUntil || pn - lastSegAt < 6000)) return;   // balasan chat sedang berjalan: jangan disela (server akan membatalkannya)
+  const x = jadwalQ.shift(); jadwalLastRun = now;
+  peekReveal(); wakeUp(true); lastInteract = performance.now();
+  const hit = jadwal.find((j) => j.id === x.e.id); if (hit) { hit.n++; jadwalSave(); }
+  submitText('/agen ' + x.e.task, '📅 Jadwal: ' + x.e.task);   // jalur yang sama dengan /agen yang diketik: semua gerbang server berlaku
+}
+function jadwalMissed(list) {
+  openChat();
+  addStamp(logAdd('iris', '📅 Jadwal terlewat karena aku tidak aktif (tidak dijalankan otomatis):\n' + list.map((e, i) => (i + 1) + '. ' + pad2(e.hh) + ':' + pad2(e.mm) + ' ' + e.task).join('\n') + '\nKetik nomornya untuk menjalankan sekarang.'));
+  offerChoices(list.map((e) => ({ run: () => jadwalEnqueue(e, true) })));
+}
+function checkJadwal(now = Date.now()) {
+  if (SET.jadwalOn !== false && jadwal.length) {
+    const due = jadwal.filter((e) => e.at <= now).map((e) => ({ e, late: now - e.at }));   // keterlambatan dihitung SEBELUM e.at diubah di bawah
+    if (due.length) {
+      jadwal = jadwal.filter((e) => e.at > now || e.rep);   // sekali: dibuang; berulang: dijadwalkan ulang di bawah
+      for (const e of jadwal) if (e.at <= now) e.at = jadwalNext(e.rep, e.hh, e.mm, now);
+      jadwal.sort((x, y) => x.at - y.at); jadwalSave();   // simpan SEBELUM menjalankan: macet di tengah tidak mengulang
+      const live = due.filter((d) => d.late <= JADWAL_GRACE).map((d) => d.e), missed = due.filter((d) => d.late > JADWAL_GRACE).map((d) => d.e);
+      for (const e of live) jadwalEnqueue(e);
+      if (missed.length) jadwalMissed(missed);
+    }
+  }
+  jadwalPump(now);
+}
+function jadwalCmd(arg) {
+  const a = String(arg || '').trim(), low = a.toLowerCase();
+  if (!a) { jadwalList(); return; }
+  if (/^(batal|hapus|cancel)(\s|$)/.test(low)) { jadwalCancel(a.replace(/^\S+\s*/, '')); return; }
+  if (low === 'mati' || low === 'nyala') { SET.jadwalOn = low === 'nyala'; saveSet(); openChat(); addStamp(logAdd('task', 'Jadwal ' + (SET.jadwalOn ? 'NYALA' : 'MATI (tidak ada tugas yang dijalankan; jadwal tetap tersimpan)') + '.')); return; }
+  const j = low.match(/^jalan\s+(\d+)$/);
+  if (j) {
+    openChat(); const e = jadwal[Number(j[1]) - 1];
+    if (!e) { addStamp(logAdd('err', 'Tidak ada jadwal nomor ' + j[1] + '. Lihat /jadwal.')); return; }
+    jadwalEnqueue(e, true); addStamp(logAdd('task', 'Menjalankan sekarang: ' + e.task)); return;
+  }
+  jadwalAdd(a);
+}
+jadwalLoad();
+
 /* ucapan jam: kalimat Jepang berisi angka dalam kanji (supaya VOICEVOX membaca jam dan menit dengan benar) */
 const KANJI_DIGIT = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
 function kanjiNum(n) {   // 0..59
@@ -4851,7 +5263,7 @@ function checkHour() {
   if (quiet || asleep || playing || muted || rec) return;   // tidak mengganggu mode fokus, tidur, bicara, rekaman, di tepi layar, atau saat suara dibisukan
   sayTime();
 }
-setInterval(() => { checkAlarms(); checkHour(); }, 1000);
+setInterval(() => { checkAlarms(); checkHour(); checkJadwal(); }, 1000);   // v128: checkJadwal
 /* ---- v84: sapaan proaktif ----
    Bawaan MATI (Pengaturan "Sapaan sesuai waktu" atau /sapa nyala|mati|sekarang). Satu kalimat tetap (tanpa model, tanpa server) per slot waktu per hari:
    pagi 05-10, siang 11:30-13:30, sore 16-18, malam 21-23, larut 23-04 (hanya "jangan begadang"). Syarat: tidak saat mode fokus, tidur, bicara, rekaman, suara dibisukan,
@@ -5161,8 +5573,10 @@ const HELP = [
   '/funfact [sekarang|10-30|mati]  Iris menyebut fun fact di waktu acak (5-60 menit, bawaan nyala; bisa juga diatur di Pengaturan)',
   '/funfact topik <topik>  fakta dibuat model sesuai topik (game, luar angkasa, ...); /funfact bawaan = hanya daftar bawaan; /funfact model = kembali ke buatan model',
   '/kana [hira|kata|campur] [lengkap] [kombinasi]  kuis kana lokal: Iris menampilkan satu huruf, kamu ketik romaji-nya (10 soal per ronde; ? = lihat jawaban; /kana stop = selesai; lengkap = ikut dakuten; kombinasi = ikut きゃ, しゅ, ちょ dst.)',
+  '/kartu [mulai [jumlah]|daftar|hapus <nomor>|betul|salah|stop]  latihan dari kartu yang kamu simpan lewat hasil /terjemah (tombol "Simpan ke kartu"): Iris menampilkan teks asli, kamu ketik artinya; jadwal ulang berkotak (1, 3, 7, 16, 35 hari), salah muncul lagi 10 menit kemudian',
   '/tekateki [id|jp|campur]  main teka-teki (なぞなぞ): Iris memberi teka-teki, ketik jawabanmu; /petunjuk, /menyerah, /tekateki lewati|skor|stop',
   '/belajar [topik]  latihan Jepang: Iris mengucapkan satu kalimat, kamu menebak artinya',
+  '/mode [santai|guru|serius]  gaya bicara Iris (bawaan santai; guru = sabar dan menjelaskan, serius = tanpa godaan dan singkat); berlaku mulai pesan berikutnya, tanpa argumen = lihat yang aktif',
   '/mood [reset|mati|nyala]  lihat suasana hati Iris (bertahan antarhari)',
   '/ingat <hal>      suruh Iris mengingat sesuatu (disimpan lokal)',
   '/memori           lihat yang Iris ingat',
@@ -5179,6 +5593,8 @@ const HELP = [
   '/sembunyi [nyala|mati|detik]  mengintip dari tepi layar (dekati atau klik untuk memunculkan); angka = berapa detik sebelum balik ke tepi (bawaan 3)',
   '/muncul           keluar dari tepi layar dan matikan mode mengintip',
   '/agen <tugas>     suruh Hermes mengerjakan tugas',
+  '/uji [reaksi]  pemeriksaan mandiri: apakah index.html, server.py, klip animasi, penyimpanan, dan preload.js cocok dengan app.js; /uji reaksi memutar semua reaksi sistem satu per satu',
+  '/jadwal [harian|kerja] HH:MM <tugas>  jadwalkan tugas agen (sekali, harian, atau Sen sampai Jum); jalan hanya saat overlay aktif lewat jalur /agen yang sama; /jadwal = daftar, batal <no|semua>, jalan <no>, mati|nyala',
   '/chrome [nomor|nama|sembunyi|tutup|reset|daftar|perintah|ram|baca|elemen|jembatan|mundur|maju|muat|beranda]  mini-browser di sebelah karakter: buka akun bernomor itu di link awalnya, bawaan halaman tab baru (akun lama ditutup); /chrome 3 <alamat> = alamat lain; Ctrl+Alt+W = buka/tutup; di panel: Alt+Panah kiri = mundur, F5 = muat ulang; /chrome perintah = daftar lengkap',
   '/web elemen | klik <n> | isi <n> <teks> | ketik <teks> | enter | tab | esc | gulir bawah|atas [kali] | tunggu <detik> | ya | tidak | stop  kendali panel /chrome lewat ketikan (nomor n dari /web elemen; kolom kata sandi ditolak, klik sensitif minta /web ya)',
   '/tanya <akun>: <teks>  tanya Claude lewat akun itu (c1, c2, ...; claude = akun yang sedang terbuka; beberapa akun: /tanya c1 c3: ...; semua = semua akun c#); Iris merangkum dan mengucapkan jawabannya',
@@ -5239,6 +5655,7 @@ function slashCmd(text) {
     }
     case 'aura': { const on = /^(nyala|on|ya)$/i.test(arg) ? true : /^(mati|off|tidak)$/i.test(arg) ? false : SET.aura === false; SET.aura = on; saveSet(); openChat(); logAdd('task', 'Aura karakter ' + (on ? 'menyala.' : 'dimatikan.')); return true; }
     case 'kana': kanaStart(arg); return true;
+    case 'kartu': cardCmd(arg); return true;   // v126
     case 'sapa': setGreet(arg); return true;
     case 'batal': timer = null; tickTimer(); say('Timer dibatalkan.', 'neutral', 2000, 'タイマー、止めたよ。'); return true;
     case 'bisu': case 'mute': toggleMute(); return true;
@@ -5364,6 +5781,8 @@ function slashCmd(text) {
     }
     case 'kualitas': case 'quality': case 'gpu': setQuality(arg); return true;
     case 'funfact': case 'ff': case 'tahukah': setFun(arg); return true;
+    case 'jadwal': jadwalCmd(arg); return true;   // v128
+    case 'uji': ujiCmd(arg); return true;   // v129
     case 'alarm': {
       const a = arg.toLowerCase();
       if (!arg) listAlarms();
@@ -5378,6 +5797,7 @@ function slashCmd(text) {
     case 'jam': case 'time': if (arg) setHourly(arg); else sayTime(); return true;
     case 'ekspor': case 'export': exportChat(); return true;
     case 'mood': moodCmd(arg); return true;
+    case 'mode': case 'gaya': personaCmd(arg); return true;   // v127
     case 'help': case 'bantuan': openChat(); logAdd('task', HELP); return true;
     default: return false;   // /agen, /agent, /h dan lainnya diteruskan ke server
   }

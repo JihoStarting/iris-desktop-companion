@@ -143,6 +143,7 @@ class Result:
     dropped: int = 0      # v77: baris OCR yang dibuang karena sampah (ikon/gambar terbaca "0000")
     truncated: int = 0    # v93: blok yang tidak diproses karena melebihi IRIS_TL_MAX_BLOCKS
     cached: int = 0       # v124: blok yang terjemahannya diambil dari cache (tidak dikirim ke model)
+    pairs: list = field(default_factory=list)   # v126: [(teks asli, terjemahan)] urut baca, untuk tombol "Simpan ke kartu" di overlay
 
     def as_context(self, limit: int = 4000) -> str:
         """v93: teks hasil untuk disisipkan ke konteks chat. Teks layar adalah DATA tak tepercaya (bisa memuat kalimat
@@ -1340,4 +1341,5 @@ async def translate_image(data_url: str, complete, lang: str = "ja", context: st
     bucket = max(12, int(lh * 1.5))   # v93: tinggi baris acuan mengikuti ukuran huruf layar, bukan 40 px tetap
     order = sorted(drawable, key=lambda i: (blocks[i].y // bucket, blocks[i].x))   # baris kasar atas ke bawah, lalu kiri ke kanan
     text = "\n".join(drawable[i] for i in order)
-    return Result(lang, await asyncio.to_thread(encode_data_url, out), len(blocks), len(drawable), ocr_name, text, dropped, truncated, n_cached)
+    pairs = [(blocks[i].text, drawable[i]) for i in order]   # v126
+    return Result(lang, await asyncio.to_thread(encode_data_url, out), len(blocks), len(drawable), ocr_name, text, dropped, truncated, n_cached, pairs)

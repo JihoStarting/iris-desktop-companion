@@ -337,6 +337,15 @@
   .msg .act[hidden] { display: none; }
   .msg .act svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
   .msg .act.neg svg { transform: rotate(180deg); }
+  /* v126: Simpan ke kartu (hasil Terjemah layar) */
+  .tlcards { margin-top: 6px; font-size: 12px; }
+  .tlcards summary { cursor: pointer; color: var(--acc); }
+  .tlcards .tlc { display: grid; grid-template-columns: auto 1fr; column-gap: 6px; align-items: baseline; padding: 2px 0; cursor: pointer; }
+  .tlcards .tlc input { margin: 0; grid-row: 1 / span 2; }
+  .tlcards .tlc .jp { font-weight: 600; word-break: break-word; }
+  .tlcards .tlc .id { grid-column: 2; color: var(--ink-dim); word-break: break-word; }
+  .tlcards .tlcsave { margin-top: 4px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--acc); background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+  .tlcards .tlcsave:hover { background: rgba(255, 255, 255, 0.1); }
   .msg p { margin: 0 0 4px; }
   .msg p:last-child { margin: 0; }
   .msg img { display: block; max-width: 100%; max-height: 110px; border-radius: 9px; margin-top: 5px; cursor: zoom-in; transition: filter .15s; }
@@ -1662,9 +1671,11 @@
     <label class="dup row" title="Ganti baju Iris (juga lewat /baju)">Baju <select id="sOutfit" class="num sel"></select></label>
     <label class="row sw" title="Baju Iris otomatis mengikuti tema musim (semi, panas, gugur, dingin; tema Otomatis ikut bulan). Tema Iris bawaan tidak mengganti baju">Baju ikut musim <input type="checkbox" id="sOutfitSeason"></label>
     <label class="row sw" title="Baju Iris berganti sesuai situasi: mode fokus dan /belajar memakai seragam sekolah, malam hari (19.00-05.00) memakai baju prom; selesai kembali ke baju semula. Tidur: belum ada baju (atur lewat sitOutfit di konsol)">Baju ikut situasi <input type="checkbox" id="sOutfitSit"></label>
+    <label class="dup row" title="Gaya bicara Iris: santai (bawaan), guru (sabar, menjelaskan), serius (tanpa godaan, singkat). Juga lewat /mode. Berlaku mulai pesan berikutnya">Gaya <select id="sPersona" class="num sel"></select></label>
     <label class="dup row" title="Warna tampilan panel (juga lewat /tema)">Tema <select id="sTheme" class="num sel"></select></label>
     <label class="row sw" title="Kelopak, kilau, daun, atau salju jatuh di sekitar Iris (hanya di tema musim)">Efek musim <input type="checkbox" id="sSeasonFx"></label>
     <label class="row sw" title="Pil V 9 H selalu tampil (bawaan: hanya saat ada layanan bermasalah)">Pil koneksi selalu <input type="checkbox" id="sConnPill"></label>
+    <label class="row sw" title="Iris bereaksi dengan gerakan singkat saat tugas /agen selesai atau gagal, layanan mati atau hidup lagi, dan RAM hampir penuh. Mati di mode fokus, tidur, dan saat mengintip">Reaksi ke kejadian sistem <input type="checkbox" id="sSysReact"></label>
     <label class="dup row sw" title="Mati = jendela lain (mis. browser atau video) bisa menutupi Iris">Selalu di atas <input type="checkbox" id="sTop"></label>
     <label class="dup row sw" title="Bayangan karakter jatuh ke latar (saat diam, diangkat, mengintip, duduk)">Bayangan <input type="checkbox" id="sShadow"></label>
     <label class="dup row sw" title="Iris bisa duduk di tepi atas jendela lain. Yang dibaca HANYA posisi dan ukuran jendela (bukan judul atau isinya). Bawaan mati.">Duduk di tepi jendela <input type="checkbox" id="sSit"></label>

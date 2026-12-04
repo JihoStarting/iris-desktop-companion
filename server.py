@@ -3273,6 +3273,36 @@ def mood_note(mood: dict | None) -> str:
     return ("\n\nCatatan sistem (bukan ucapan pengguna): " + " ".join(parts)) if parts else ""
 
 
+# v127: gaya bicara (/mode di overlay). Overlay mengirim persona di tiap pesan; hanya nama yang ada di PERSONAS yang diterima dan teks catatannya
+# tetap di server (tidak ada teks bebas dari klien yang masuk ke system prompt). "santai" = bawaan = tanpa catatan tambahan.
+# ContextVar: diisi di loop pesan /ws, lalu ikut tersalin ke task yang dibuat sesudahnya (satu nilai per pesan, tidak bocor antar sambungan).
+PERSONAS = {
+    "guru": (
+        "Gaya mengajar sedang aktif (dipilih pengguna): bicaralah sebagai guru bahasa dan belajar yang sabar. Jelaskan langkah demi langkah, "
+        "beri satu contoh singkat, dan kalau cocok cek pemahaman dengan satu pertanyaan kecil. Koreksi kesalahan dengan lembut: sebut bagian yang sudah benar dulu, "
+        "baru yang perlu diperbaiki. Kurangi godaan dan gosip. Balasan boleh sampai 6 baris kalau memang menjelaskan sesuatu, tetap ringkas. "
+        "Aturan format baris ([emosi] kalimat Jepang ||| terjemahan Indonesia), kejujuran, dan batas kemampuanmu tetap berlaku."
+    ),
+    "serius": (
+        "Gaya serius sedang aktif (dipilih pengguna): tanpa menggoda, tanpa gosip, tanpa candaan; sopan, tenang, dan langsung ke inti. "
+        "Balasan 1 sampai 2 baris kecuali pengguna minta rinci. Pilih emosi neutral kecuali ada yang benar-benar pas. Tetap ramah dan jujur. "
+        "Untuk gaya ini kalimat Jepang boleh memakai bentuk sopan (です/ます). "
+        "Aturan format baris ([emosi] kalimat Jepang ||| terjemahan Indonesia), kejujuran, dan batas kemampuanmu tetap berlaku."
+    ),
+}
+_persona_var: "contextvars.ContextVar[str]" = contextvars.ContextVar("persona", default="")
+
+
+def clean_persona(raw) -> str:
+    """Hanya nama gaya yang dikenal yang diterima; selain itu kosong (= santai, bawaan)."""
+    return raw if isinstance(raw, str) and raw in PERSONAS else ""
+
+
+def persona_note(name: str) -> str:
+    note = PERSONAS.get(name or "")
+    return ("\n\nCatatan sistem (bukan ucapan pengguna): " + note) if note else ""
+
+
 # ----------------------------------------------------------------------------
 # v105: lampiran file (dokumen, spreadsheet, slide, teks/kode, audio, video)
 #   Overlay mengirim {files:[{name, path, frames}]} (path lokal; tanpa path boleh membawa data base64 untuk dokumen kecil).
@@ -3916,7 +3946,7 @@ async def handle_user_text(ws: WebSocket, client: httpx.AsyncClient, history: li
         note_user_facts(history, text)
     if images and not auto:   # komentar otomatis: screenshot tidak ditulis ke disk
         save_screen(history, images[0])
-    sys_prompt = SYSTEM_PROMPT + realtime_note() + mood_note(mood) + memory_block()
+    sys_prompt = SYSTEM_PROMPT + realtime_note() + mood_note(mood) + persona_note(_persona_var.get()) + memory_block()   # v127: persona
     if images and not auto:   # v109
         sys_prompt += IMAGE_RULES
     use_thoughts = THOUGHTS_ON and not auto   # v40
@@ -4051,6 +4081,21 @@ async def handle_user_text(ws: WebSocket, client: httpx.AsyncClient, history: li
         await safe_send(ws, {"type": "done", "interrupted": interrupted})
 
 
+def _tl_pairs(res, limit: int = 40, cut: int = 240) -> list:
+    """v126: pasangan [teks asli, terjemahan] untuk tombol "Simpan ke kartu" di overlay. Teks layar = DATA tak tepercaya:
+    karakter tak terlihat dibuang dan panjangnya dibatasi di sini; overlay hanya menampilkannya sebagai teks biasa."""
+    out = []
+    for p in (getattr(res, "pairs", None) or [])[:limit]:
+        try:
+            a = _INVIS_RE.sub("", str(p[0])).strip()[:cut]
+            b = _INVIS_RE.sub("", str(p[1])).strip()[:cut]
+        except Exception:   # noqa: BLE001
+            continue
+        if a and b:
+            out.append([a, b])
+    return out
+
+
 async def handle_translate_image(ws: WebSocket, client: httpx.AsyncClient, data_url: str, lang: str = "ja", history=None, quiet: bool = False) -> None:
     """v73: screenshot -> OCR -> terjemah per blok -> gambar baru dengan teks Indonesia. Tidak menyentuh `current` (balasan chat tetap jalan)."""
     def fail(code: str, message: str) -> dict:
@@ -4107,7 +4152,8 @@ async def _translate_image_body(ws, client, data_url, lang, history, say, fail, 
                           "jangan mengarang isi di luar daftar ini). Terjemahan dari atas ke bawah:\n" + res.as_context(1200).replace("\n", " | "))
     await safe_send(ws, {"type": "translate_image_result", "ok": True, "image": res.image, "blocks": res.blocks,
                          "translated": res.translated, "ocr": res.ocr, "lang": res.lang, "secs": round(time.time() - t0, 1),
-                         "dropped": res.dropped, "text": res.text[:4000], "cached": getattr(res, "cached", 0), "quiet": bool(quiet)})
+                         "dropped": res.dropped, "text": res.text[:4000], "cached": getattr(res, "cached", 0), "quiet": bool(quiet),
+                         "pairs": [] if quiet else _tl_pairs(res)})
     try:
         await asyncio.gather(intro, return_exceptions=True)   # kalimat pembuka selesai dulu, baru penutup
         if res.translated >= res.blocks:
@@ -4494,6 +4540,7 @@ async def ws_endpoint(ws: WebSocket):
                 if not isinstance(msg, dict):
                     continue
                 kind = msg.get("type")
+                _persona_var.set(clean_persona(msg.get("persona")))   # v127: gaya bicara pesan ini (task yang dibuat sesudahnya menyalin nilainya)
                 if kind in ("speak", "stt", "funfact", "translate_image", "health") and len(speak_tasks) >= MAX_AUX_TASKS:
                     if not (kind == "speak" and msg.get("prefetch")):
                         await safe_send(ws, {"type": "error", "message": "Terlalu banyak permintaan yang masih berjalan, coba lagi sebentar."})
@@ -4804,9 +4851,15 @@ def health_states(result: dict) -> dict:
     return {k: st(result.get(k)) for k in ("voicevox", "ninerouter", "hermes")}
 
 
+# v129: kemampuan server.py yang dibutuhkan overlay (daftar tetap, bukan data dari luar). Overlay (/uji) membandingkannya untuk mendeteksi server.py yang belum
+# diperbarui bersama app.js. persona = catatan gaya bicara (/mode, v127); pairs = pasangan [asli, terjemahan] di hasil terjemah layar (v126).
+SERVER_CAPS = ("persona", "pairs")
+
+
 def health_message(result: dict) -> dict:
     return {"type": "health", **health_states(result),
-            "detail": {k: str(result.get(k))[:160] for k in ("voicevox", "ninerouter", "hermes")}}
+            "detail": {k: str(result.get(k))[:160] for k in ("voicevox", "ninerouter", "hermes")},
+            "caps": list(SERVER_CAPS)}
 
 
 # v70: cek hidup server.py SAJA. Segera menjawab tanpa memeriksa VOICEVOX/9Router/Hermes. Dipakai Iris Launcher dan skrip start/service
