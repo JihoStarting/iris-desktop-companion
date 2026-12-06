@@ -507,21 +507,44 @@ namespace IrisLauncher
             return Path.Combine(Path.Combine(b, "IrisLauncher"), "scripts");
         }
 
+        // Skrip yang ditanam di exe. HARUS sama dengan daftar /resource di build.bat.
+        // iris-backup.ps1 opsional: bila tidak ikut tertanam, hanya fitur Cadangan yang tidak tersedia; Start, Stop, Doctor, dan Update tetap jalan.
+        // Skrip wajib yang tidak tertanam melempar galat yang jelas (bukan NullReferenceException dari Stream null).
+        static readonly string[] ScriptNames = new string[] { "iris-start.ps1", "iris-stop.ps1", "iris-hermes.ps1", "iris-doctor.ps1", "iris-service.ps1", "iris-update.ps1", "iris-backup.ps1" };
+        static readonly string[] OptionalScripts = new string[] { "iris-backup.ps1" };
+        static readonly List<string> missingScripts = new List<string>();
+
+        public static string[] MissingScripts() { lock (missingScripts) { return missingScripts.ToArray(); } }
+        public static bool IsMissing(string name) { lock (missingScripts) { return missingScripts.Contains(name); } }
+
+        // true = lewati skrip ini (opsional dan memang tidak tertanam). Skrip wajib yang tidak tertanam: galat yang jelas.
+        static bool SkipIfAbsent(string n, Stream s)
+        {
+            if (s != null) return false;
+            if (Array.IndexOf(OptionalScripts, n) < 0)
+                throw new InvalidOperationException("Skrip wajib " + n + " tidak tertanam di exe ini. Bangun ulang exe dengan build.bat (semua berkas .ps1 harus ada di folder yang sama).");
+            lock (missingScripts) { if (!missingScripts.Contains(n)) missingScripts.Add(n); }
+            return true;
+        }
+
         // Dipanggil sebelum setiap eksekusi skrip: bila isi berkas di disk beda dengan resource exe
         // (diubah program lain / rusak), tulis ulang. Skrip dijalankan dengan -ExecutionPolicy Bypass.
         public static void EnsureScripts()
         {
             string dir = ScriptDir();
             Directory.CreateDirectory(dir);
-            foreach (string n in new string[] { "iris-start.ps1", "iris-stop.ps1", "iris-hermes.ps1", "iris-doctor.ps1", "iris-service.ps1", "iris-update.ps1", "iris-backup.ps1" })
+            foreach (string n in ScriptNames)
             {
                 byte[] want;
                 using (Stream s = Open(n))
-                using (MemoryStream ms = new MemoryStream())
                 {
-                    byte[] buf = new byte[8192]; int r;
-                    while ((r = s.Read(buf, 0, buf.Length)) > 0) ms.Write(buf, 0, r);
-                    want = ms.ToArray();
+                    if (SkipIfAbsent(n, s)) continue;
+                    using (MemoryStream ms = new MemoryStream())
+                    {
+                        byte[] buf = new byte[8192]; int r;
+                        while ((r = s.Read(buf, 0, buf.Length)) > 0) ms.Write(buf, 0, r);
+                        want = ms.ToArray();
+                    }
                 }
                 string path = Path.Combine(dir, n);
                 bool same = false;
@@ -547,14 +570,17 @@ namespace IrisLauncher
         {
             string dir = ScriptDir();
             Directory.CreateDirectory(dir);
-            foreach (string n in new string[] { "iris-start.ps1", "iris-stop.ps1", "iris-hermes.ps1", "iris-doctor.ps1", "iris-service.ps1", "iris-update.ps1", "iris-backup.ps1" })
+            foreach (string n in ScriptNames)
             {
                 using (Stream s = Open(n))
-                using (FileStream f = new FileStream(Path.Combine(dir, n), FileMode.Create, FileAccess.Write))
                 {
-                    byte[] buf = new byte[8192];
-                    int r;
-                    while ((r = s.Read(buf, 0, buf.Length)) > 0) f.Write(buf, 0, r);
+                    if (SkipIfAbsent(n, s)) continue;
+                    using (FileStream f = new FileStream(Path.Combine(dir, n), FileMode.Create, FileAccess.Write))
+                    {
+                        byte[] buf = new byte[8192];
+                        int r;
+                        while ((r = s.Read(buf, 0, buf.Length)) > 0) f.Write(buf, 0, r);
+                    }
                 }
             }
         }
@@ -1583,6 +1609,8 @@ namespace IrisLauncher
 
             try { Res.EnsureScripts(); }
             catch (Exception ex) { Log("[GAGAL] Tidak bisa menyiapkan skrip: " + ex.Message); }
+            if (Res.MissingScripts().Length > 0)
+                Log("Skrip berikut tidak tertanam di exe ini: " + string.Join(", ", Res.MissingScripts()) + ". Fitur yang memakainya (Cadangan) tidak bisa dijalankan; sisanya normal. Bangun ulang exe dengan berkas itu.");
 
             if (!Settings.IsProject(cfg.Proyek) && !startTray)
             {
@@ -2401,6 +2429,7 @@ namespace IrisLauncher
         {
             if (busy) return;
             try { Res.EnsureScripts(); } catch (Exception ex) { Log("[GAGAL] " + ex.Message); return; }
+            if (Res.IsMissing(script)) { Log("[GAGAL] " + script + " tidak tertanam di exe ini, jadi \"" + title + "\" tidak bisa dijalankan. Bangun ulang exe dengan berkas itu di folder sumber (lihat build.bat)."); return; }
             Log("");
             runTitle = title;
             if (title == "Doctor") doctorLines.Clear();
@@ -3019,7 +3048,7 @@ namespace IrisLauncher
         {
             try
             {
-                if (!cfg.AutoCadangan || busy || cfg.ProyekDariFolderExe || !Settings.IsProject(cfg.Proyek)) return;
+                if (!cfg.AutoCadangan || busy || cfg.ProyekDariFolderExe || !Settings.IsProject(cfg.Proyek) || Res.IsMissing("iris-backup.ps1")) return;
                 DateTime newest = DateTime.MinValue;
                 string dir = Path.Combine(cfg.Proyek, "_cadangan");
                 if (Directory.Exists(dir))

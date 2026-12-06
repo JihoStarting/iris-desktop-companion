@@ -1480,6 +1480,7 @@ function connect() {
     else if (m.type === 'done') { irisBlock = null; watchBusy = false; watchSpeak = false; }
     else if (m.type === 'error') showError(m.message || 'error');
     else if (m.type === 'translate_image_result') onTranslateImage(m);
+    else if (m.type === 'cards_extract') onCardsExtract(m);   // v131
   };
 }
 
@@ -2511,6 +2512,7 @@ input.addEventListener('keydown', (e) => {
   bumpSlash(text);   // v36c: hitung pemakaian perintah untuk urutan menu "/"
   if (kanaGame && !attachments.length && !text.startsWith('/') && kanaAnswer(text)) { input.value = ''; return; }   // v83: jawaban kuis kana
   if (cardGame && !attachments.length && !text.startsWith('/') && cardAnswer(text)) { input.value = ''; return; }   // v126: jawaban latihan kartu
+  if (/^\/kartu\s+dari(\s|$)/i.test(text)) { input.value = ''; cardsFromAttachments(text); return; }   // v131: dicegat sebelum jalur lampiran
   if (!attachments.length) {
     const ch = takeChoice(text);
     if (ch && ch.it) { input.value = ''; stopAll(); logUser(text); ch.it.run(); return; }
@@ -3506,7 +3508,7 @@ function cardsAdd(list) {
   return { added, dup, full, failed: false };
 }
 // dipanggil dari onTranslateImage: tambahkan panel "Simpan ke kartu" ke entri hasil (teks dari server diperlakukan sebagai teks biasa)
-function tlCardUi(d, m) {
+function tlCardUi(d, m, open) {
   const rows = [];
   for (const p of (Array.isArray(m.pairs) ? m.pairs : []).slice(0, 30)) {
     if (!Array.isArray(p) || typeof p[0] !== 'string' || typeof p[1] !== 'string') continue;
@@ -3515,7 +3517,7 @@ function tlCardUi(d, m) {
   }
   if (!rows.length) return;
   const lang = m.lang === 'en' ? 'en' : 'ja', have = new Set(cardsLoad().map((c) => cardNorm(c.o)));
-  const box = document.createElement('details'); box.className = 'tlcards';
+  const box = document.createElement('details'); box.className = 'tlcards'; if (open) box.open = true;   // v131: hasil /kartu dari langsung terbuka
   const sum = document.createElement('summary'); sum.textContent = '💾 Simpan ke kartu (' + rows.length + ')'; box.appendChild(sum);
   const items = [];
   for (const r of rows) {
@@ -4066,7 +4068,7 @@ let tlImgPending = null, tlImgTimer = 0, tlImgCancelled = false, tlImgPin = null
 const TL_LANG_NAME = { ja: 'Jepang', en: 'Inggris', auto: 'Jepang atau Inggris' };
 function startImageTranslate(u, lang = 'auto', pin = null) {
   if (tlImgPending) { showError('Terjemah layar sebelumnya masih berjalan.'); return; }
-  if (watchBusy) { showError('Terjemah otomatis sedang menerjemahkan. Tunggu sebentar, atau /terjemah henti.'); return; }   // v124
+  if (tlWatchBusy) { showError('Terjemah otomatis sedang menerjemahkan. Tunggu sebentar, atau /terjemah henti.'); return; }   // v124
   if (!ws || ws.readyState !== WebSocket.OPEN) { showError('Belum tersambung ke server Iris.'); return; }
   tlImgCancelled = false;
   tlImgPin = pin;
@@ -4121,7 +4123,7 @@ function onTranslateImage(m) {
    bila tampilannya sama (tanpa PNG dan tanpa server), dan bila berubah, foto dikirim diam-diam (quiet: tanpa suara dan tanpa pesan di chat)
    lalu hasilnya ditempel di atas area asli. Blok teks yang sudah pernah diterjemahkan diambil dari cache server (iris_translate_img.py).
    Batas keamanan: berhenti sendiri setelah 30 menit, setelah 3 kegagalan berturut-turut, atau saat tombol Stop ditekan; jeda saat Iris tidur. */
-let watchOn = false, watchBusy = false, watchInflight = 0, watchTimer = 0, watchPendingT = 0, watchLang = 'auto', watchPin = null, watchEndAt = 0, watchFail = 0;
+let watchOn = false, tlWatchBusy = false, watchInflight = 0, tlWatchTimer = 0, watchPendingT = 0, watchLang = 'auto', watchPin = null, watchEndAt = 0, watchFail = 0;
 let watchStats = { n: 0, cached: 0, skipped: 0 };
 const TL_WATCH_MAX_MS = 30 * 60 * 1000;
 try { if (window.companion && typeof window.companion.watchMode === 'function') window.companion.watchMode(false); } catch { /* abaikan */ }   // halaman dimuat ulang: pastikan main.js tidak tertinggal di mode pantau
@@ -4147,40 +4149,40 @@ async function startWatch(lang, secs, reuse) {
     (mode.protect ? 'Aku dan tempelannya tidak ikut terfoto. ' : 'Windows-mu belum mendukung penyembunyian dari foto layar, jadi aku akan berkedip sebentar tiap putaran. ') +
     'Berhenti sendiri setelah 30 menit; /terjemah henti atau tombol Stop untuk berhenti sekarang.'));
   watchSend(r);
-  clearInterval(watchTimer);
-  watchTimer = setInterval(watchTick, secs * 1000);
+  clearInterval(tlWatchTimer);
+  tlWatchTimer = setInterval(tlWatchTick, secs * 1000);
 }
 
 function watchSend(r) {
-  watchBusy = true; watchInflight++;
+  tlWatchBusy = true; watchInflight++;
   watchPin = (SET.tlPin !== false && r.pin) ? r.pin : null;
   clearTimeout(watchPendingT);
-  watchPendingT = setTimeout(() => { if (watchBusy) { watchBusy = false; watchInflight = 0; watchFail++; if (watchFail >= 3) stopWatch('Terjemah otomatis berhenti: server tidak menjawab 3 kali berturut-turut.', true); } }, 150000);
+  watchPendingT = setTimeout(() => { if (tlWatchBusy) { tlWatchBusy = false; watchInflight = 0; watchFail++; if (watchFail >= 3) stopWatch('Terjemah otomatis berhenti: server tidak menjawab 3 kali berturut-turut.', true); } }, 150000);
   send({ type: 'translate_image', images: [r.url], lang: watchLang, quiet: true });
 }
 
-async function watchTick() {
-  if (!watchOn || watchBusy || tlImgPending || translating || asleep) return;
+async function tlWatchTick() {
+  if (!watchOn || tlWatchBusy || tlImgPending || translating || asleep) return;
   if (Date.now() > watchEndAt) { stopWatch('Terjemah otomatis berhenti: batas 30 menit tercapai. Jalankan /terjemah pantau ulang untuk melanjutkan di area yang sama.', false); return; }
   if (!ws || ws.readyState !== WebSocket.OPEN) return;   // tunggu tersambung lagi
   const api = window.companion;
   let r = null;
-  watchBusy = true;   // cegah putaran tumpang tindih selama area difoto
+  tlWatchBusy = true;   // cegah putaran tumpang tindih selama area difoto
   try { r = await api.snipRegion(watchLang, true, { quick: true, changeOnly: true }); } catch { r = { ok: false, error: 'Foto area gagal (cek terminal Electron).' }; }
-  if (!watchOn) { watchBusy = false; return; }
+  if (!watchOn) { tlWatchBusy = false; return; }
   if (!r || !r.ok) {
-    watchBusy = false;
+    tlWatchBusy = false;
     if (r && r.error && /masih berjalan/.test(r.error)) return;   // pemilih area manual sedang terbuka: lewati putaran ini
     stopWatch((r && r.error) || 'Terjemah otomatis berhenti: area tidak bisa difoto.', true);
     return;
   }
-  if (r.unchanged) { watchBusy = false; watchStats.skipped++; return; }
+  if (r.unchanged) { tlWatchBusy = false; watchStats.skipped++; return; }
   watchSend(r);
 }
 
 function onWatchResult(m) {
   clearTimeout(watchPendingT);
-  watchBusy = watchInflight > 0;
+  tlWatchBusy = watchInflight > 0;
   if (!watchOn || m.code === 'cancelled') return;
   const api = window.companion, pin = watchPin; watchPin = null;
   if (!m.ok) {
@@ -4194,8 +4196,8 @@ function onWatchResult(m) {
 
 function stopWatch(msg, isErr, silent) {
   const was = watchOn;
-  clearInterval(watchTimer); watchTimer = 0; clearTimeout(watchPendingT);
-  watchOn = false; watchBusy = false; watchPin = null;
+  clearInterval(tlWatchTimer); tlWatchTimer = 0; clearTimeout(watchPendingT);
+  watchOn = false; tlWatchBusy = false; watchPin = null;
   try { window.companion && window.companion.watchMode && window.companion.watchMode(false); } catch { /* abaikan */ }
   if (silent) return;
   openChat();
@@ -5043,11 +5045,42 @@ function checkAlarms(now = Date.now()) {
 }
 loadAlarms();
 
+/* ---- v131: /kartu dari, kartu dari file subtitle / teks ----
+   Lampirkan SATU file (.srt .vtt .ass .txt .md .csv .tsv) lewat tombol 📎 atau seret ke overlay, lalu ketik /kartu dari [jumlah] (bawaan 12, maks 20).
+   Perintah ini dicegat di handler Enter SEBELUM jalur lampiran, karena pesan berlampiran dikirim ke server sebagai chat biasa dan tidak pernah lewat slashCmd.
+   File dikirim sebagai {type:'cards_extract', files:[{name, path | data}], n}; server membersihkan baris dialog, meminta model memilih frasa + terjemahan, dan hanya
+   mengembalikan frasa yang benar-benar tertulis persis di satu baris file. Hasilnya tampil sebagai panel "Simpan ke kartu" (terbuka; kana / kanji tercentang) yang sama
+   dengan hasil /terjemah. Terjemahan dibuat model dan tidak bisa dicocokkan ke file: periksa sebelum menyimpan. Hanya file yang kamu lampirkan yang dikirim, dan hanya
+   isi teksnya ke model yang sudah kamu pakai untuk chat; tidak masuk riwayat chat, tidak ada alat agen. */
+const CARDS_X_EXT = ['srt', 'vtt', 'ass', 'txt', 'md', 'csv', 'tsv'], CARDS_X_WAIT = 150000;
+let cardsXBusy = false, cardsXTimer = null;
+function cardsFromAttachments(text) {
+  openChat();
+  const n = Math.max(1, Math.min(20, parseInt((String(text).match(/\d+/) || [])[0], 10) || 12));
+  const idx = attachments.findIndex((a) => a.file && a.file.kind === 'text' && CARDS_X_EXT.includes(extOf(a.file)));
+  if (idx < 0) { addStamp(logAdd('err', 'Lampirkan dulu SATU file subtitle atau teks (.srt, .vtt, .ass, .txt, .md, .csv, .tsv) lewat tombol 📎 atau seret ke overlay, lalu ketik /kartu dari.')); return; }
+  if (!(ws && ws.readyState === WebSocket.OPEN)) { addStamp(logAdd('err', 'Server tidak tersambung. Jalankan server.py lalu coba lagi.')); return; }
+  if (cardsXBusy) { addStamp(logAdd('err', 'Masih memproses file sebelumnya. Tunggu sebentar.')); return; }
+  const f = attachments.splice(idx, 1)[0].file; renderAttach();
+  stopAll(); logUser('/kartu dari ' + n + '\n📎 ' + f.name);
+  cardsXBusy = true; clearTimeout(cardsXTimer);
+  cardsXTimer = setTimeout(() => { if (cardsXBusy) { cardsXBusy = false; addStamp(logAdd('err', 'Server tidak menjawab dalam ' + (CARDS_X_WAIT / 1000) + ' detik. Cek jendela server.')); } }, CARDS_X_WAIT);
+  send({ type: 'cards_extract', files: [{ name: f.name, path: f.path || undefined, data: f.data || undefined }], n });
+  addStamp(logAdd('task', 'Membaca ' + f.name + ' dan memilih sampai ' + n + ' frasa. Ini bisa memakan beberapa puluh detik.'));
+}
+function onCardsExtract(m) {
+  cardsXBusy = false; clearTimeout(cardsXTimer); openChat();
+  const note = typeof m.note === 'string' ? m.note.slice(0, 400) : '', pairs = Array.isArray(m.pairs) ? m.pairs : [];
+  if (!m.ok || !pairs.length) { addStamp(logAdd('err', note || 'Tidak ada frasa yang bisa dibuat dari file itu.')); return; }
+  const d = logAdd('iris', '📇 ' + (note || pairs.length + ' frasa') + '. Centang yang mau disimpan:');
+  tlCardUi(d, { pairs, lang: m.lang }, true); addStamp(d);
+}
+
 /* ---- v129: /uji, pemeriksaan mandiri ----
    /uji          laporan satu layar: berkas sepaket (index.html dan server.py cocok dengan app.js), klip reaksi, penyimpanan, data kartu / jadwal / alarm, jembatan Electron
    /uji reaksi   memutar semua reaksi sistem (taskDone, svcDown, ...) satu per satu supaya kamu bisa melihat avatarnya
    Hanya MEMBACA keadaan (kecuali menulis dan menghapus satu kunci uji di localStorage); tidak mengirim apa pun ke server dan tidak memanggil model. */
-const UJI_NEED_IDS = ['sSysReact', 'sPersona'], UJI_NEED_CAPS = ['persona', 'pairs'], UJI_BRIDGE = ['snipRegion', 'captureScreen', 'listAnims', 'setQuiet'];
+const UJI_NEED_IDS = ['sSysReact', 'sPersona'], UJI_NEED_CAPS = ['persona', 'pairs', 'cards'], UJI_BRIDGE = ['snipRegion', 'captureScreen', 'listAnims', 'setQuiet'];
 const UJI_GAP = 1800, UJI_POLL = 700, UJI_POLL_MAX = 40;
 function ujiRows() {
   const rows = [], add = (st, t) => rows.push([st, t]);
@@ -5229,6 +5262,29 @@ function jadwalCmd(arg) {
   jadwalAdd(a);
 }
 jadwalLoad();
+
+/* ---- v130: /pagi, ringkasan pagi lokal ----
+   Satu kartu di chat: tanggal, kartu yang jatuh tempo, jadwal dan alarm yang masih tersisa hari ini, dan fokus kemarin serta 7 hari terakhir. Hanya MEMBACA data
+   lokal (localStorage dan daftar di memori): tidak ada permintaan ke server, Hermes, atau model, dan tidak ada yang ditulis. Belum termasuk cek tugas e-learning:
+   itu butuh skill di sisi Hermes yang belum ada. */
+const HARI_PANJANG = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const BULAN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+function pagiText(now = new Date()) {
+  const t = now.getTime(), same = (x) => new Date(x).toDateString() === now.toDateString(), cut = (s) => (s.length > 60 ? s.slice(0, 59) + '…' : s), num = (v) => Math.max(0, Number(v) || 0);
+  const out = ['☀️ ' + HARI_PANJANG[now.getDay()] + ', ' + now.getDate() + ' ' + BULAN_ID[now.getMonth()] + ' ' + now.getFullYear()];
+  let kartu = []; try { kartu = cardsLoad(); } catch { /* abaikan */ }
+  const tempo = kartu.filter((c) => c.due <= t).length;
+  out.push(!kartu.length ? '📇 Kartu: belum ada (simpan dari hasil /terjemah).' : tempo ? '📇 Kartu: ' + tempo + ' jatuh tempo dari ' + kartu.length + ' (ketik /kartu).' : '📇 Kartu: tidak ada yang jatuh tempo (' + kartu.length + ' tersimpan).');
+  const js = jadwal.filter((e) => same(e.at) && e.at >= t).sort((x, y) => x.at - y.at);
+  out.push('📅 Jadwal hari ini: ' + (js.length ? js.map((e) => pad2(e.hh) + ':' + pad2(e.mm) + ' ' + cut(e.task) + (e.rep ? ' (' + JADWAL_REP[e.rep] + ')' : '')).join('; ') : 'tidak ada.') + (SET.jadwalOn === false && jadwal.length ? ' [saklar jadwal MATI: tidak akan jalan, /jadwal nyala]' : ''));
+  const al = alarms.filter((e) => same(e.at) && e.at >= t).sort((x, y) => x.at - y.at);
+  out.push('⏰ Alarm hari ini: ' + (al.length ? al.map((e) => pad2(e.hh) + ':' + pad2(e.mm) + (e.label ? ' ' + cut(String(e.label)) : '')).join('; ') : 'tidak ada.'));
+  const o = focusLoad(), at = (back) => o[dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - back))] || {};
+  const k = at(1); let tot = 0, ses = 0; for (let i = 1; i <= 7; i++) { tot += num(at(i).min); ses += num(at(i).n); }
+  out.push('📊 Fokus kemarin: ' + (num(k.n) ? fmtMin(num(k.min)) + ' (' + num(k.n) + ' sesi)' : 'belum ada sesi') + '. 7 hari terakhir: ' + (ses ? fmtMin(tot) + ' dalam ' + ses + ' sesi.' : 'belum ada sesi (/pomodoro).'));
+  return out.join('\n');
+}
+function pagiCmd() { openChat(); logAdd('task', pagiText()); }
 
 /* ucapan jam: kalimat Jepang berisi angka dalam kanji (supaya VOICEVOX membaca jam dan menit dengan benar) */
 const KANJI_DIGIT = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
@@ -5573,7 +5629,7 @@ const HELP = [
   '/funfact [sekarang|10-30|mati]  Iris menyebut fun fact di waktu acak (5-60 menit, bawaan nyala; bisa juga diatur di Pengaturan)',
   '/funfact topik <topik>  fakta dibuat model sesuai topik (game, luar angkasa, ...); /funfact bawaan = hanya daftar bawaan; /funfact model = kembali ke buatan model',
   '/kana [hira|kata|campur] [lengkap] [kombinasi]  kuis kana lokal: Iris menampilkan satu huruf, kamu ketik romaji-nya (10 soal per ronde; ? = lihat jawaban; /kana stop = selesai; lengkap = ikut dakuten; kombinasi = ikut きゃ, しゅ, ちょ dst.)',
-  '/kartu [mulai [jumlah]|daftar|hapus <nomor>|betul|salah|stop]  latihan dari kartu yang kamu simpan lewat hasil /terjemah (tombol "Simpan ke kartu"): Iris menampilkan teks asli, kamu ketik artinya; jadwal ulang berkotak (1, 3, 7, 16, 35 hari), salah muncul lagi 10 menit kemudian',
+  '/kartu [mulai [jumlah]|daftar|hapus <nomor>|betul|salah|stop|dari [jumlah]]  latihan dari kartu yang kamu simpan lewat hasil /terjemah (tombol "Simpan ke kartu"); /kartu dari = lampirkan SATU file subtitle atau teks (.srt .vtt .ass .txt .md .csv) lalu ketik itu, model memilih frasa untuk kamu centang: Iris menampilkan teks asli, kamu ketik artinya; jadwal ulang berkotak (1, 3, 7, 16, 35 hari), salah muncul lagi 10 menit kemudian',
   '/tekateki [id|jp|campur]  main teka-teki (なぞなぞ): Iris memberi teka-teki, ketik jawabanmu; /petunjuk, /menyerah, /tekateki lewati|skor|stop',
   '/belajar [topik]  latihan Jepang: Iris mengucapkan satu kalimat, kamu menebak artinya',
   '/mode [santai|guru|serius]  gaya bicara Iris (bawaan santai; guru = sabar dan menjelaskan, serius = tanpa godaan dan singkat); berlaku mulai pesan berikutnya, tanpa argumen = lihat yang aktif',
@@ -5593,6 +5649,7 @@ const HELP = [
   '/sembunyi [nyala|mati|detik]  mengintip dari tepi layar (dekati atau klik untuk memunculkan); angka = berapa detik sebelum balik ke tepi (bawaan 3)',
   '/muncul           keluar dari tepi layar dan matikan mode mengintip',
   '/agen <tugas>     suruh Hermes mengerjakan tugas',
+  '/pagi  ringkasan pagi dari data lokal: kartu jatuh tempo, jadwal dan alarm yang tersisa hari ini, fokus kemarin dan 7 hari terakhir (tanpa server atau model)',
   '/uji [reaksi]  pemeriksaan mandiri: apakah index.html, server.py, klip animasi, penyimpanan, dan preload.js cocok dengan app.js; /uji reaksi memutar semua reaksi sistem satu per satu',
   '/jadwal [harian|kerja] HH:MM <tugas>  jadwalkan tugas agen (sekali, harian, atau Sen sampai Jum); jalan hanya saat overlay aktif lewat jalur /agen yang sama; /jadwal = daftar, batal <no|semua>, jalan <no>, mati|nyala',
   '/chrome [nomor|nama|sembunyi|tutup|reset|daftar|perintah|ram|baca|elemen|jembatan|mundur|maju|muat|beranda]  mini-browser di sebelah karakter: buka akun bernomor itu di link awalnya, bawaan halaman tab baru (akun lama ditutup); /chrome 3 <alamat> = alamat lain; Ctrl+Alt+W = buka/tutup; di panel: Alt+Panah kiri = mundur, F5 = muat ulang; /chrome perintah = daftar lengkap',
@@ -5783,6 +5840,7 @@ function slashCmd(text) {
     case 'funfact': case 'ff': case 'tahukah': setFun(arg); return true;
     case 'jadwal': jadwalCmd(arg); return true;   // v128
     case 'uji': ujiCmd(arg); return true;   // v129
+    case 'pagi': case 'ringkasan': pagiCmd(); return true;   // v130
     case 'alarm': {
       const a = arg.toLowerCase();
       if (!arg) listAlarms();
