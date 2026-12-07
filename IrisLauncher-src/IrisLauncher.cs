@@ -1294,6 +1294,52 @@ namespace IrisLauncher
         static readonly Color LogBg = ColorTranslator.FromHtml("#0C0919");
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
         static extern int SetWindowTheme(IntPtr hwnd, string app, string idlist);
+        [DllImport("user32.dll")]
+        static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+        const int WM_VSCROLL = 0x0115, SB_BOTTOM = 7;
+        static readonly Regex LogAnsi = new Regex("\u001b\\[[0-9;?]*[ -/]*[@-~]|\u001b\\][^\u0007]*\u0007", RegexOptions.Compiled);
+        static readonly Regex LogCtl = new Regex("[\\u0000-\\u0008\\u000B-\\u001F\\u007F]", RegexOptions.Compiled);
+
+        // Bersihkan baris dari NUL / escape ANSI / karakter kontrol (keluaran wsl.exe, apt, npm, pip) dan ambil bagian setelah \r terakhir.
+        static string CleanLogLine(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return s ?? "";
+            int cr = s.LastIndexOf('\r');
+            if (cr >= 0 && cr < s.Length - 1) s = s.Substring(cr + 1); else s = s.Replace("\r", "");
+            s = LogAnsi.Replace(s, "");
+            s = LogCtl.Replace(s, "");
+            return s.TrimEnd();
+        }
+
+        void LogToBottom()
+        {
+            try
+            {
+                if (!log.IsHandleCreated) return;
+                log.SelectionStart = log.TextLength; log.SelectionLength = 0;
+                SendMessage(log.Handle, WM_VSCROLL, (IntPtr)SB_BOTTOM, IntPtr.Zero);
+                log.ScrollToCaret();
+            }
+            catch { }
+        }
+
+        // RichTextBox ReadOnly menolak SelectedText = "", jadi pemangkasan lama tidak pernah jalan dan log membengkak.
+        void TrimLog()
+        {
+            if (log.TextLength <= 120000) return;
+            bool ro = log.ReadOnly;
+            try
+            {
+                log.ReadOnly = false;
+                int cut = log.TextLength - 60000;
+                int nl = log.Text.IndexOf('\n', cut);
+                if (nl > 0) cut = nl + 1;
+                log.Select(0, cut); log.SelectedText = "";
+            }
+            catch { }
+            finally { log.ReadOnly = ro; }
+        }
+
         StatusText lblStatus;
         System.Windows.Forms.Timer timer;
         volatile bool probing;
@@ -1477,6 +1523,8 @@ namespace IrisLauncher
             log.Dock = DockStyle.Fill; log.BackColor = LogBg; log.ForeColor = ColorTranslator.FromHtml("#DDD4FF");
             log.Font = new Font("Consolas", 9.5F); log.BorderStyle = BorderStyle.None; log.DetectUrls = false;
             log.HandleCreated += delegate { try { SetWindowTheme(log.Handle, "DarkMode_Explorer", null); } catch { } };
+            log.Resize += delegate { LogToBottom(); };
+            log.VisibleChanged += delegate { if (log.Visible) LogToBottom(); };
             Panel logPad = new Panel(); logPad.Dock = DockStyle.Fill; logPad.BackColor = LogBg;
             logPad.Padding = new Padding(10, 8, 4, 8); logPad.Controls.Add(log);
             Panel logWrap = new Panel(); logWrap.Dock = DockStyle.Fill; logWrap.BackColor = Theme.Border;
@@ -1568,7 +1616,8 @@ namespace IrisLauncher
         {
             if (s != null && s.StartsWith("@@UPD|", StringComparison.Ordinal)) { ParseUpd(s); return; }
             if (inRun && runTitle == "Doctor" && !string.IsNullOrEmpty(s) && !s.StartsWith("===") && !s.StartsWith("---")) doctorLines.Add(s);
-            if (log.TextLength > 200000) { log.Select(0, log.TextLength - 100000); log.SelectedText = ""; }
+            s = CleanLogLine(s);
+            TrimLog();
             Color c = log.ForeColor;
             string u = s ?? "";
             if (u.StartsWith("===")) c = Theme.Accent;
@@ -1598,7 +1647,7 @@ namespace IrisLauncher
             log.SelectionColor = c;
             log.AppendText(u + "\r\n");
             log.SelectionColor = log.ForeColor;
-            log.SelectionStart = log.TextLength; log.ScrollToCaret();
+            LogToBottom();
         }
 
         // ------------------------------------------------------------ mulai / tutup
@@ -1617,6 +1666,7 @@ namespace IrisLauncher
                 Log("Folder proyek belum diatur. Buka Pengaturan dan pilih folder yang berisi server.py.");
                 OpenSettings();
             }
+            LogToBottom();
             RotateLogs(false);
             Refresh2();
             timer.Start();
@@ -1816,6 +1866,7 @@ namespace IrisLauncher
             TopMost = top;
             Activate(); BringToFront();
             SetForegroundWindow(Handle);
+            LogToBottom();
             Refresh2();
         }
 

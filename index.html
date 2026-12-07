@@ -511,23 +511,26 @@
   #menu, .pop { left: 2px; }
   /* fase 4b: panel /chrome (WebContentsView asli) selalu di atas halaman dan menutupi tepi kiri jendela; menu dan popover digeser ke kanan panel (432 = WEB_W 420 + WEB_MARGIN 12 di main.js) */
   /* fase 4e: bilah alat panel (mundur, maju, muat ulang, beranda, alamat, tutup), melayang 6 px di atas panel dan ikut meluncur masuk / keluar. Tinggi panel dibagi dengan main.js lewat --webh */
-  #webbar { position: absolute; left: 12px; width: var(--webw, 420px); height: 34px; box-sizing: border-box; bottom: calc(12px + var(--webh, 520px) + 6px); z-index: 11;
-    display: flex; align-items: center; gap: 2px; padding: 0 6px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--ink);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); -webkit-app-region: no-drag;
+  /* v133: bilah + panel = SATU kartu. Bilah hanya melengkung di atas (14 px, sama dengan setBorderRadius panel di main.js), tanpa celah ke panel, garis tipis aksen + bayangan lembut.
+     Tinggi 48 = 34 px bilah kelihatan + 14 px yang terselip DI BAWAH panel asli: sudut atas panel yang membulat jadi terisi warna bilah (bukan bolong tembus pandang). Garis pemisah + garis kemajuan ada di y = 33 px. */
+  #webbar { position: absolute; left: 12px; width: var(--webw, 420px); height: 48px; box-sizing: border-box; bottom: calc(12px + var(--webh, 520px) - 14px); z-index: 11;
+    display: flex; align-items: center; gap: 2px; padding: 0 6px 14px 20px; border-radius: 14px 14px 0 0; background: var(--panel); border: 1px solid rgba(var(--acc-rgb), 0.5); border-bottom: 0; color: var(--ink);
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.3), 0 0 14px rgba(var(--acc-rgb), 0.12); -webkit-app-region: no-drag;
     transform: translateY(calc(var(--webh, 520px) + 6px)) scale(.1); transform-origin: 100% 100%; opacity: 0; pointer-events: none; transition: transform .4s cubic-bezier(.6, -0.3, .74, .05), opacity .16s ease-in .04s; will-change: transform, opacity; overflow: hidden; }   /* v54: bilah mengecil ke pojok kanan-bawah panel (dekat karakter), sejalan dengan panel yang tumbuh dari situ */
+  #webbar::before { content: ''; position: absolute; left: 0; right: 0; top: 32px; height: 1px; background: rgba(var(--acc-rgb), 0.28); pointer-events: none; }   /* garis pemisah bilah / halaman */
   #webbar.show { transform: none; opacity: 1; pointer-events: auto; transition: transform .6s cubic-bezier(.16, 1.1, .3, 1) .04s, opacity .24s ease-out .16s; animation: webglow 1s ease-out .5s; }
   /* v102: tombol dan kolom alamat muncul berurutan (bukan sekaligus) setelah bilah hampir sampai; fill-mode backwards supaya .dis (opacity .35) tetap berlaku sesudahnya */
   /* v102b: kilau aksen sesaat setelah bilah sampai + sapuan cahaya melintas di atasnya */
-  @keyframes webglow { 38% { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 0 1.5px rgba(var(--acc-rgb), 0.6), 0 0 22px rgba(var(--acc-rgb), 0.5); } }
+  @keyframes webglow { 38% { box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.3), 0 0 0 1.5px rgba(var(--acc-rgb), 0.6), 0 0 22px rgba(var(--acc-rgb), 0.5); } }
   @keyframes websheen { from { transform: translateX(-130%); } to { transform: translateX(130%); } }
   #webbar::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(105deg, transparent 32%, rgba(var(--acc-rgb), 0.3) 50%, transparent 68%); transform: translateX(-130%); }
   #webbar.show::after { animation: websheen .85s cubic-bezier(.4, 0, .2, 1) .5s; }
   @keyframes webkid { from { opacity: 0; transform: translateY(6px) scale(.78); } 60% { opacity: 1; } }
-  #webbar.show > button, #webbar.show > .wt { animation: webkid .38s cubic-bezier(.2, 1.25, .4, 1) backwards; }
+  #webbar.show > button, #webbar.show > .wtw { animation: webkid .38s cubic-bezier(.2, 1.25, .4, 1) backwards; }
   #webbar.show > :nth-child(1) { animation-delay: .26s; } #webbar.show > :nth-child(2) { animation-delay: .30s; } #webbar.show > :nth-child(3) { animation-delay: .34s; }
   #webbar.show > :nth-child(4) { animation-delay: .38s; } #webbar.show > :nth-child(5) { animation-delay: .42s; } #webbar.show > :nth-child(6) { animation-delay: .46s; }
   #webbar.show > :nth-child(7) { animation-delay: .50s; } #webbar.show > :nth-child(8) { animation-delay: .54s; }
-  @media (prefers-reduced-motion: reduce) { #webbar, #webbar.show { transition-duration: .01s; transition-delay: 0s; animation: none; } #webbar.show::after { animation: none; } #webbar.show > button, #webbar.show > .wt { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { #webbar, #webbar.show { transition-duration: .01s; transition-delay: 0s; animation: none; } #webbar.show::after { animation: none; } #webbar.show > button, #webbar.show > .wtw { animation: none; } #webbar.loading .wprog { animation: none; width: 60%; } #webbar.done .wprog { animation: none; } }
   #webbar button { all: unset; box-sizing: border-box; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--ink); flex: none; }
   #webbar button:hover { background: rgba(var(--acc-rgb), 0.2); }
   #webbar button.dis { opacity: .35; pointer-events: none; }
@@ -536,10 +539,33 @@
   #webbar .grip svg { width: 15px; height: 15px; }
   html.webright #webbar .grip { order: 99; cursor: nesw-resize; }
   html.webright #webbar .grip svg { transform: scaleX(-1); }
-  #webbar.loading [data-w=muat] svg { animation: webspin .8s linear infinite; }
-  @keyframes webspin { to { transform: rotate(360deg); } }
-  #webbar .wt:focus { color: var(--ink); background: rgba(var(--acc-rgb), 0.22); text-overflow: clip; }
-  #webbar .wt { flex: 1 1 auto; min-width: 0; margin: 0 6px; padding: 0 10px; height: 22px; line-height: 22px; border: 0; outline: none; font-family: inherit; user-select: text; cursor: text; box-sizing: border-box; border-radius: 999px; background: rgba(var(--acc-rgb), 0.1); color: var(--ink-dim); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* v133: garis kemajuan muat tipis di bawah bilah (menggantikan ikon muat-ulang yang berputar). Electron tidak punya persentase muat: garis merayap ke 88% lalu melompat ke 100% dan memudar saat selesai */
+  #webbar .wprog { position: absolute; left: 0; top: 30px; height: 3px; width: 0; opacity: 0; border-radius: 0 3px 3px 0; background: linear-gradient(90deg, rgba(var(--acc-rgb), 0.45), rgb(var(--acc-rgb))); box-shadow: 0 0 6px rgba(var(--acc-rgb), 0.7); pointer-events: none; }
+  #webbar.loading .wprog { opacity: 1; animation: webprog 9s cubic-bezier(.08, .7, .2, 1) forwards; }
+  #webbar.done .wprog { animation: webprogdone .55s ease-out forwards; }
+  @keyframes webprog { from { width: 4%; } to { width: 88%; } }
+  @keyframes webprogdone { from { width: 88%; opacity: 1; } 40% { width: 100%; opacity: 1; } to { width: 100%; opacity: 0; } }
+  /* v133: titik warna akun (slot 1-10) di kiri bilah */
+  #webbar .wdot { position: absolute; left: 7px; top: 12px; width: 8px; height: 8px; border-radius: 50%; display: none; background: var(--wdot, #ced4da); box-shadow: 0 0 6px var(--wdot, transparent); pointer-events: auto; transition: background .25s, box-shadow .25s; }
+  #webbar .wdot.on { display: block; }
+  /* v133: bilah memudar saat kursor menjauh dari kartu beberapa detik (app.js menambah .idle), muncul lagi saat kursor mendekat */
+  #webbar.show.idle { opacity: 0; transition: transform .6s cubic-bezier(.16, 1.1, .3, 1) .04s, opacity .6s ease-in-out; }
+  /* v133: kolom alamat = pembungkus .wtw berisi tampilan (.wview: favicon, gembok, domain tanpa www., path redup) dan input .wt di atasnya. Saat difokuskan tampilan disembunyikan dan input menampilkan alamat lengkap */
+  #webbar .wtw { position: relative; flex: 1 1 auto; min-width: 0; margin: 0 6px; height: 22px; border-radius: 999px; background: rgba(var(--acc-rgb), 0.1); overflow: hidden; }
+  #webbar .wtw:focus-within { background: rgba(var(--acc-rgb), 0.22); }
+  #webbar .wt { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0 10px; border: 0; outline: none; background: transparent; font-family: inherit; font-size: 11.5px; color: transparent; caret-color: var(--ink); user-select: text; cursor: text; box-sizing: border-box; white-space: nowrap; text-overflow: ellipsis; }
+  #webbar .wt::placeholder { color: var(--ink-dim); }
+  #webbar .wt:not(:focus)::placeholder { color: transparent; }   /* tampilan .wview yang dibaca saat tidak fokus; placeholder hanya saat mengetik */
+  #webbar .wt:focus { color: var(--ink); text-overflow: clip; }
+  #webbar .wview { position: absolute; inset: 0; display: flex; align-items: center; gap: 5px; padding: 0 10px 0 8px; overflow: hidden; white-space: nowrap; font-size: 11.5px; color: var(--ink); pointer-events: none; }
+  #webbar .wtw:focus-within .wview { display: none; }
+  #webbar .wfav { display: none; width: 13px; height: 13px; flex: none; border-radius: 3px; object-fit: contain; }
+  #webbar .wfav.on { display: block; }
+  #webbar .wlock { display: none; width: 11px; height: 11px; flex: none; opacity: .75; stroke-width: 2.4; }
+  #webbar .wview[data-sec="s"] .wlock.s, #webbar .wview[data-sec="n"] .wlock.n { display: block; }
+  #webbar .wview[data-sec="n"] .wlock.n { color: var(--danger); opacity: 1; }
+  #webbar .wh { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  #webbar .wp { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-dim); opacity: .6; }
   #root.webopen #menu, #root.webopen .pop { left: calc(2px + var(--webx, 432px)); }
   /* v47: jendela menempel di tepi kiri layar = menu dan popover pindah ke KANAN karakter (di ruang kosong rpad), bukan menempel di tepi kiri.
      432px = 12 padding + 96 ruang kiri + 320 karakter + 4 jarak. Tidak berlaku saat panel /chrome terbuka (aturan di atas yang dipakai). */
@@ -1605,9 +1631,11 @@
     <button data-w="maju" class="dis" title="Maju (Alt+→)"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
     <button data-w="muat" title="Muat ulang (F5)"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg></button>
     <button data-w="beranda" title="Ke link awal akun"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/></svg></button>
-    <input class="wt" type="text" spellcheck="false" autocomplete="off" placeholder="ketik alamat atau kata, Enter" title="Klik untuk salin atau tempel alamat">
+    <div class="wtw"><div class="wview" data-sec=""><img class="wfav" alt=""><svg class="wlock s" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><svg class="wlock n" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.6-1.7"/></svg><span class="wh"></span><span class="wp"></span></div><input class="wt" type="text" spellcheck="false" autocomplete="off" placeholder="ketik alamat atau kata, Enter" title="Klik untuk salin atau tempel alamat"></div>
     <button data-w="sembunyi" title="Tutup semua tab, musik berhenti (/chrome tutup). Sembunyi saja: Ctrl+Alt+W"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
     <button data-w="tutup" title="Tutup semua tab, musik berhenti (/chrome tutup)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <i class="wprog"></i>
+    <span class="wdot"></span>
   </div>
   <div id="menu" class="interactive">
     <div class="tlgrp">

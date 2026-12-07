@@ -26,6 +26,7 @@ overlay.
 """
 from __future__ import annotations
 
+import atexit
 import json
 import logging
 import os
@@ -256,6 +257,22 @@ def _selisih_maks1(a: str, b: str) -> bool:
     return a[i:] == b[i + 1:]
 
 
+# Kata jawaban yang lebih pendek dari ini TIDAK boleh lolos lewat salah-ganti satu huruf (hanya sisip / hapus / tukar dua huruf).
+# Alasannya: pada kata 4 huruf, satu huruf beda sering sudah kata lain ("sapi" / "sapu", "ikan" / "akan", "hari" / "hati").
+TYPO_GANTI_MIN = 5
+
+
+def _typo_ok(tebak: str, jawab: str) -> bool:
+    """Salah ketik satu huruf yang masih wajar dianggap benar; salah-ganti satu huruf pada kata pendek ditolak (lihat TYPO_GANTI_MIN)."""
+    if not _selisih_maks1(tebak, jawab):
+        return False
+    if len(jawab) < TYPO_GANTI_MIN and len(tebak) == len(jawab):
+        beda = sum(1 for x, y in zip(tebak, jawab) if x != y)
+        if beda == 1:   # tepat satu huruf diganti, bukan tukar posisi
+            return False
+    return True
+
+
 def _latin(s: str) -> bool:
     return bool(s) and all(ord(c) < 0x250 for c in s)
 
@@ -294,7 +311,8 @@ def _tanpa_kopula(t: str) -> str:
 def cocok(tebakan: str, teka: Teka) -> bool:
     """Cocok bila (1) sama persis setelah dinormalisasi, atau untuk jawaban beraksara Latin: (2) semua kata jawaban
     ada berurutan di dalam tebakan pendek (mis. "koin logam" untuk "koin"), atau (3) salah ketik satu huruf pada
-    jawaban satu kata sepanjang 4 huruf lebih (mis. "coin" untuk "koin"). Tidak butuh LLM."""
+    jawaban satu kata sepanjang 4 huruf lebih: sisip / hapus / tukar dua huruf (mis. "kmputer"), dan salah-ganti satu huruf
+    hanya untuk jawaban 5 huruf lebih (mis. "kuncj" untuk "kunci"). Tidak butuh LLM."""
     t = normalisasi(tebakan)
     if not t:
         return False
@@ -319,7 +337,7 @@ def cocok(tebakan: str, teka: Teka) -> bool:
         if len(kt) <= n + 3 and any(kt[i:i + n] == ka for i in range(len(kt) - n + 1)):
             return True
         # (3) salah ketik satu huruf (hanya jawaban satu kata, minimal 4 huruf)
-        if n == 1 and len(ka[0]) >= 4 and len(kt) <= 3 and any(len(k) >= 4 and _selisih_maks1(k, ka[0]) for k in kt):
+        if n == 1 and len(ka[0]) >= 4 and len(kt) <= 3 and any(len(k) >= 4 and _typo_ok(k, ka[0]) for k in kt):
             return True
     return False
 
@@ -861,8 +879,26 @@ def _http_klien():
     import httpx  # impor malas: modul ini tetap bisa dipakai tanpa httpx
     with _kunci_klien:
         if _klien is None:
-            _klien = httpx.Client()
+            _klien = httpx.Client(
+                timeout=httpx.Timeout(30.0),   # bawaan; _chat tetap memberi timeout sendiri per permintaan
+                limits=httpx.Limits(max_keepalive_connections=5, max_connections=10),
+            )
         return _klien
+
+
+def tutup_klien() -> None:
+    """Tutup klien HTTP bersama (dipanggil otomatis saat proses selesai; aman dipanggil berkali-kali)."""
+    global _klien
+    with _kunci_klien:
+        k, _klien = _klien, None
+    if k is not None:
+        try:
+            k.close()
+        except Exception:   # penutupan tidak boleh menjatuhkan proses yang sedang berhenti
+            pass
+
+
+atexit.register(tutup_klien)
 
 
 def _jeda_retry(r) -> float:

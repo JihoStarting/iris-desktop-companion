@@ -3302,17 +3302,44 @@ window.addEventListener('resize', () => { redrawNow(); redrawFrames(20); setTime
 /* ---------- fase 4: pil akun mini-browser. main.js mendorong {open, slot, nama, akun, reason}; chip nomor = ganti akun (/chrome N), ✕ = /chrome tutup ---------- */
 let webSt = null;
 function setWebH() { try { const st = document.documentElement.style; st.setProperty('--webh', Math.max(200, Math.min((webSt && webSt.h) || 520, window.innerHeight - 24 - 40)) + 'px'); st.setProperty('--webw', ((webSt && webSt.w) || 420) + 'px'); } catch { /* abaikan */ } }   // sama dengan rumus layoutWebPanel di main.js
+const WEB_DOT = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#38d9a9', '#3bc9db', '#4dabf7', '#9775fa', '#f783ac', '#ced4da'];   // v133: warna titik per slot akun (slot 1-10)
+let webDoneT = null, webWasLoading = false;
+// v133: alamat -> {host tanpa www., path (redup), sec: 's' https | 'n' http | ''}
+function webAddrParts(url) {
+  if (!url) return { host: '', path: '', sec: '' };
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return { host: url.slice(0, 80), path: '', sec: '' };
+    let path = u.pathname + u.search + u.hash; if (path === '/') path = '';
+    return { host: u.hostname.replace(/^www\./, ''), path, sec: u.protocol === 'https:' ? 's' : 'n' };
+  } catch { return { host: url.slice(0, 80), path: '', sec: '' }; }
+}
 function webBarRender() {
   const bar = gid('webbar'); if (!bar) return;
   setWebH();
   const on = !!(webSt && webSt.open && !webSt.closing), n = (webSt && webSt.nav) || null;
   bar.classList.toggle('show', on);
+  const dot = bar.querySelector('.wdot'), sl = (webSt && webSt.slot) || 0;   // v133: titik warna akun
+  if (dot) {
+    if (sl > 0) { dot.style.setProperty('--wdot', WEB_DOT[(sl - 1) % WEB_DOT.length]); dot.title = 'Akun ' + sl + (webSt.nama ? ': ' + webSt.nama : ''); dot.classList.add('on'); } else dot.classList.remove('on');
+  }
   if (!n) return;
+  // v133: garis kemajuan: .loading merayap, saat selesai .done melompat ke 100% dan memudar
+  if (n.loading) { clearTimeout(webDoneT); bar.classList.remove('done'); }
+  else if (webWasLoading) { bar.classList.add('done'); clearTimeout(webDoneT); webDoneT = setTimeout(() => bar.classList.remove('done'), 650); }
+  webWasLoading = !!n.loading;
   bar.classList.toggle('loading', !!n.loading);
   bar.querySelector('[data-w=mundur]').classList.toggle('dis', !n.back);
   bar.querySelector('[data-w=maju]').classList.toggle('dis', !n.fwd);
   const t = bar.querySelector('.wt'); t.dataset.full = n.url || '';
-  if (document.activeElement !== t) { t.value = n.host || 'memuat...'; t.title = (n.title ? n.title + '\n' : '') + (n.host || ''); }   // sedang diketik: jangan ditimpa
+  const pr = webAddrParts(n.url || '');   // v133: gembok + domain tanpa www. + path redup + favicon; judul halaman jadi tooltip
+  const vw = bar.querySelector('.wview'), fav = bar.querySelector('.wfav');
+  vw.dataset.sec = pr.sec;
+  bar.querySelector('.wh').textContent = pr.host || 'memuat...';
+  bar.querySelector('.wp').textContent = pr.path;
+  const ic = (typeof n.icon === 'string' && n.icon.startsWith('data:image/')) ? n.icon : '';
+  if (ic) { if (fav.dataset.src !== ic) { fav.dataset.src = ic; fav.src = ic; } fav.classList.add('on'); } else { fav.dataset.src = ''; fav.removeAttribute('src'); fav.classList.remove('on'); }
+  if (document.activeElement !== t) { t.value = n.host || ''; t.title = (n.title ? n.title + '\n' : '') + (n.url || n.host || ''); }   // sedang diketik: jangan ditimpa
 }
 /* kolom alamat: fokus = alamat lengkap dan terpilih (Ctrl+C salin); Enter = buka (alamat atau kata pencarian, lewat /chrome ke); Esc = batal */
 (function () {
@@ -3337,6 +3364,26 @@ gid('webbar').addEventListener('click', (e) => {
   window.companion.webPanel('chrome ' + (b.dataset.w === 'sembunyi' ? 'tutup' : b.dataset.w)).then((r) => { if (r && !r.ok && r.msg) { openChat(); addStamp(logAdd('err', r.msg)); } }).catch(() => { /* abaikan */ });
 });
 window.addEventListener('resize', setWebH);
+// v133: bilah /chrome memudar kalau kursor di luar kartu (bilah + panel, plus 36 px) lebih dari 3,5 dtk; muncul lagi begitu kursor mendekat. Tidak memudar saat kolom alamat difokuskan atau pegangan ukuran ditahan.
+(function () {
+  const bar = gid('webbar'); if (!bar || !window.companion || typeof window.companion.onCursor !== 'function') return;
+  const IDLE_MS = 3500, NEAR = 36;
+  let last = null, outSince = 0;
+  const inZone = (p) => {
+    if (!p) return true;   // posisi belum diketahui: jangan sembunyikan
+    const webh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--webh')) || 520;
+    const l = bar.offsetLeft, w = bar.offsetWidth, top = window.innerHeight - 12 - webh - 34, bot = window.innerHeight - 12;
+    return p.x >= l - NEAR && p.x <= l + w + NEAR && p.y >= top - NEAR && p.y <= bot + NEAR;
+  };
+  const tick = () => {
+    if (!bar.classList.contains('show')) { outSince = 0; bar.classList.remove('idle'); return; }
+    if (inZone(last) || webGripping || document.activeElement === bar.querySelector('.wt')) { outSince = 0; bar.classList.remove('idle'); return; }
+    if (!outSince) outSince = Date.now();
+    else if (Date.now() - outSince > IDLE_MS) bar.classList.add('idle');
+  };
+  window.companion.onCursor((p) => { if (p && typeof p.x === 'number') { last = { x: p.x, y: p.y }; if (bar.classList.contains('idle')) tick(); } });
+  setInterval(tick, 300);
+})();
 // pegangan ubah ukuran: selama ditahan, main.js membaca kursor dan mengubah ukuran panel
 (function () {
   const g = gid('webbar').querySelector('.grip'); if (!g) return;
@@ -4125,10 +4172,11 @@ function onTranslateImage(m) {
    Batas keamanan: berhenti sendiri setelah 30 menit, setelah 3 kegagalan berturut-turut, atau saat tombol Stop ditekan; jeda saat Iris tidur. */
 let watchOn = false, tlWatchBusy = false, watchInflight = 0, tlWatchTimer = 0, watchPendingT = 0, watchLang = 'auto', watchPin = null, watchEndAt = 0, watchFail = 0;
 let watchStats = { n: 0, cached: 0, skipped: 0 };
+let watchSub = false, watchSubLast = '';   // v133: mode subtitle (teks Indonesia di bawah area, bukan gambar yang menimpa area)
 const TL_WATCH_MAX_MS = 30 * 60 * 1000;
 try { if (window.companion && typeof window.companion.watchMode === 'function') window.companion.watchMode(false); } catch { /* abaikan */ }   // halaman dimuat ulang: pastikan main.js tidak tertinggal di mode pantau
 
-async function startWatch(lang, secs, reuse) {
+async function startWatch(lang, secs, reuse, sub) {
   const api = window.companion;
   if (!api || typeof api.snipRegion !== 'function' || typeof api.watchMode !== 'function' || typeof api.pinImage !== 'function') {
     showError('Terjemah otomatis butuh main.js dan preload.js versi baru (watchMode).');
@@ -4143,9 +4191,10 @@ async function startWatch(lang, secs, reuse) {
   try { r = await api.snipRegion(lang, !!reuse); } catch { r = { ok: false, error: 'Jendela pilih area gagal dibuka (cek terminal Electron).' }; }
   if (!r || !r.ok) { try { api.watchMode(false); } catch { /* abaikan */ } if (r && r.error) showError(r.error); return; }   // dibatalkan = diam
   watchOn = true; watchLang = lang; watchFail = 0; watchStats = { n: 0, cached: 0, skipped: 0 };
+  watchSub = !!sub; watchSubLast = '';
   watchEndAt = Date.now() + TL_WATCH_MAX_MS;
   openChat();
-  addStamp(logAdd('iris', 'Terjemah otomatis nyala: area dipantau tiap ' + secs + ' detik dan diterjemahkan ulang hanya kalau tampilannya berubah (bahasa: ' + (TL_LANG_NAME[lang] || lang) + '). ' +
+  addStamp(logAdd('iris', (watchSub ? 'Subtitle terjemah nyala: teks Indonesia muncul di bawah area yang dipantau, area dicek tiap ' : 'Terjemah otomatis nyala: area dipantau tiap ') + secs + ' detik dan diterjemahkan ulang hanya kalau tampilannya berubah (bahasa: ' + (TL_LANG_NAME[lang] || lang) + '). ' +
     (mode.protect ? 'Aku dan tempelannya tidak ikut terfoto. ' : 'Windows-mu belum mendukung penyembunyian dari foto layar, jadi aku akan berkedip sebentar tiap putaran. ') +
     'Berhenti sendiri setelah 30 menit; /terjemah henti atau tombol Stop untuk berhenti sekarang.'));
   watchSend(r);
@@ -4155,7 +4204,7 @@ async function startWatch(lang, secs, reuse) {
 
 function watchSend(r) {
   tlWatchBusy = true; watchInflight++;
-  watchPin = (SET.tlPin !== false && r.pin) ? r.pin : null;
+  watchPin = ((watchSub || SET.tlPin !== false) && r.pin) ? r.pin : null;   // v133: mode subtitle butuh posisi area walau tempelan gambar dimatikan
   clearTimeout(watchPendingT);
   watchPendingT = setTimeout(() => { if (tlWatchBusy) { tlWatchBusy = false; watchInflight = 0; watchFail++; if (watchFail >= 3) stopWatch('Terjemah otomatis berhenti: server tidak menjawab 3 kali berturut-turut.', true); } }, 150000);
   send({ type: 'translate_image', images: [r.url], lang: watchLang, quiet: true });
@@ -4186,18 +4235,92 @@ function onWatchResult(m) {
   if (!watchOn || m.code === 'cancelled') return;
   const api = window.companion, pin = watchPin; watchPin = null;
   if (!m.ok) {
-    if (m.code === 'no_text' || m.code === 'nothing_drawn') { watchFail = 0; try { api.pinClose && api.pinClose(); } catch { /* abaikan */ } return; }   // teksnya hilang (mis. subtitle lewat): lepas tempelan lama
+    if (m.code === 'no_text' || m.code === 'nothing_drawn') { watchFail = 0; watchSubLast = ''; try { api.pinClose && api.pinClose(); } catch { /* abaikan */ } return; }   // teksnya hilang (mis. subtitle lewat): lepas tempelan lama
     if (++watchFail >= 3) stopWatch('Terjemah otomatis berhenti: gagal 3 kali berturut-turut (' + (m.message || m.code || 'tanpa keterangan') + ').', true);
     return;
   }
   watchFail = 0; watchStats.n++; watchStats.cached += Number(m.cached) || 0;
+  if (watchSub) { showSubtitle(m.text, pin); return; }   // v133
   if (pin && api && typeof api.pinImage === 'function') Promise.resolve(api.pinImage(m.image, pin)).catch(() => {});
+}
+
+/* v133: Subtitle terjemah live (/terjemah subtitle [detik] [ulang] [en|ja|auto], atau /terjemah pantau ... subtitle).
+   Sama dengan terjemah otomatis, tetapi yang ditempel bukan gambar area yang digambar ulang, melainkan SATU kotak teks Indonesia
+   yang terbaca (huruf besar, latar gelap) tepat di bawah area yang dipantau (di atasnya bila tak ada ruang). Cocok untuk video, game,
+   dan visual novel yang gambar aslinya jelek bila ditimpa. Memakai pinImage milik main.js (tanpa perubahan main.js / server / preload),
+   jadi tetap tidak ikut terfoto saat memantau, klik = tutup, dan hilang sendiri bila teks di area lenyap. Teks layar hanya digambar
+   ke kanvas sebagai piksel (tidak pernah jadi HTML). Teks yang sama dengan sebelumnya tidak ditempel ulang (tanpa kedip). */
+const SUB_MAX_CHARS = 420, SUB_MAX_LINES = 5;
+
+function subtitleImage(text, rect) {
+  const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  const sw = screen.availWidth || window.innerWidth || 1280;
+  const W = Math.round(Math.max(320, Math.min(sw - 24, Math.max(Number(rect.width) || 0, 460))));
+  const FS = 22, PAD = 14, LH = Math.round(FS * 1.35);
+  const font = '600 ' + FS + 'px "Segoe UI", "Noto Sans", Arial, sans-serif';
+  const cv = document.createElement('canvas');
+  let cx = cv.getContext('2d');
+  cx.font = font;
+  const maxW = W - PAD * 2, wid = (t) => cx.measureText(t).width;
+  let lines = [];
+  for (const para of String(text).split('\n')) {
+    let cur = '';
+    for (const w of para.split(/\s+/).filter(Boolean)) {
+      const test = cur ? cur + ' ' + w : w;
+      if (wid(test) <= maxW) { cur = test; continue; }
+      if (cur) lines.push(cur);
+      cur = w;
+      while (wid(cur) > maxW && cur.length > 1) {   // kata tunggal lebih lebar dari kotak: potong per huruf
+        let n = cur.length - 1;
+        while (n > 1 && wid(cur.slice(0, n)) > maxW) n--;
+        lines.push(cur.slice(0, n)); cur = cur.slice(n);
+      }
+    }
+    if (cur) lines.push(cur);
+  }
+  if (lines.length > SUB_MAX_LINES) { lines = lines.slice(0, SUB_MAX_LINES); lines[SUB_MAX_LINES - 1] = lines[SUB_MAX_LINES - 1].replace(/\s*\S{0,3}$/, '') + '…'; }
+  const H = PAD * 2 + lines.length * LH;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  cx = cv.getContext('2d');
+  cx.scale(dpr, dpr);
+  const R = 12;
+  cx.beginPath();
+  cx.moveTo(R, 0.5); cx.arcTo(W - 0.5, 0.5, W - 0.5, H - 0.5, R); cx.arcTo(W - 0.5, H - 0.5, 0.5, H - 0.5, R); cx.arcTo(0.5, H - 0.5, 0.5, 0.5, R); cx.arcTo(0.5, 0.5, W - 0.5, 0.5, R);
+  cx.closePath();
+  cx.fillStyle = 'rgba(14,16,24,0.86)'; cx.fill();
+  cx.strokeStyle = 'rgba(255,255,255,0.20)'; cx.lineWidth = 1; cx.stroke();
+  cx.font = font; cx.fillStyle = '#ffffff'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  lines.forEach((ln, i) => cx.fillText(ln, W / 2, PAD + LH * (i + 0.5)));
+  return { url: cv.toDataURL('image/png'), w: W, h: H };
+}
+
+function subtitleRect(rect, w, h) {
+  const aL = screen.availLeft || 0, aT = screen.availTop || 0, aW = screen.availWidth || 1920, aH = screen.availHeight || 1080;
+  const mx = rect.x + rect.width / 2, my = rect.y + rect.height / 2;
+  let x = Math.round(mx - w / 2), y = Math.round(rect.y + rect.height + 8);
+  if (mx >= aL && mx <= aL + aW && my >= aT && my <= aT + aH) {   // area di layar tempat overlay berada: jaga kotak tetap terlihat
+    x = Math.max(aL, Math.min(aL + aW - w, x));
+    if (y + h > aT + aH) y = Math.round(rect.y - h - 8);                       // tak ada ruang di bawah: taruh di atas area
+    if (y < aT) y = Math.round(Math.max(aT, rect.y + rect.height - h));         // tak ada ruang di atas juga: di dalam, rapat ke bawah area
+  }   // layar lain: main.js yang menjepit ke layar yang cocok
+  return { x, y, width: w, height: h };
+}
+
+function showSubtitle(text, rect) {
+  const api = window.companion;
+  const t = String(text || '').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim().slice(0, SUB_MAX_CHARS);
+  if (!t) { watchSubLast = ''; try { api && api.pinClose && api.pinClose(); } catch { /* abaikan */ } return; }
+  if (!rect || !api || typeof api.pinImage !== 'function') return;
+  if (t === watchSubLast) return;   // sama dengan yang sedang tampil: jangan ganti jendela (tanpa kedip)
+  let img;
+  try { img = subtitleImage(t, rect); } catch { return; }
+  Promise.resolve(api.pinImage(img.url, subtitleRect(rect, img.w, img.h))).then((ok) => { watchSubLast = ok ? t : ''; }).catch(() => { watchSubLast = ''; });
 }
 
 function stopWatch(msg, isErr, silent) {
   const was = watchOn;
   clearInterval(tlWatchTimer); tlWatchTimer = 0; clearTimeout(watchPendingT);
-  watchOn = false; tlWatchBusy = false; watchPin = null;
+  watchOn = false; tlWatchBusy = false; watchPin = null; watchSub = false; watchSubLast = '';
   try { window.companion && window.companion.watchMode && window.companion.watchMode(false); } catch { /* abaikan */ }
   if (silent) return;
   openChat();
@@ -4228,19 +4351,21 @@ async function translateScreen(extra = '') {
       openChat(); addStamp(logAdd('iris', 'Terjemahan menempel di atas area: ' + (SET.tlPin !== false ? 'nyala' : 'mati') + '. (/terjemah tempel nyala|mati)'));
       return;
     }
-    const wm = x0.match(/^(pantau|watch|live|langsung|henti|berhenti|stop)\b\s*(.*)$/);   // v124: terjemah layar otomatis
+    const wm = x0.match(/^(pantau|watch|live|langsung|subtitle|subtitel|henti|berhenti|stop)\b\s*(.*)$/);   // v124: terjemah layar otomatis
     if (wm) {
       if (/^(henti|berhenti|stop)$/.test(wm[1])) { stopWatch('Terjemah otomatis dihentikan.', false); return; }
-      let secs = 4, wl = (SET.tlLang === 'ja' || SET.tlLang === 'en') ? SET.tlLang : 'auto', reuse = false;
+      let secs = 4, wl = (SET.tlLang === 'ja' || SET.tlLang === 'en') ? SET.tlLang : 'auto', reuse = false, sub = /^subtit/.test(wm[1]);   // v133
       for (const t of wm[2].split(/\s+/).filter(Boolean)) {
         if (/^\d{1,3}$/.test(t)) secs = Math.max(2, Math.min(60, Number(t)));
         else if (/^(ulang|ulangi|terakhir|repeat)$/.test(t)) reuse = true;
         else if (/^(en|eng|inggris|english)$/.test(t)) wl = 'en';
         else if (/^(ja|jp|jepang)$/.test(t)) wl = 'ja';
         else if (/^(auto|otomatis)$/.test(t)) wl = 'auto';
-        else { showError('Pakai: /terjemah pantau [detik 2-60] [ulang] [en|ja|auto]  atau  /terjemah henti'); return; }
+        else if (/^(subtitle|subtitel|sub|teks)$/.test(t)) sub = true;   // v133: kotak teks di bawah area, bukan gambar yang menimpa
+        else if (/^(gambar|tempel)$/.test(t)) sub = false;
+        else { showError('Pakai: /terjemah pantau [detik 2-60] [ulang] [en|ja|auto] [subtitle]  atau  /terjemah subtitle  atau  /terjemah henti'); return; }
       }
-      await startWatch(wl, secs, reuse);
+      await startWatch(wl, secs, reuse, sub);
       return;
     }
     let tlLang = (SET.tlLang === 'ja' || SET.tlLang === 'en') ? SET.tlLang : 'auto';   // v77: bawaan dari pilihan di menu (pil Auto / Jepang / Inggris di bawah Terjemah layar); "/terjemah en|ja|auto" menimpanya untuk satu kali jalan
@@ -5606,7 +5731,7 @@ const HELP = [
   '/terjemah [en|ja|auto]  pilih area layar dengan menyeret (seperti Snipping Tool), lalu ganti teks Jepang/Inggris di area itu jadi gambar berbahasa Indonesia (Ctrl+Alt+T; Esc atau klik kanan = batal; tanpa pilihan bahasa = sesuai pilihan di menu, di bawah Terjemah layar)',
   '/terjemah penuh [en|ja|auto]  seluruh layar tanpa memilih area (cara lama)',
   '/terjemah ulang [en|ja|auto]  pakai lagi area terakhir tanpa menyeret (Ctrl+Alt+Y); area kecil diperbesar otomatis supaya OCR terbaca',
-  '/terjemah pantau [detik] [ulang] [en|ja|auto]  terjemah otomatis: area dipantau tiap N detik (bawaan 4) dan diterjemahkan ulang hanya bila tampilannya berubah, hasilnya menempel di atas area, tanpa suara dan tanpa pesan di chat; berhenti sendiri setelah 30 menit; /terjemah henti atau tombol Stop untuk berhenti',
+  '/terjemah pantau [detik] [ulang] [en|ja|auto]  terjemah otomatis: area dipantau tiap N detik (bawaan 4) dan diterjemahkan ulang hanya bila tampilannya berubah, hasilnya menempel di atas area, tanpa suara dan tanpa pesan di chat; berhenti sendiri setelah 30 menit; /terjemah henti atau tombol Stop untuk berhenti; tambahkan "subtitle" (atau /terjemah subtitle) = teks Indonesia tampil sebagai kotak subtitle di bawah area, bukan gambar yang menimpa',
   '/terjemah tutup  lepas terjemahan yang menempel di layar; /terjemah tempel nyala|mati mengatur apakah hasil ditempel di atas area (bawaan nyala; klik gambar tempelan = tutup)',
   '/terjemah teks [catatan]  pilih area lalu terjemahkan sebagai balasan teks (tambah penuh untuk seluruh layar)',
   '/fokus            mode fokus (diam dan transparan)',

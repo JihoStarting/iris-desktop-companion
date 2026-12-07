@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, ipcMain, screen, globalShortcut, session, protocol, net, Tray, Menu, nativeImage, desktopCapturer, clipboard, shell, powerMonitor, dialog } = require('electron');
+const { app, BrowserWindow, WebContentsView, nativeTheme, ipcMain, screen, globalShortcut, session, protocol, net, Tray, Menu, nativeImage, desktopCapturer, clipboard, shell, powerMonitor, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -105,7 +105,7 @@ const WEB_W_MIN = 320, WEB_W_MAX = 1000, WEB_H_MIN = 320, WEB_H_MAX = 1100;
 let webWc = WEB_W, webHc = WEB_H;   // ukuran panel sekarang (bisa ditarik bebas lewat pegangan ⤡, atau besar / kecil)
 const webW = () => webWc;
 const webH = () => webHc;
-const WEB_TB = 40;   // fase 4e: bilah alat (34 px + celah 6 px) di atas panel; digambar oleh index.html (#webbar), samakan dengan --webh di sana
+const WEB_TB = 40;   // fase 4e: ruang bilah alat di atas panel; digambar oleh index.html (#webbar). v133: bilah kini menempel ke panel (34 px, tanpa celah); 40 dipertahankan sebagai ruang aman dan dipakai bersama rumus --webh di app.js
 const ACCT_SLOTS = 10;   // jumlah slot akun (berkas lama yang hanya berisi 5 akun otomatis dilengkapi slot kosong)
 const ACCOUNTS_FILE = () => path.join(app.getPath('userData'), 'iris-accounts.json');
 const ACCT_DEFAULT = { akun: [
@@ -431,7 +431,55 @@ function webNavInfo() {
   if (!webPanel || webPanel.webContents.isDestroyed()) return null;
   const wc = webPanel.webContents, h = wc.navigationHistory;
   let host = ''; try { host = new URL(wc.getURL()).hostname; } catch { /* abaikan */ }
-  return { host, url: String(wc.getURL() || '').slice(0, 2000), title: String(wc.getTitle() || '').slice(0, 90), back: h ? h.canGoBack() : wc.canGoBack(), fwd: h ? h.canGoForward() : wc.canGoForward(), loading: wc.isLoading() };
+  return { host, url: String(wc.getURL() || '').slice(0, 2000), title: String(wc.getTitle() || '').slice(0, 90), icon: webPanel.__icon || '', back: h ? h.canGoBack() : wc.canGoBack(), fwd: h ? h.canGoForward() : wc.canGoForward(), loading: wc.isLoading() };
+}
+// v133: tema panel /chrome. Warna aksen dan latar diambil dari tema aktif di renderer (variabel CSS --acc-rgb dan --panel), dipakai untuk
+// scrollbar halaman web (disuntik lewat insertCSS) dan latar panel (tanpa kedip putih sebelum halaman gelap muncul).
+let webTheme = { acc: '125, 160, 238', bg: '#181c2a' };
+function rgbToHex(s) {
+  const n = String(s || '').match(/\d+(\.\d+)?/g);
+  if (!n || n.length < 3) return null;
+  return '#' + n.slice(0, 3).map((v) => Math.max(0, Math.min(255, Math.round(Number(v)))).toString(16).padStart(2, '0')).join('');
+}
+async function refreshWebTheme() {
+  try {
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return webTheme;
+    const t = await win.webContents.executeJavaScript("(() => { const s = getComputedStyle(document.documentElement); return { acc: s.getPropertyValue('--acc-rgb').trim(), panel: s.getPropertyValue('--panel').trim() }; })()");
+    if (t && /^\d{1,3},\s*\d{1,3},\s*\d{1,3}$/.test(t.acc || '')) webTheme.acc = t.acc;   // divalidasi: nilai ini masuk ke CSS halaman web
+    const hex = rgbToHex(t && t.panel); if (hex) webTheme.bg = hex;
+  } catch { /* pakai nilai terakhir */ }
+  return webTheme;
+}
+function webScrollCss(acc) {
+  // !important + cssOrigin 'user': mengalahkan scrollbar buatan situs (termasuk scrollbar-color / scrollbar-width yang akan mematikan ::-webkit-scrollbar)
+  return '* { scrollbar-width: auto !important; scrollbar-color: auto !important; }'
+    + '::-webkit-scrollbar { width: 8px !important; height: 8px !important; background: transparent !important; }'
+    + '::-webkit-scrollbar-track { background: transparent !important; }'
+    + '::-webkit-scrollbar-thumb { background: rgba(' + acc + ', 0.55) !important; border-radius: 8px !important; border: 1px solid transparent !important; background-clip: padding-box !important; min-height: 32px; }'
+    + '::-webkit-scrollbar-thumb:hover { background: rgba(' + acc + ', 0.9) !important; background-clip: padding-box !important; }'
+    + '::-webkit-scrollbar-corner { background: transparent !important; }';
+}
+async function injectWebCss(wc) {
+  try {
+    const th = await refreshWebTheme();
+    if (wc.isDestroyed()) return;
+    await wc.insertCSS(webScrollCss(th.acc), { cssOrigin: 'user' });
+  } catch { /* abaikan */ }
+}
+// v133: favicon situs untuk kolom alamat. Diambil lewat sesi partisi akun (bukan renderer), dikirim sebagai data URL kecil (CSP renderer: img-src data:).
+async function loadWebFavicon(view, ss, favs) {
+  const u = (favs || []).find((x) => webPanelUrlOk(x));
+  if (!u || view.__iconWant === u) return;
+  view.__iconWant = u;
+  try {
+    const r = await ss.fetch(u, { bypassCustomProtocolHandlers: true });
+    const type = String(r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!r.ok || !type.startsWith('image/')) return;
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (!buf.length || buf.length > 24 * 1024 || view.__iconWant !== u || view.__dead) return;
+    view.__icon = 'data:' + type + ';base64,' + buf.toString('base64');
+    sendWebStateSoon();
+  } catch { /* tanpa favicon */ }
 }
 let webStateT = null;
 function sendWebStateSoon() { if (webStateT) return; webStateT = setTimeout(() => { webStateT = null; sendWebState(); }, 60); }   // peristiwa navigasi datang beruntun: digabung
@@ -501,7 +549,8 @@ function buildWebView(acct, target, switching, existing) {
   webAcct = acct; webLast = acct.slot;
   const wc = webPanel.webContents;
   if (!existing) {
-    webPanel.setBackgroundColor('#ffffff');
+    webPanel.setBackgroundColor(webTheme.bg);   // v133: latar gelap sesuai tema (dulu #ffffff = kedip putih sebelum halaman gelap muncul)
+    refreshWebTheme().then((th) => { try { if (!view.__dead && !view.webContents.isDestroyed()) view.setBackgroundColor(th.bg); } catch { /* abaikan */ } });
     try { if (typeof webPanel.setBorderRadius === 'function') webPanel.setBorderRadius(14); } catch { /* abaikan */ }   // fase 4e: sudut membulat
   } else { try { wc.setAudioMuted(false); } catch { /* abaikan */ } }
   win.contentView.addChildView(webPanel);
@@ -531,6 +580,9 @@ function buildWebView(acct, target, switching, existing) {
   wc.on('will-navigate', guard('navigasi'));
   wc.on('will-redirect', guard('redirect'));
   wc.on('will-attach-webview', (e) => e.preventDefault());
+  wc.on('dom-ready', () => injectWebCss(wc));   // v133: scrollbar tipis berwarna tema di setiap halaman yang selesai dimuat
+  wc.on('page-favicon-updated', (_e, favs) => { loadWebFavicon(view, ss, favs); });
+  wc.on('did-navigate', () => { let o = ''; try { o = new URL(wc.getURL()).origin; } catch { /* abaikan */ } if (view.__iconOrigin !== o) { view.__iconOrigin = o; view.__icon = ''; view.__iconWant = ''; } });   // v133: pindah situs = favicon lama dibuang
   wc.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown') return;
     if (input.alt && !input.control && !input.meta) {
@@ -2287,7 +2339,7 @@ function buildTrayMenu() {
 
 function applyTrayHealth(h) {
   if (!tray || tray.isDestroyed()) return;   // belum ada tray: renderer mengirim lagi di denyut health berikutnya
-  const worst = h && typeof h.worst === 'string' && TRAY_DOT[h.worst] ? h.worst : null;
+  const worst = h && typeof h.worst === 'string' && Object.prototype.hasOwnProperty.call(TRAY_DOT, h.worst) ? h.worst : null;
   if (!worst) return;
   const svc = {};
   for (const [k] of TRAY_SVC) { const v = h.svc && h.svc[k]; svc[k] = v === 'ok' || v === 'down' ? v : 'warn'; }
@@ -2483,6 +2535,7 @@ app.on('web-contents-created', (_e, contents) => {
 
 app.whenReady().then(() => {
   if (!gotLock) return;
+  nativeTheme.themeSource = 'dark';   // v133: situs yang mendukung mode gelap (prefers-color-scheme) ikut gelap di panel /chrome; scrollbar dan kontrol bawaan juga gelap
 
   // Layani file dari folder proyek lewat app://local/...
   // v91: daftar putih. Dulu seluruh folder proyek bisa dibaca halaman (app://local/.env, server.py, iris-history.json, iris-memory.json).
@@ -3072,7 +3125,7 @@ const DEFAULT_LOCAL_APPS = {   // v37: dipersingkat jadi 3 aplikasi dulu; tambah
 };
 const LOCAL_APPS_FILE = () => path.join(app.getPath('userData'), 'local-apps.json');
 // v114: skrip / pemasang tidak boleh diluncurkan lewat local-apps.json (file itu bisa ditulis proses lokal lain). Aplikasi biasa (.exe, .lnk, folder) tetap boleh.
-const RISKY_APP_EXT = /\.(bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|scr|msi|msp|reg|com|cpl|jar|pif)$/i;
+const RISKY_APP_EXT = /\.(bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|scr|msi|msp|reg|com|cpl|jar|pif|lnk|url|appref-ms)$/i;
 function allLocalApps() {
   const apps = Object.assign({}, DEFAULT_LOCAL_APPS);
   try {
@@ -3083,7 +3136,7 @@ function allLocalApps() {
 }
 function sendMediaKey(key, count) {
   return new Promise((resolve) => {
-    const vk = MEDIA_VK[key];
+    const vk = Object.prototype.hasOwnProperty.call(MEDIA_VK, key) ? MEDIA_VK[key] : 0;   // hanya kunci milik sendiri: "constructor" / "__proto__" bukan tombol (nilai vk masuk ke skrip PowerShell)
     const n = Math.max(1, Math.min(20, parseInt(count, 10) || 1));
     if (!vk) { resolve({ ok: false, error: 'tombol media tidak dikenal' }); return; }
     const script = '$s=\'[DllImport("user32.dll")] public static extern void keybd_event(byte b, byte s, uint f, UIntPtr e);\'; ' +
@@ -3101,7 +3154,8 @@ function sendMediaKey(key, count) {
 }
 async function openLocalApp(name) {
   const key = String(name || '').toLowerCase().trim().slice(0, 40);
-  const target = key ? allLocalApps()[key] : null;
+  const apps = allLocalApps();
+  const target = key && Object.prototype.hasOwnProperty.call(apps, key) ? apps[key] : null;   // bukan "constructor" / "toString" dari prototipe
   if (!target) return { ok: false, error: 'unknown-app' };
   try {
     if (/^https?:\/\//i.test(target)) { await shell.openExternal(target); return { ok: true }; }
