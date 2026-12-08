@@ -639,7 +639,7 @@ function animate(now) {
 
 let talk = 0;   // 0..1, naik saat Iris sedang bicara
 // ---- Pengaturan (disimpan di localStorage) + keadaan interaksi; dipakai frame() dan blok 'v6' di bawah ----
-const SET = { tlLang: 'auto', vol: 100, op: 100, follow: true, idle: true, fx: true, sleep: true, sleepMin: 5, sleepMax: 20, arms: false, voiceTimer: true, breakOn: false, breakMin: 60, mood: true, top: true, hourly: false, greetOn: false, shadow: true, sit: false, dragChar: true, dragGrip: true, watchOn: false, watchMin: 5, watchMax: 60, funOn: true, localCmd: true, funMin: 5, funMax: 60, peekHide: 3, fullBody: true, funGen: true, funTopic: '', theme: 'iris', outfitSeason: false, outfitSituasi: false, seasonFx: true, connPill: false, sysReact: true, persona: 'santai', jadwalOn: true, thoughts: true, clipOffer: false, menuStyle: 'panel' };
+const SET = { tlLang: 'auto', vol: 100, op: 100, follow: true, idle: true, fx: true, sleep: true, sleepMin: 5, sleepMax: 20, arms: false, voiceTimer: true, breakOn: false, breakMin: 60, mood: true, top: true, hourly: false, greetOn: false, shadow: true, sit: false, dragChar: true, dragGrip: true, watchOn: false, watchMin: 5, watchMax: 60, funOn: true, localCmd: true, funMin: 5, funMax: 60, peekHide: 3, fullBody: true, funGen: true, funTopic: '', theme: 'hud', outfitSeason: false, outfitSituasi: false, seasonFx: true, connPill: false, sysReact: true, persona: 'santai', jadwalOn: true, thoughts: true, clipOffer: false, menuStyle: 'panel' };
 const SET_DEFAULT = Object.assign({}, SET);
 let clipSelf = '';   // v80: teks yang baru disalin oleh Iris sendiri (tombol salin), tidak ditawarkan lagi
 let peekTalkUntil = 0;   // v35: sampai kapan ucapan otomatis (fun fact, istirahat, jam) boleh keluar dari tepi layar tanpa memunculkan Iris
@@ -656,6 +656,8 @@ try {   // disaring: hanya nama kunci aman dan nilai primitif (boolean / angka h
       SET[k] = v;
     }
   }
+  // v113: sekali saja, pengguna yang masih memakai tema iris bawaan lama dipindah ke tema hud. Pilihan tema lain tidak disentuh; bisa kembali lewat /tema iris.
+  if (!SET.hudMig) { if (SET.theme === 'iris') SET.theme = 'hud'; SET.hudMig = true; const o = (saved && typeof saved === 'object' && !Array.isArray(saved)) ? saved : {}; o.theme = SET.theme; o.hudMig = true; localStorage.setItem('iris.set', JSON.stringify(o)); }
 } catch { /* abaikan */ }
 try { document.documentElement.dataset.theme = themeResolved(); } catch { /* abaikan */ }
 try { document.getElementById('root').classList.toggle('half', SET.fullBody === false); } catch { /* abaikan */ }   // v38: tema dipasang sebelum panel tampil
@@ -2555,7 +2557,8 @@ const SLASH_ALIAS = {   // ketik alias, perintah aslinya yang muncul (semua alia
   '/clipboard': '/clip', '/screen': '/layar', '/tl': '/terjemah', '/translate': '/terjemah', '/summarize': '/ringkas', '/reverse': '/rea',
   '/break': '/istirahat', '/watch': '/pantau', '/body': '/badan', '/quality': '/kualitas', '/gpu': '/kualitas',
   '/ff': '/funfact', '/tahukah': '/funfact', '/intip': '/sembunyi', '/peek': '/sembunyi', '/time': '/jam', '/export': '/ekspor', '/offer': '/tawar', '/stat': '/statistik', '/stats': '/statistik',
-  '/anim': '/animasi', '/klip': '/animasi', '/framerate': '/fps'
+  '/anim': '/animasi', '/klip': '/animasi', '/framerate': '/fps',
+  '/gesture': '/gerakan', '/gest': '/gerakan'
 };
 const SLASH_ALIAS_OF = {}; for (const [a, c] of Object.entries(SLASH_ALIAS)) (SLASH_ALIAS_OF[c] = SLASH_ALIAS_OF[c] || []).push(a);
 let slashUse = {}; try { slashUse = JSON.parse(localStorage.getItem('iris.slashUse') || '{}') || {}; } catch { slashUse = {}; }
@@ -2932,6 +2935,7 @@ function nearChar(el) {
   } catch (err) { el.dataset.dbg = 'v53d ERR ' + (err && err.message); }
 }
 /* v100: gaya menu. SET.menuStyle = 'panel' (bawaan) | 'mind' (peta pikiran, karakter di tengah). Tombol .mmode di menu mengganti dan menyimpannya. */
+const MIND_GRP = { translate: 1, clip: 1, timer: 1, focus: 1, mute: 2, theme: 2, outfit: 2, sleep: 3, web: 3, set: 3 };   // v139: kelompok warna kartu radial (CSS: --g1-rgb / --g2-rgb / --g3-rgb)
 const MIND = { w: 66, minOff: 118, bulge: 16, colGap: 10, perCol: 5, span: 150, cyF: 0.47, bodyHalf: 52, bodyGrow: 32, endY0: 0.34, endY1: 0.36 };   // v101: bodyHalf/bodyGrow = jarak ujung garis dari tengah badan (atas..bawah), endY0/endY1 = tinggi ujung garis (0..1 tinggi kotak karakter); w = sisi kartu; minOff = jarak tengah kartu ke tengah karakter (cukup lebar supaya tidak menyentuh badan / rok); bulge = lengkung keluar di tengah kolom; colGap = jarak antar kolom kalau satu sisi tidak muat; perCol = kartu per kolom; span = setengah tinggi kolom; cyF = tinggi pusat kolom (0..1 dari tinggi kotak karakter)
 const MENU_ICON_MIND = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.5"/><circle cx="5" cy="6" r="1.8"/><circle cx="19" cy="6" r="1.8"/><circle cx="5" cy="18" r="1.8"/><circle cx="19" cy="18" r="1.8"/><path d="M10 10.5L6.4 7.3M14 10.5l3.6-3.2M10 13.5l-3.6 3.2M14 13.5l3.6 3.2"/></svg>';
 const MENU_ICON_PANEL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>';
@@ -2983,7 +2987,8 @@ function placeMind() {
       const x = col.side === 'l' ? cx - o : cx + o;
       n.style.left = Math.round(x - hw) + 'px'; n.style.top = Math.round(y - hw) + 'px';
       if (n.classList.contains('tlgrp')) { n.classList.toggle('out-l', col.side === 'l'); n.classList.toggle('out-r', col.side === 'r'); }   // pilihan bahasa terjemah muncul ke sisi luar
-      col.pts.push({ x, y, side: col.side, t: cnt === 1 ? 0.5 : idx / (cnt - 1) });
+      const act = n.dataset.act || ((n.querySelector && n.querySelector('.mi')) || { dataset: {} }).dataset.act;   // v139: kelompok warna kartu (1 = alat, 2 = tampilan / suara, 3 = sistem)
+      col.pts.push({ x, y, side: col.side, t: cnt === 1 ? 0.5 : idx / (cnt - 1), g: MIND_GRP[act] || 1 });
     });
     const used = slots.filter((c) => c.pts.length);
     const mm = m.querySelector('.mmode');
@@ -2998,18 +3003,29 @@ function placeMind() {
       const hc = Math.round(H * 0.45), HR = 76, f1 = (n) => n.toFixed(1);
       const hudArc = (sg, r, a) => 'M' + f1(cx + sg * r * Math.cos(a)) + ' ' + f1(hc - r * Math.sin(a)) + ' A' + r + ' ' + r + ' 0 0 ' + (sg > 0 ? 1 : 0) + ' ' + f1(cx + sg * r * Math.cos(a)) + ' ' + f1(hc + r * Math.sin(a));
       const hudTick = (sg, a, r) => '<line class="tick" x1="' + f1(cx + sg * (r - 4) * Math.cos(a)) + '" y1="' + f1(hc - (r - 4) * Math.sin(a)) + '" x2="' + f1(cx + sg * (r + 4) * Math.cos(a)) + '" y2="' + f1(hc - (r + 4) * Math.sin(a)) + '"/>';
+      /* v139: cincin gauge tiga warna seperti cincin RAM di Iris Launcher (statis, tanpa animasi / glow). Sudut: derajat searah jarum jam dari arah timur (y layar ke bawah). */
+      const gp = (r, d) => [cx + r * Math.cos(d * Math.PI / 180), hc + r * Math.sin(d * Math.PI / 180)];
+      const gArc = (r, d0, d1) => { const A = gp(r, d0), B = gp(r, d1); return 'M' + f1(A[0]) + ' ' + f1(A[1]) + ' A' + r + ' ' + r + ' 0 ' + ((d1 - d0) > 180 ? 1 : 0) + ' 1 ' + f1(B[0]) + ' ' + f1(B[1]); };
+      const GR = HR - 6;   // jari-jari busur tebal
+      const dia = (x, y) => '<rect class="dia" x="' + f1(x - 2.6) + '" y="' + f1(y - 2.6) + '" width="5.2" height="5.2" transform="rotate(45 ' + f1(x) + ' ' + f1(y) + ')"/>';
       let hud = '<defs><linearGradient id="mlScan" gradientUnits="userSpaceOnUse" x1="' + (cx - HR) + '" y1="0" x2="' + (cx + HR) + '" y2="0"><stop offset="0" style="stop-color:rgb(var(--acc-rgb));stop-opacity:0"/><stop offset=".5" style="stop-color:rgb(var(--acc2-rgb));stop-opacity:.95"/><stop offset="1" style="stop-color:rgb(var(--acc-rgb));stop-opacity:0"/></linearGradient></defs>' +
-        '<circle class="hud2" cx="' + cx + '" cy="' + hc + '" r="' + HR + '"/><circle class="hud3" cx="' + cx + '" cy="' + hc + '" r="' + (HR - 12) + '"/>' +
+        '<circle class="g-ticks" cx="' + cx + '" cy="' + hc + '" r="' + (HR + 6) + '"/>' +
+        '<circle class="hud2" cx="' + cx + '" cy="' + hc + '" r="' + HR + '"/><circle class="hud3" cx="' + cx + '" cy="' + hc + '" r="' + (HR - 14) + '"/>' +
+        '<circle class="g-dots" cx="' + cx + '" cy="' + hc + '" r="' + (HR - 22) + '"/>' +
+        '<circle class="g-trk" cx="' + cx + '" cy="' + hc + '" r="' + GR + '"/>' +
+        '<path class="garc g1" d="' + gArc(GR, -74, -8) + '"/><path class="garc g3" d="' + gArc(GR, 2, 34) + '"/><path class="garc g3 dim" d="' + gArc(GR, 40, 52) + '"/>' +
+        '<path class="garc g2" d="' + gArc(GR, 128, 212) + '"/><path class="garc g1 dim" d="' + gArc(GR, 220, 244) + '"/>' +
         '<path class="hud" d="' + hudArc(-1, HR, 0.75) + '"/><path class="hud" d="' + hudArc(1, HR, 0.75) + '"/>' +
         [-1, 1].map((sg) => [0, 0.4, -0.4].map((a) => hudTick(sg, a, HR)).join('')).join('') +
+        dia(cx, hc - HR) + dia(cx, hc + HR) +
         '<path class="scan" d="M' + (cx - HR) + ' ' + hc + ' H' + (cx + HR) + '"/>';
       let gi = 0;
       sv.innerHTML = hud + used.map((c) => c.pts.map((q) => {   // garis tipis dari tiap kartu ke tepi badan (ujungnya bertitik)
         const l = q.side === 'l', sx = q.x + (l ? hw : -hw), ex = cx + (l ? -1 : 1) * Math.round(MIND.bodyHalf + MIND.bodyGrow * q.t), ey = Math.round(H * (MIND.endY0 + MIND.endY1 * q.t)), mx = Math.round((sx + ex) / 2);
         const d = 'M' + sx + ' ' + q.y + ' C' + mx + ' ' + q.y + ' ' + mx + ' ' + ey + ' ' + ex + ' ' + ey, id = 'mlg' + (gi++), dl = (gi * 0.37 % 2.2).toFixed(2);
-        return '<defs><linearGradient id="' + id + '" gradientUnits="userSpaceOnUse" x1="' + sx + '" y1="' + q.y + '" x2="' + ex + '" y2="' + ey + '"><stop offset="0" style="stop-color:rgb(var(--acc-rgb));stop-opacity:.35"/><stop offset="1" style="stop-color:rgb(var(--acc2-rgb));stop-opacity:1"/></linearGradient></defs>' +
+        return '<defs><linearGradient id="' + id + '" gradientUnits="userSpaceOnUse" x1="' + sx + '" y1="' + q.y + '" x2="' + ex + '" y2="' + ey + '"><stop offset="0" style="stop-color:rgb(var(--g' + q.g + '-rgb));stop-opacity:.4"/><stop offset="1" style="stop-color:rgb(var(--g' + q.g + '-rgb));stop-opacity:1"/></linearGradient></defs>' +
           '<path class="nl-base" d="' + d + '"/><path class="nl" style="stroke:url(#' + id + ')" d="' + d + '"/>' +
-          '<circle class="ring" cx="' + ex + '" cy="' + ey + '" r="4" style="animation-delay:' + dl + 's"/><circle class="core" cx="' + ex + '" cy="' + ey + '" r="2.8"/>' +
+          '<circle class="ring" cx="' + ex + '" cy="' + ey + '" r="4" style="animation-delay:' + dl + 's"/><circle class="core g' + q.g + '" cx="' + ex + '" cy="' + ey + '" r="2.8"/>' +
           '<circle class="pkt" r="2"><animateMotion dur="2.2s" begin="' + dl + 's" repeatCount="indefinite" path="' + d + '"/></circle>';
       }).join('')).join('');
     }
@@ -3169,7 +3185,8 @@ function applyShadow() { rootEl.classList.toggle('noshadow', SET.shadow === fals
 bind('sShadow', 'shadow', applyShadow); applyShadow();
 /* v38: tema warna panel. iris = warna dari karakter (bawaan), teal = tampilan lama. Tambah tema = satu baris di sini + satu blok html[data-theme] di CSS. */
 const THEMES = [
-  { id: 'iris', name: 'Iris (bawaan)', alias: ['iris', 'default', 'bawaan', 'biru'] },
+  { id: 'hud', name: 'HUD Launcher (bawaan)', alias: ['hud', 'launcher', 'teal', 'cyan', 'futuristik', 'default', 'bawaan'] },
+  { id: 'iris', name: 'Iris (biru lama)', alias: ['iris', 'biru'] },
   { id: 'auto', name: 'Otomatis (ikut bulan)', alias: ['auto', 'otomatis', 'ikut bulan'] },
   { id: 'semi', name: 'Musim semi', alias: ['semi', 'spring', 'haru', 'sakura', 'pink'] },
   { id: 'panas', name: 'Musim panas', alias: ['panas', 'summer', 'natsu'] },
@@ -3179,7 +3196,7 @@ const THEMES = [
 ];
 // Otomatis: Mar-Mei semi, Jun-Agu panas, Sep-Nov gugur, Des-Feb dingin (hanya dihitung saat overlay dibuka atau tema diganti)
 function themeResolved() {
-  if (SET.theme !== 'auto') return SET.theme || 'iris';
+  if (SET.theme !== 'auto') return SET.theme || 'hud';
   const m = new Date().getMonth();
   return m >= 2 && m <= 4 ? 'semi' : m >= 5 && m <= 7 ? 'panas' : m >= 8 && m <= 10 ? 'gugur' : 'dingin';
 }
@@ -3224,7 +3241,7 @@ function applySeasonFx() {
   }
 }
 function applyTheme() {
-  if (!THEMES.some((t) => t.id === SET.theme)) SET.theme = 'iris';
+  if (!THEMES.some((t) => t.id === SET.theme)) SET.theme = 'hud';
   document.documentElement.dataset.theme = themeResolved();
   try { applySeasonFx(); } catch { /* abaikan */ }
   try { const sel = gid('sTheme'); if (sel) sel.value = SET.theme; } catch { /* abaikan */ }
@@ -5768,6 +5785,7 @@ const HELP = [
   '/sistem [nyala|mati]  monitor FPS, CPU, dan RAM langsung di pojok kiri atas (CPU / RAM hanya angka agregat dari sistem)',
   '/fps [nyala|mati]  angka FPS di dalam pil status layanan (V 9 H)',
   '/animasi [nama|daftar|stop]  cek animasi: panel daftar klip VRMA (klik untuk memutar, ulang, kecepatan, putar semua); /animasi nama memutar langsung',
+  '/gerakan [nama|daftar|semua|stop|lengan 0-1]  cek gerakan prosedural (kepala, mata, bahu, napas): daftar dan pemicunya, /gerakan nama memutar satu, semua = putar berurutan, lengan = kekuatan gerak lengan (bawaan 0)',
   '/aura [nyala|mati]  partikel dan cahaya tepi di sekitar karakter (otomatis mati saat tidur, fokus, atau kualitas hemat)',
   '/sapa [nyala|mati|sekarang]  sapaan sesuai waktu (pagi, siang, sore, malam, larut), sekali per waktu dengan kalimat tetap (bawaan mati; sekarang = coba satu sapaan untuk waktu ini)',
   '/jam [nyala|mati]  ucapkan jam sekarang (nyala/mati = ucapkan tiap jam)',
@@ -5833,6 +5851,26 @@ function slashCmd(text) {
       if (!k) { openChat(); logAdd('task', 'Tidak ada klip "' + q + '". Ketik /animasi daftar untuk melihat yang termuat.'); return true; }
       animAllTok++;
       if (!animForcePlay(k)) { openChat(); logAdd('task', 'Klip "' + k + '" belum bisa diputar (VRMA belum siap).'); }
+      return true;
+    }
+    case 'gerakan': case 'gesture': case 'gest': {
+      const q = String(arg || '').trim(), ql = q.toLowerCase();
+      if (!q || /^(daftar|list|ls)$/i.test(ql)) { openChat(); logAdd('task', gestReport()); return true; }
+      if (/^(stop|berhenti|henti)$/i.test(ql)) { gestStop(); openChat(); logAdd('task', 'Gerakan dihentikan.'); return true; }
+      if (/^(semua|all)$/i.test(ql)) { gestAll(); openChat(); logAdd('task', 'Memutar semua gerakan berurutan (' + Object.keys(GEST).length + '). /gerakan stop untuk berhenti.'); return true; }
+      const ma = ql.match(/^(lengan|arm)\s*(.*)$/);
+      if (ma) {
+        openChat();
+        if (ma[2] === '') { logAdd('task', 'Kekuatan gerak lengan: ' + ARM_GEST + ' (0 = mati, 1 = penuh). Ubah: /gerakan lengan 0.4. Hanya berlaku sampai overlay dimuat ulang.'); return true; }
+        const v = parseFloat(ma[2].replace(',', '.'));
+        if (!isFinite(v) || v < 0 || v > 1) { logAdd('err', 'Format: /gerakan lengan 0 sampai 1 (mis. 0.4).'); return true; }
+        window.setArmGest(v); logAdd('task', 'Kekuatan gerak lengan = ' + ARM_GEST + '. Coba /gerakan wave atau /gerakan think; kembalikan dengan /gerakan lengan 0.');
+        return true;
+      }
+      const names = Object.keys(GEST);
+      const k = names.find((n) => n.toLowerCase() === ql) || names.find((n) => n.toLowerCase().startsWith(ql)) || names.find((n) => n.toLowerCase().includes(ql));
+      if (!k) { openChat(); logAdd('task', 'Tidak ada gerakan "' + q + '". Ketik /gerakan daftar untuk melihat yang ada.'); return true; }
+      gestStop(); gestForcePlay(k);
       return true;
     }
     case 'aura': { const on = /^(nyala|on|ya)$/i.test(arg) ? true : /^(mati|off|tidak)$/i.test(arg) ? false : SET.aura === false; SET.aura = on; saveSet(); openChat(); logAdd('task', 'Aura karakter ' + (on ? 'menyala.' : 'dimatikan.')); return true; }
@@ -6246,6 +6284,7 @@ function palBuild() {
   for (const [id, label] of PAL_ACTS) all.push({ k: 'aksi', ic: id, n: label, d: '', run: () => palAct(id), key: label + ' ' + id });
   all.push({ k: 'aksi', ic: 'sys', n: 'Monitor sistem', d: 'FPS, CPU, dan RAM langsung', run: () => { sysSetMode(''); sysToggle(); }, key: 'monitor sistem cpu ram fps' });
   all.push({ k: 'aksi', ic: 'sys', n: 'Tampilkan FPS', d: 'frame per detik', run: () => fpsCmd(), key: 'fps frame rate kecepatan render' });
+  all.push({ k: 'aksi', ic: 'cmd', n: 'Cek gerakan', d: 'daftar gerakan prosedural (kepala, mata, bahu)', run: () => { openChat(); logAdd('task', gestReport()); }, key: 'gerakan gesture prosedural lengan' });
   all.push({ k: 'aksi', ic: 'cmd', n: 'Cek animasi', d: 'daftar klip VRMA, klik untuk memutar', run: () => animToggle(), key: 'animasi klip vrma gerakan cek tes' });
   all.push({ k: 'aksi', ic: 'aura', n: 'Aura karakter nyala / mati', d: 'partikel dan cahaya tepi', run: () => { SET.aura = SET.aura === false; saveSet(); }, key: 'aura partikel cahaya' });
   for (const c of getSlashCmds()) all.push({ k: 'perintah', ic: 'cmd', n: c.name, a: c.args, d: c.desc.split(/\s*[(;]\s*/)[0], run: () => palRunCmd(c), key: c.name + ' ' + (SLASH_ALIAS_OF[c.name] || []).join(' ') + ' ' + c.desc, use: slashUse[c.name] || 0 });
@@ -6329,18 +6368,28 @@ function sysDraw(cv, arr) {
   c.lineTo(pts[pts.length - 1][0], h); c.lineTo(pts[0][0], h); c.closePath();
   const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, acc + '55'); g.addColorStop(1, acc + '00'); c.fillStyle = g; c.fill();
 }
+// v114: cincin RAM (luar) + CPU (dalam). Panjang busur lewat stroke-dasharray, dianimasikan oleh transisi CSS.
+function ramRingSet(r) {
+  try {
+    const pc = (v) => Math.max(0, Math.min(100, Number(v) || 0)) / 100;
+    gid('rrArc').style.strokeDasharray = (pc(r.ram) * 301.6).toFixed(1) + ' 301.6';
+    gid('rrArc2').style.strokeDasharray = (pc(r.cpu) * 251.3).toFixed(1) + ' 251.3';
+    gid('rrCpu').textContent = 'CPU ' + Math.round(r.cpu) + '%';
+    gid('ramRing').classList.toggle('hot', r.ram >= 90);
+  } catch { /* abaikan */ }
+}
 async function sysPoll() {
   try {
     if (sysHud.classList.contains('fpsonly')) return;   // v108: mode /fps tidak butuh CPU / RAM
     if (!window.companion || typeof window.companion.sysStats !== 'function') { sysHud.querySelector('#sysUp').textContent = 'butuh main.js + preload.js baru'; return; }
     const r = await window.companion.sysStats(); if (!r || !r.ok) return;
     for (const [k, v] of [['cpu', r.cpu], ['ram', r.ram]]) { sysHist[k].push(v); if (sysHist[k].length > 40) sysHist[k].shift(); }
-    gid('sysCpu').textContent = Math.round(r.cpu) + '%'; gid('sysRam').textContent = Math.round(r.ram) + '%';
-    gid('sysCpu').style.color = r.cpu > 85 ? 'var(--danger)' : ''; gid('sysRam').style.color = r.ram > 90 ? 'var(--danger)' : '';
+    gid('sysCpu').textContent = Math.round(r.cpu) + '%'; gid('sysRam').textContent = Math.round(r.ram) + '%'; ramRingSet(r);
+    gid('sysCpu').style.color = r.cpu > 85 ? 'var(--danger)' : '';
     gid('sysMem').textContent = r.usedGB.toFixed(1) + ' / ' + r.totalGB.toFixed(0) + ' GB';
     const hh = Math.floor(r.uptime / 3600), mm = Math.floor((r.uptime % 3600) / 60);
     gid('sysUp').textContent = 'aktif ' + hh + 'j ' + mm + 'm';
-    sysDraw(gid('sysCpuC'), sysHist.cpu); sysDraw(gid('sysRamC'), sysHist.ram);
+    sysDraw(gid('sysCpuC'), sysHist.cpu);
   } catch { /* abaikan */ }
 }
 var sysToggle = function sysToggle(force) {
@@ -6563,6 +6612,40 @@ function animReport() {
   for (const n of names) { const c = clipLib[n]; lines.push(n + ' - ' + c.dur.toFixed(1) + ' dtk, ' + (c.tracks || '?') + ' trek, ' + (c.emo.length ? c.emo.join(',') : 'khusus') + (c.big ? ', besar' : '')); }
   if (clipMissing.length) lines.push('Tidak dimuat: ' + clipMissing.join(', '));
   lines.push('Putar: /animasi <nama>, atau /animasi untuk panelnya.');
+  return lines.join('\n');
+}
+// ---- /gerakan: cek gerakan prosedural (GEST). Beda dengan /animasi, yang mengecek klip .vrma ----
+let gestAllTok = 0;
+function gestUsers(name) {   // emosi dan jalur lain yang memakai gerakan ini
+  const u = [];
+  for (const [emo, arr] of Object.entries(GEST_BY_EMO)) if (arr.includes(name)) u.push(emo);
+  if (IDLE_GEST.includes(name)) u.push('idle');
+  return u;
+}
+function gestForcePlay(name) {   // putar sekarang juga; klip VRMA yang sedang jalan dihentikan supaya gerakannya terlihat
+  if (!GEST[name]) return false;
+  if (clipAct) { try { clipAct.action.stop(); } catch { /* abaikan */ } if (idleAction) idleAction.setEffectiveWeight(1); clipAct = null; }
+  playGesture(name);
+  return true;
+}
+function gestStop() { gestAllTok++; if (gest) { gest.t = Math.max(gest.t, gest.dur - 0.5); } }   // pudar keluar, bukan berhenti mendadak
+async function gestAll() {
+  const tok = ++gestAllTok;
+  for (const n of Object.keys(GEST)) {
+    if (tok !== gestAllTok) return;
+    if (!gestForcePlay(n)) continue;
+    const until = performance.now() + GEST[n].dur * 1000 + 400;
+    while (tok === gestAllTok && performance.now() < until) await animWait(120);
+    if (tok !== gestAllTok) return;
+    await animWait(500);
+  }
+}
+function gestReport() {
+  const names = Object.keys(GEST);
+  const lines = ['Gerakan prosedural (' + names.length + '):'];
+  for (const n of names) { const u = gestUsers(n); lines.push(n + ' - ' + GEST[n].dur.toFixed(1) + ' dtk, ' + (u.length ? u.join(',') : 'khusus (tidak acak)') + (/\b(armTo|armL|armR|both)\(/.test(String(GEST[n].fn)) ? ', memakai lengan' : '')); }
+  lines.push('Kekuatan gerak lengan: ' + ARM_GEST + (ARM_GEST === 0 ? ' (mati: hanya kepala, mata, bahu, badan yang bergerak)' : '') + '. Peluang gerak saat bicara: ' + GEST_CHANCE + ' (emosi kuat lebih sering lewat GATE.chance).');
+  lines.push('Putar: /gerakan <nama>, /gerakan semua, /gerakan stop, /gerakan lengan 0.4. Klip .vrma dicek lewat /animasi.');
   return lines.join('\n');
 }
 function animPlace() {

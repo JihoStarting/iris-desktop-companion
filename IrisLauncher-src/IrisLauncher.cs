@@ -24,9 +24,9 @@ using Microsoft.Win32;
 [assembly: AssemblyCopyright("Copyright (c) 2026 KangJiho. All rights reserved")]
 // SUMBER TUNGGAL VERSI: ubah tiga baris ini saja (AppInfo.Version dibaca dari AssemblyVersion saat berjalan).
 // Harus sama dengan tag rilis GitHub (mis. tag v1.4.0), kalau tidak tombol Update terus menawarkan update.
-[assembly: AssemblyInformationalVersion("1.4.0")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyInformationalVersion("1.4.1")]
+[assembly: AssemblyVersion("1.4.1.0")]
+[assembly: AssemblyFileVersion("1.4.1.0")]
 
 namespace IrisLauncher
 {
@@ -234,6 +234,7 @@ namespace IrisLauncher
         float ht;   // v1.4: 0..1, transisi hover yang halus
         System.Windows.Forms.Timer hAnim;
         Font skin;  // v1.4: font gaya cyberpunk (dibuat sekali per ukuran)
+        Font fitFont;   // v1.4.1: font yang dikecilkan otomatis bila teks tidak muat di tombol
 
         public RBtn()
         {
@@ -267,7 +268,23 @@ namespace IrisLauncher
         {
             if (disposing && hAnim != null) { hAnim.Dispose(); hAnim = null; }
             if (disposing && skin != null) { skin.Dispose(); skin = null; }
+            if (disposing && fitFont != null) { fitFont.Dispose(); fitFont = null; }
             base.Dispose(disposing);
+        }
+
+        // v1.4.1: kecilkan font (bukan memotong dengan "...") sampai seluruh teks muat di lebar tombol.
+        Font Fit(Graphics g, Font f, string s, int avail)
+        {
+            if (avail < 24 || string.IsNullOrEmpty(s)) return f;
+            int w = TextRenderer.MeasureText(g, s, f, new Size(100000, 1000), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+            if (w <= avail) return f;
+            float ns = Math.Max(6.5F, f.Size * avail / (float)w * 0.96F);
+            if (fitFont == null || Math.Abs(fitFont.Size - ns) > 0.05F || fitFont.FontFamily.Name != f.FontFamily.Name || fitFont.Style != f.Style)
+            {
+                if (fitFont != null) fitFont.Dispose();
+                fitFont = new Font(f.FontFamily, ns, f.Style);
+            }
+            return fitFont;
         }
 
         protected override void OnMouseEnter(EventArgs e) { Hover(true); base.OnMouseEnter(e); }
@@ -326,8 +343,9 @@ namespace IrisLauncher
                 if (skin == null || skin.Size != Font.Size) { if (skin != null) skin.Dispose(); skin = new Font(Theme.CyberFamily, Font.Size, FontStyle.Bold); }
                 tf = skin; tt = Text.ToUpperInvariant();
             }
+            tf = Fit(g, tf, tt, tr.Width - 10);
             TextRenderer.DrawText(g, tt, tf, tr, Enabled ? ForeColor : Theme.Dim,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         }
     }
 
@@ -1062,6 +1080,7 @@ namespace IrisLauncher
         CheckBox cbTray, cbXTray, cbWin, cbNotif, cbPulih, cbRotasi, cbHotkey, cbCekUpd;
         RadioButton rbSemua, rbSebagian, rbGpu, rbCpu;
         Label lblCek;
+        Panel body;   // v1.4.1: isi yang bisa digulir; tombol Simpan/Batal di panel bawah yang tetap terlihat
 
         public SettingsForm(Settings s)
         {
@@ -1071,54 +1090,58 @@ namespace IrisLauncher
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false; MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(600, 632);
+            ClientSize = new Size(640, 632);
             BackColor = Theme.Bg; ForeColor = Theme.Text;
             Font = new Font("Segoe UI", 9.5F);
             try { Icon = Res.AppIcon(); } catch { }
 
+            body = new Panel(); body.Dock = DockStyle.Fill; body.AutoScroll = true; body.BackColor = Theme.Bg;
+            Panel foot = new Panel(); foot.Dock = DockStyle.Bottom; foot.Height = 56; foot.BackColor = Theme.Bg;
+            Controls.Add(body); Controls.Add(foot);
+
             int y = 16;
-            Controls.Add(L("Folder proyek Iris (berisi server.py)", 20, y)); y += 24;
-            tbProyek = T(s.Proyek, 20, y, 440);
+            body.Controls.Add(L("Folder proyek Iris (berisi server.py)", 20, y)); y += 24;
+            tbProyek = T(s.Proyek, 20, y, 460); tbProyek.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             tbProyek.TextChanged += delegate { Cek(); };
-            Button bp = new RBtn(); bp.Text = "Pilih..."; bp.SetBounds(470, y - 1, 110, 28);
+            Button bp = new RBtn(); bp.Text = "Pilih..."; bp.SetBounds(490, y - 1, 110, 28); bp.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             Flat(bp, Theme.BtnDoctor); bp.Click += Pilih;
-            Controls.Add(tbProyek); Controls.Add(bp); y += 34;
-            lblCek = L("", 20, y); lblCek.AutoSize = false; lblCek.Size = new Size(560, 20); Controls.Add(lblCek); y += 34;
+            body.Controls.Add(tbProyek); body.Controls.Add(bp); y += 34;
+            lblCek = L("", 20, y); lblCek.AutoSize = false; lblCek.Size = new Size(580, 20); body.Controls.Add(lblCek); y += 34;
 
-            Controls.Add(L("Nama distro WSL", 20, y));
-            tbDistro = T(s.Distro, 300, y - 3, 280); Controls.Add(tbDistro); y += 36;
+            body.Controls.Add(L("Nama distro WSL", 20, y));
+            tbDistro = T(s.Distro, 300, y - 3, 300); body.Controls.Add(tbDistro); y += 36;
 
-            Controls.Add(L("Batas tunggu layanan (detik)", 20, y));
+            body.Controls.Add(L("Batas tunggu layanan (detik)", 20, y));
             nudTunggu = new NumericUpDown(); nudTunggu.Minimum = 10; nudTunggu.Maximum = 900;
             nudTunggu.Value = Math.Max(10, Math.Min(900, s.TungguDetik));
             nudTunggu.SetBounds(300, y - 3, 100, 28);
             nudTunggu.BackColor = Theme.Panel; nudTunggu.ForeColor = Theme.Text;
-            Controls.Add(nudTunggu); y += 40;
+            body.Controls.Add(nudTunggu); y += 40;
 
             cbPenjaga = C("Buka sesi penjaga WSL saat Start (supaya WSL tidak mati sendiri)", s.Penjaga, 20, y); y += 28;
             cbOverlay = C("Jalankan overlay Iris saat Start", s.Overlay, 20, y); y += 36;
 
             GroupBox g = new GroupBox(); g.Text = "Tombol Stop"; g.ForeColor = Theme.Muted;
-            g.SetBounds(20, y, 560, 84);
+            g.SetBounds(20, y, 580, 84);
             rbSemua = new RadioButton(); rbSemua.Text = "Matikan semuanya, termasuk WSL (RAM lepas)";
-            rbSemua.SetBounds(14, 24, 520, 24); rbSemua.ForeColor = Theme.Text; rbSemua.Checked = s.StopSemua;
+            rbSemua.SetBounds(14, 24, 548, 24); rbSemua.ForeColor = Theme.Text; rbSemua.Checked = s.StopSemua;
             rbSebagian = new RadioButton(); rbSebagian.Text = "Hanya overlay dan server.py (WSL dan Hermes tetap hidup)";
-            rbSebagian.SetBounds(14, 50, 520, 24); rbSebagian.ForeColor = Theme.Text; rbSebagian.Checked = !s.StopSemua;
-            g.Controls.Add(rbSemua); g.Controls.Add(rbSebagian); Controls.Add(g); y += 98;
+            rbSebagian.SetBounds(14, 50, 548, 24); rbSebagian.ForeColor = Theme.Text; rbSebagian.Checked = !s.StopSemua;
+            g.Controls.Add(rbSemua); g.Controls.Add(rbSebagian); body.Controls.Add(g); y += 98;
 
             GroupBox gv = new GroupBox(); gv.Text = "Mesin suara VOICEVOX (berlaku saat VOICEVOX dinyalakan berikutnya)"; gv.ForeColor = Theme.Muted;
-            gv.SetBounds(20, y, 560, 84);
+            gv.SetBounds(20, y, 580, 84);
             rbGpu = new RadioButton(); rbGpu.Text = "GPU (DirectML), lebih cepat; otomatis ke CPU bila GPU gagal";
-            rbGpu.SetBounds(14, 24, 520, 24); rbGpu.ForeColor = Theme.Text; rbGpu.Checked = s.VoiceGpu;
+            rbGpu.SetBounds(14, 24, 548, 24); rbGpu.ForeColor = Theme.Text; rbGpu.Checked = s.VoiceGpu;
             rbCpu = new RadioButton(); rbCpu.Text = "CPU saja, lebih hemat daya (tanpa --use_gpu)";
-            rbCpu.SetBounds(14, 50, 520, 24); rbCpu.ForeColor = Theme.Text; rbCpu.Checked = !s.VoiceGpu;
-            gv.Controls.Add(rbGpu); gv.Controls.Add(rbCpu); Controls.Add(gv); y += 98;
+            rbCpu.SetBounds(14, 50, 548, 24); rbCpu.ForeColor = Theme.Text; rbCpu.Checked = !s.VoiceGpu;
+            gv.Controls.Add(rbGpu); gv.Controls.Add(rbCpu); body.Controls.Add(gv); y += 98;
 
             cbKonfirm = C("Tanya konfirmasi sebelum mematikan (Stop dan Hermes)", s.KonfirmasiStop, 20, y); y += 28;
             cbAuto = C("Jalankan Start otomatis saat launcher dibuka", s.AutoStart, 20, y); y += 28;
             cbTutup = C("Saat launcher ditutup, matikan juga semua layanan Iris (sesuai pilihan Stop)", s.TutupMatikan, 20, y); y += 36;
 
-            Label hdr = L("Tray, notifikasi, dan otomatisasi", 20, y); hdr.ForeColor = Theme.Muted; Controls.Add(hdr); y += 26;
+            Label hdr = L("Tray, notifikasi, dan otomatisasi", 20, y); hdr.ForeColor = Theme.Muted; body.Controls.Add(hdr); y += 26;
             cbTray = C("Minimalkan ke tray (ikon dekat jam), bukan ke taskbar", s.MinimalKeTray, 20, y); y += 28;
             cbXTray = C("Tombol X hanya menyembunyikan ke tray (layanan tidak dimatikan)", s.TutupKeTray, 20, y); y += 28;
             cbWin = C("Buka launcher saat Windows menyala (langsung ke tray)", s.MulaiDenganWindows, 20, y); y += 28;
@@ -1128,23 +1151,22 @@ namespace IrisLauncher
             cbHotkey = C("Pintasan global Ctrl+Alt+I: tampilkan / sembunyikan launcher", s.Hotkey, 20, y); y += 28;
             cbCekUpd = C("Cek update komponen otomatis saat launcher dibuka (butuh internet)", s.CekUpdate, 20, y); y += 32;
 
-            Button ok = new RBtn(); ok.Text = "Simpan"; ok.SetBounds(360, y, 110, 34);
+            Button ok = new RBtn(); ok.Text = "Simpan"; ok.SetBounds(640 - 20 - 100 - 10 - 110, 11, 110, 34); ok.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             Flat(ok, Theme.BtnStart); ok.Click += Simpan;
-            Button cancel = new RBtn(); cancel.Text = "Batal"; cancel.SetBounds(480, y, 100, 34);
+            Button cancel = new RBtn(); cancel.Text = "Batal"; cancel.SetBounds(640 - 20 - 100, 11, 100, 34); cancel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             Flat(cancel, Theme.BtnDoctor); cancel.DialogResult = DialogResult.Cancel;
-            Controls.Add(ok); Controls.Add(cancel);
+            foot.Controls.Add(ok); foot.Controls.Add(cancel);
             AcceptButton = ok; CancelButton = cancel;
             Cek();
 
-            // Isi lebih panjang dari layar kecil: aktifkan gulir.
-            int contentH = y + 34 + 24;
+            // Isi lebih panjang dari layar kecil: bagian atas bisa digulir, tombol di bawah selalu terlihat.
+            int contentH = y + 12 + foot.Height;
             float sc = 1F;
             try { using (Graphics gr = CreateGraphics()) sc = gr.DpiX / 96F; } catch { }
             if (sc < 1F) sc = 1F;
             int maxH = (int)(Screen.PrimaryScreen.WorkingArea.Height / sc) - 100;   // tinggi layar dalam satuan 96 dpi
-            AutoScroll = true;
-            AutoScrollMinSize = new Size(0, contentH);
-            ClientSize = new Size(600, Math.Min(contentH, Math.Max(420, maxH)));
+            body.AutoScrollMinSize = new Size(0, y + 12);
+            ClientSize = new Size(640, Math.Min(contentH, Math.Max(420, maxH)));
         }
 
         // Pengaman terakhir: jangan pernah lebih tinggi dari area kerja layar (mis. layar kecil atau skala DPI besar).
@@ -1174,7 +1196,7 @@ namespace IrisLauncher
         CheckBox C(string t, bool v, int x, int y)
         {
             CheckBox c = new CheckBox(); c.Text = t; c.Checked = v; c.AutoSize = true;
-            c.Location = new Point(x, y); c.ForeColor = Theme.Text; Controls.Add(c); return c;
+            c.Location = new Point(x, y); c.ForeColor = Theme.Text; body.Controls.Add(c); return c;
         }
 
         static void Flat(Button b, Color c)
@@ -1922,6 +1944,233 @@ namespace IrisLauncher
         }
     }
 
+    // HUD (khusus tema cyber): cincin RAM di tengah, enam chip layanan di kiri dan kanan, dihubungkan garis neon yang mengalir.
+    // Chip tetap ServiceChip yang sama (klik kiri / kanan tidak berubah); panel ini hanya mengatur letaknya dan menggambar cincin.
+    class HudPanel : Control
+    {
+        ServiceChip[] chips;
+        int ramPct = -1, on, total = 6;
+        float ang, phase;
+        bool busy;
+        readonly System.Windows.Forms.Timer anim = new System.Windows.Forms.Timer();
+        Font bigFont, smallFont;   // v1.4.1: dibuat menurut ukuran cincin (satuan piksel) supaya tidak terpotong
+        float fontK = -1F;
+        static readonly Color[] Ident = new Color[] {
+            ColorTranslator.FromHtml("#22F0FF"), ColorTranslator.FromHtml("#FF4FD8"), ColorTranslator.FromHtml("#FFC43D"),
+            ColorTranslator.FromHtml("#5CFFB0"), ColorTranslator.FromHtml("#A78BFA"), ColorTranslator.FromHtml("#FF8A3D") };
+        static readonly float[] Ang = new float[] { 215F, 180F, 145F, -35F, 0F, 35F };
+
+        public bool Busy { get { return busy; } set { busy = value; } }
+
+        public HudPanel()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            BackColor = Theme.Bg;
+            anim.Interval = 50;
+            anim.Tick += delegate
+            {
+                Form fm = FindForm();
+                if (!Visible || fm == null || fm.WindowState == FormWindowState.Minimized || !fm.Visible) return;
+                ang = (ang + (busy ? 2.4F : 0.8F)) % 360F;
+                phase += 0.6F;
+                if (IsHandleCreated) Invalidate(Mid());
+            };
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (Visible) anim.Start(); else anim.Stop();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { anim.Dispose(); if (bigFont != null) bigFont.Dispose(); if (smallFont != null) smallFont.Dispose(); }
+            base.Dispose(disposing);
+        }
+
+        public void Attach(ServiceChip[] c)
+        {
+            chips = c;
+            for (int i = 0; i < c.Length; i++) { c[i].Dock = DockStyle.None; Controls.Add(c[i]); }
+            PlaceChips();
+        }
+
+        public void SetData(int ram, int onCount, int tot)
+        {
+            ramPct = ram; on = onCount; total = tot;
+            if (IsHandleCreated) Invalidate(Mid());
+        }
+
+        int Rad() { return Math.Max(30, Math.Min(Height / 2 - 6, 124)); }
+        int ChipW() { return Math.Max(140, Math.Min(240, Width / 2 - Rad() - 36)); }
+        Rectangle Mid() { int m = ChipW() + 14; return new Rectangle(m, 0, Math.Max(1, Width - 2 * m), Height); }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            PlaceChips();
+        }
+
+        void PlaceChips()
+        {
+            if (chips == null || Width < 50 || Height < 50) return;
+            int cw = ChipW();
+            int ch = Math.Max(30, Math.Min(66, (Height - 24) / 3 - 6));
+            int gap = Math.Max(4, (Height - 3 * ch) / 4);
+            for (int i = 0; i < chips.Length; i++)
+            {
+                int row = i % 3;
+                chips[i].SetBounds(i < 3 ? 14 : Width - 14 - cw, gap + row * (ch + gap), cw, ch);
+            }
+        }
+
+        static Color Mix(Color a, Color b, float t)
+        {
+            return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(Theme.Bg);
+            using (Pen gp = new Pen(Color.FromArgb(16, Theme.Accent), 1F))
+            {
+                int oy = (26 - (Top % 26)) % 26;   // sejajarkan dengan kisi di tabel utama
+                for (int gx = 0; gx < Width; gx += 26) g.DrawLine(gp, gx, 0, gx, Height);
+                for (int gy = oy; gy < Height; gy += 26) g.DrawLine(gp, 0, gy, Width, gy);
+            }
+            if (chips == null || Width < 300 || Height < 100) return;
+            try { DrawRing(g); DrawLinks(g); } catch { }
+        }
+
+        void DrawRing(Graphics g)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            int R = Rad();
+            float cx = Width / 2F, cy = Height / 2F, K = R / 170F;
+
+            // sapuan radar di belakang cincin (ekor memudar)
+            Rectangle rr = new Rectangle((int)(cx - R), (int)(cy - R), 2 * R, 2 * R);
+            float sw = ang * 5F;
+            for (int i = 0; i < 14; i++)
+                using (SolidBrush rb = new SolidBrush(Color.FromArgb(Math.Max(0, 46 - i * 3), Theme.Accent)))
+                    g.FillPie(rb, rr, sw - i * 5F - 5F, 5.6F);
+
+            // cincin tick luar (berputar pelan)
+            using (Pen major = new Pen(Color.FromArgb(200, 196, 181, 253), 2F))
+            using (Pen minor = new Pen(Color.FromArgb(120, 75, 61, 134), 1F))
+            {
+                for (int i = 0; i < 72; i++)
+                {
+                    double a = (i * 5F + ang) * Math.PI / 180.0;
+                    bool m = (i % 6) == 0;
+                    float r1 = (m ? 158F : 162F) * K, r2 = 170F * K;
+                    g.DrawLine(m ? major : minor,
+                        cx + (float)(r1 * Math.Cos(a)), cy + (float)(r1 * Math.Sin(a)),
+                        cx + (float)(r2 * Math.Cos(a)), cy + (float)(r2 * Math.Sin(a)));
+                }
+            }
+
+            // cincin titik-titik ungu
+            float rd = 146F * K;
+            using (Pen dp = new Pen(Color.FromArgb(120, 167, 139, 250), 1F))
+            {
+                dp.DashStyle = DashStyle.Dot;
+                g.DrawEllipse(dp, cx - rd, cy - rd, 2 * rd, 2 * rd);
+            }
+
+            // alur RAM + busur terisi (gradasi cyan ke magenta; amber ke merah bila RAM >= 90%)
+            float ra = 126F * K, rw = Math.Max(5F, 12F * K);
+            using (Pen bp = new Pen(Color.FromArgb(255, 42, 33, 70), rw))
+                g.DrawEllipse(bp, cx - ra, cy - ra, 2 * ra, 2 * ra);
+            float sweep = ramPct < 0 ? 0F : Math.Min(100, ramPct) * 3.6F;
+            if (sweep > 0.5F)
+            {
+                RectangleF ar = new RectangleF(cx - ra, cy - ra, 2 * ra, 2 * ra);
+                Color c1 = Theme.Accent, c2 = Theme.Line2;
+                if (ramPct >= 90) { c1 = Theme.Amber; c2 = Theme.Red; }
+                using (Pen glow = new Pen(Color.FromArgb(60, c1), rw + 8F))
+                {
+                    glow.StartCap = LineCap.Round; glow.EndCap = LineCap.Round;
+                    g.DrawArc(glow, ar, -90F, sweep);
+                }
+                int n = Math.Max(1, (int)(sweep / 4F));
+                float step = sweep / n;
+                for (int i = 0; i < n; i++)
+                    using (Pen sp = new Pen(Mix(c1, c2, (i + 0.5F) / n), rw))
+                        g.DrawArc(sp, ar, -90F + i * step, step + 0.8F);
+            }
+
+            // cincin orbit amber dengan satelit (berputar berlawanan arah)
+            float ro = 104F * K;
+            using (Pen op = new Pen(Color.FromArgb(150, Theme.Amber), 1F))
+            {
+                op.DashStyle = DashStyle.Custom; op.DashPattern = new float[] { 14F, 5F, 3F, 5F }; op.DashOffset = -ang * 0.5F;
+                g.DrawEllipse(op, cx - ro, cy - ro, 2 * ro, 2 * ro);
+            }
+            float oa = (float)((-ang * 3F - 90F) * Math.PI / 180.0);
+            float ox = cx + (float)(ro * Math.Cos(oa)), oy = cy + (float)(ro * Math.Sin(oa));
+            float dr = Math.Max(2.5F, 4.5F * K), dr2 = Math.Max(5F, 9F * K);
+            using (SolidBrush ob = new SolidBrush(Theme.Amber)) g.FillEllipse(ob, ox - dr, oy - dr, 2 * dr, 2 * dr);
+            using (Pen op2 = new Pen(Color.FromArgb(130, Theme.Amber), 1F)) g.DrawEllipse(op2, ox - dr2, oy - dr2, 2 * dr2, 2 * dr2);
+
+            // cakram dalam + teks tengah
+            float ri = 86F * K, rg = 60F * K;
+            using (SolidBrush ib = new SolidBrush(Theme.LogBg)) g.FillEllipse(ib, cx - ri, cy - ri, 2 * ri, 2 * ri);
+            using (SolidBrush gb = new SolidBrush(Color.FromArgb(30, Theme.Accent))) g.FillEllipse(gb, cx - rg, cy - rg, 2 * rg, 2 * rg);
+            using (Pen ip = new Pen(Color.FromArgb(150, Theme.Accent), 1F)) g.DrawEllipse(ip, cx - ri, cy - ri, 2 * ri, 2 * ri);
+
+            if (bigFont == null || Math.Abs(fontK - K) > 0.01F)
+            {
+                if (bigFont != null) bigFont.Dispose();
+                if (smallFont != null) smallFont.Dispose();
+                bigFont = new Font(Theme.CyberFamily, Math.Max(16F, 44F * K), FontStyle.Bold, GraphicsUnit.Pixel);
+                smallFont = new Font(Theme.CyberFamily, Math.Max(9F, 14F * K), FontStyle.Bold, GraphicsUnit.Pixel);
+                fontK = K;
+            }
+            TextFormatFlags tf = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.NoClipping;
+            string big = ramPct < 0 ? "--%" : ramPct + "%";
+            Color bigC = ramPct >= 90 ? Theme.Red : Theme.Text;
+            int bh = bigFont.Height, sh = smallFont.Height, gap = 2;
+            int block = bh + gap + sh + sh;
+            int top = (int)(cy - block / 2F);
+            int tw = (int)(2 * rg + 24 * K);   // lebar teks mengikuti cakram dalam
+            TextRenderer.DrawText(g, big, bigFont, new Rectangle((int)(cx - tw / 2F), top, tw, bh), bigC, tf);
+            TextRenderer.DrawText(g, "RAM SISTEM", smallFont, new Rectangle((int)(cx - tw / 2F), top + bh + gap, tw, sh), Theme.Accent, tf);
+            TextRenderer.DrawText(g, on + "/" + total + " HIDUP", smallFont, new Rectangle((int)(cx - tw / 2F), top + bh + gap + sh, tw, sh),
+                on > 0 ? Theme.Green : Theme.Muted, tf);
+        }
+
+        // garis neon dari tiap chip ke cincin; mengalir, warnanya mengikuti status chip
+        void DrawLinks(Graphics g)
+        {
+            float cx = Width / 2F, cy = Height / 2F, rd = 146F * Rad() / 170F;
+            for (int i = 0; i < chips.Length && i < 6; i++)
+            {
+                ServiceChip c = chips[i];
+                ChipState st = c.State;
+                bool left = i < 3;
+                float sx = left ? c.Right : c.Left;
+                float sy = c.Top + c.Height / 2F;
+                double a = Ang[i] * Math.PI / 180.0;
+                float tx = cx + (float)(rd * Math.Cos(a)), ty = cy + (float)(rd * Math.Sin(a));
+                Color lc = st == ChipState.Err ? Theme.Red : Ident[i];
+                int al = st == ChipState.On ? 215 : (st == ChipState.Busy ? ((((int)(phase / 4F)) % 2) == 0 ? 200 : 90) : (st == ChipState.Err ? 200 : 70));
+                using (Pen p = new Pen(Color.FromArgb(al, lc), 1.5F))
+                {
+                    p.DashStyle = DashStyle.Custom; p.DashPattern = new float[] { 3F, 3F }; p.DashOffset = left ? -phase : phase;
+                    g.DrawLines(p, new PointF[] { new PointF(sx, sy), new PointF(sx + (left ? 18F : -18F), sy), new PointF(tx, ty) });
+                }
+                using (SolidBrush b = new SolidBrush(Color.FromArgb(Math.Min(255, al + 20), lc)))
+                    g.FillEllipse(b, tx - 3.5F, ty - 3.5F, 7F, 7F);
+                if (st == ChipState.On)
+                    using (Pen hp = new Pen(Color.FromArgb(70, lc), 1F)) g.DrawEllipse(hp, tx - 7F, ty - 7F, 14F, 14F);
+            }
+        }
+    }
+
     class MainForm : Form
     {
         Settings cfg;
@@ -1944,11 +2193,16 @@ namespace IrisLauncher
         string[] chipTips;
         RichTextBox log;
         SummaryPill pill;
+        HudPanel hud;   // tema cyber: cincin RAM + chip layanan di sekelilingnya
+        static readonly int StatusH = Theme.Cyber ? 236 : 88;
+        static readonly int MinH = Theme.Cyber ? 640 : 540;
         static readonly Color LogBg = Theme.LogBg;
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
         static extern int SetWindowTheme(IntPtr hwnd, string app, string idlist);
         [DllImport("user32.dll")]
         static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
         const int WM_VSCROLL = 0x0115, SB_BOTTOM = 7;
         static readonly Regex LogAnsi = new Regex("\u001b\\[[0-9;?]*[ -/]*[@-~]|\u001b\\][^\u0007]*\u0007", RegexOptions.Compiled);
         static readonly Regex LogCtl = new Regex("[\\u0000-\\u0008\\u000B-\\u001F\\u007F]", RegexOptions.Compiled);
@@ -2040,7 +2294,7 @@ namespace IrisLauncher
         TableLayoutPanel mainTable;
         Control logTitleCtl, logWrapCtl;
         bool compact;
-        Size fullClient = new Size(800, 660);
+        Size fullClient = new Size(800, Theme.Cyber ? 740 : 660);
         System.Windows.Forms.Timer filterTimer;
         const int WM_SETREDRAW = 0x000B;
         Button btnPreset;
@@ -2085,8 +2339,8 @@ namespace IrisLauncher
             Text = "Iris Launcher " + AppInfo.Version;
             AutoScaleMode = AutoScaleMode.Dpi;
             AutoScaleDimensions = new SizeF(96F, 96F);
-            ClientSize = new Size(800, 660);
-            MinimumSize = new Size(720, 540);
+            ClientSize = new Size(800, Theme.Cyber ? 740 : 660);
+            MinimumSize = new Size(720, MinH);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Theme.Bg; ForeColor = Theme.Text;
             Font = new Font("Segoe UI", 9.5F);
@@ -2109,7 +2363,7 @@ namespace IrisLauncher
             t.Dock = DockStyle.Fill; t.ColumnCount = 1; t.RowCount = 6;
             t.BackColor = Theme.Bg; t.Padding = new Padding(0);
             t.RowStyles.Add(new RowStyle(SizeType.Absolute, 100));
-            t.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
+            t.RowStyles.Add(new RowStyle(SizeType.Absolute, StatusH));
             t.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
             t.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
             t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -2150,9 +2404,9 @@ namespace IrisLauncher
             lblRam = new Label(); lblRam.AutoSize = false; lblRam.Size = new Size(420, 20);
             lblRam.TextAlign = ContentAlignment.MiddleRight; lblRam.ForeColor = Theme.Muted;
             lblRam.Font = new Font("Segoe UI", 8.75F); lblRam.BackColor = Color.Transparent;
-            lblRam.Location = new Point(head.Width - 420 - 20, 70);
+            lblRam.Location = new Point(head.Width - 420 - 32, 68);
             head.Controls.Add(pb); head.Controls.Add(title); head.Controls.Add(sub); head.Controls.Add(btnSet); head.Controls.Add(pill); head.Controls.Add(lblRam);
-            head.Resize += delegate { btnSet.Left = head.Width - btnSet.Width - 20; pill.Left = btnSet.Left - pill.Width - 12; lblRam.Left = head.Width - lblRam.Width - 20; };
+            head.Resize += delegate { btnSet.Left = head.Width - btnSet.Width - 20; pill.Left = btnSet.Left - pill.Width - 12; lblRam.Left = head.Width - lblRam.Width - 32; };
             t.Controls.Add(head, 0, 0);
             foreach (Control hc in new Control[] { head, pb, title, sub })
                 hc.DoubleClick += delegate { SetCompact(!compact); };   // v1.4: klik ganda header = mode ringkas
@@ -2169,7 +2423,7 @@ namespace IrisLauncher
                 "server.py :8765 (Windows)", "Overlay Electron (Windows)" };
             for (int i = 0; i < 6; i++)
             {
-                ServiceChip c = new ServiceChip(); c.Title = ChipName[i]; c.Dock = DockStyle.Fill;
+                ServiceChip c = new ServiceChip(); c.Title = ChipName[i]; if (!Theme.Cyber) c.Dock = DockStyle.Fill;
                 c.Margin = new Padding(4); c.Caption = "Mati";
                 int idx = i;
                 // Control.Click ikut terpicu oleh klik kanan, jadi pakai MouseClick: kiri = nyalakan / matikan, kanan = menu (v1.4)
@@ -2179,14 +2433,19 @@ namespace IrisLauncher
                     else if (me.Button == MouseButtons.Right) ShowChipMenu(idx);
                 };
                 tip.SetToolTip(c, ChipTipText(idx));
-                chips[i] = c; st.Controls.Add(c, i, 0);
+                chips[i] = c; if (!Theme.Cyber) st.Controls.Add(c, i, 0);
             }
             Label hint = new Label(); hint.Dock = DockStyle.Top; hint.Height = 26;
             hint.Text = "Klik salah satu status untuk menyalakan atau mematikan hanya layanan itu. Klik kanan untuk restart / buka di browser.";
             hint.ForeColor = Theme.Muted; hint.Font = new Font("Segoe UI", 8.75F);
             hint.Padding = new Padding(16, 7, 0, 0);
-            stWrap.Controls.Add(st); stWrap.Controls.Add(hint);
-            t.Controls.Add(stWrap, 0, 1);
+            if (Theme.Cyber)
+            {
+                hud = new HudPanel(); hud.Dock = DockStyle.Fill; hud.Attach(chips);
+                tip.SetToolTip(hud, "Klik salah satu layanan untuk menyalakan atau mematikan hanya layanan itu. Klik kanan untuk restart / buka di browser.");
+                t.Controls.Add(hud, 0, 1);
+            }
+            else { stWrap.Controls.Add(st); stWrap.Controls.Add(hint); t.Controls.Add(stWrap, 0, 1); }
 
             // 3. tombol aksi
             TableLayoutPanel bp = new TableLayoutPanel(); bp.Dock = DockStyle.Fill; bp.ColumnCount = 6; bp.RowCount = 1;
@@ -2767,18 +3026,18 @@ namespace IrisLauncher
                     mainTable.RowStyles[3] = new RowStyle(SizeType.Absolute, 0F);
                     mainTable.RowStyles[4] = new RowStyle(SizeType.Absolute, 0F);
                     MinimumSize = new Size(720, 0);
-                    ClientSize = new Size(ClientSize.Width, 100 + 88 + 76 + 44);
+                    ClientSize = new Size(ClientSize.Width, 100 + StatusH + 76 + 44);
                     MinimumSize = new Size(720, Height);
                     MaximumSize = new Size(0, Height);
                 }
                 else
                 {
                     MaximumSize = Size.Empty;
-                    MinimumSize = new Size(720, 540);
+                    MinimumSize = new Size(720, MinH);
                     logTitleCtl.Visible = true; logWrapCtl.Visible = true;
                     mainTable.RowStyles[3] = new RowStyle(SizeType.Absolute, 28F);
                     mainTable.RowStyles[4] = new RowStyle(SizeType.Percent, 100F);
-                    ClientSize = new Size(ClientSize.Width, Math.Max(fullClient.Height, 500));
+                    ClientSize = new Size(ClientSize.Width, Math.Max(fullClient.Height, Theme.Cyber ? 600 : 500));
                 }
             }
             finally { mainTable.ResumeLayout(true); }
@@ -2946,12 +3205,12 @@ namespace IrisLauncher
         void BuildLogBar(Label host)
         {
             spark = new Sparkline(); spark.Size = new Size(84, 18);
-            Label ramTag = new Label(); ramTag.Text = "RAM"; ramTag.AutoSize = false; ramTag.Size = new Size(34, 18);
+            Label ramTag = new Label(); ramTag.Text = "RAM"; ramTag.AutoSize = false; ramTag.Size = new Size(42, 18);
             ramTag.TextAlign = ContentAlignment.MiddleRight; ramTag.ForeColor = Theme.Muted;
             ramTag.Font = new Font("Segoe UI", 8.25F); ramTag.BackColor = Theme.Bg;
             tip.SetToolTip(spark, "Riwayat RAM sistem akan muncul setelah beberapa pengecekan.");
 
-            btnProblems = new RBtn(); btnProblems.Text = "Masalah"; btnProblems.Size = new Size(74, 24);
+            btnProblems = new RBtn(); btnProblems.Text = "Masalah"; btnProblems.Size = new Size(90, 24);
             btnProblems.Font = new Font("Segoe UI", 8.5F);
             Style(btnProblems, Theme.BtnDoctor);
             btnProblems.Click += delegate
@@ -2962,12 +3221,13 @@ namespace IrisLauncher
             };
             tip.SetToolTip(btnProblems, "Tampilkan hanya baris peringatan dan galat (merah / kuning).");
 
-            Panel fbox = new Panel(); fbox.Size = new Size(160, 24); fbox.BackColor = Theme.Border; fbox.Padding = new Padding(1);
+            Panel fbox = new Panel(); fbox.Size = new Size(170, 24); fbox.BackColor = Theme.Border; fbox.Padding = new Padding(1);
             Panel finner = new Panel(); finner.Dock = DockStyle.Fill; finner.BackColor = LogBg; finner.Padding = new Padding(7, 3, 5, 0);
             txtFilter = new TextBox(); txtFilter.BorderStyle = BorderStyle.None; txtFilter.Dock = DockStyle.Fill;
             txtFilter.BackColor = LogBg; txtFilter.ForeColor = Theme.Text; txtFilter.Font = new Font("Segoe UI", 9F);
             finner.Controls.Add(txtFilter); fbox.Controls.Add(finner);
             tip.SetToolTip(txtFilter, "Cari di log (Ctrl+F). Esc untuk mengosongkan.");
+            txtFilter.HandleCreated += delegate { try { SendMessage(txtFilter.Handle, 0x1501, (IntPtr)1, "Cari log..."); } catch { } };   // teks petunjuk (EM_SETCUEBANNER)
             filterTimer = new System.Windows.Forms.Timer(); filterTimer.Interval = 220;
             filterTimer.Tick += delegate { filterTimer.Stop(); ApplyLogFilter(); };
             txtFilter.TextChanged += delegate { filterTimer.Stop(); filterTimer.Start(); };
@@ -2976,7 +3236,7 @@ namespace IrisLauncher
                 if (ke.KeyCode == Keys.Escape) { ke.SuppressKeyPress = true; ke.Handled = true; txtFilter.Text = ""; }
             };
 
-            lblLogCount = new Label(); lblLogCount.AutoSize = false; lblLogCount.Size = new Size(76, 18);
+            lblLogCount = new Label(); lblLogCount.AutoSize = false; lblLogCount.Size = new Size(84, 18);
             lblLogCount.TextAlign = ContentAlignment.MiddleRight; lblLogCount.ForeColor = Theme.Muted;
             lblLogCount.Font = new Font("Segoe UI", 8.25F); lblLogCount.BackColor = Theme.Bg;
 
@@ -3678,6 +3938,7 @@ namespace IrisLauncher
             }
             int cnt = 0; for (int k = 0; k < 6; k++) if (on[k]) cnt++;
             pill.SetCount(cnt, 6);
+            if (hud != null) hud.SetData(last.RamPct, cnt, 6);
             UpdateTray(cnt);
         }
 
@@ -3702,6 +3963,7 @@ namespace IrisLauncher
             btnUpdate.BackColor = b ? off : UpdColor(); btnBackup.BackColor = b ? off : Theme.BtnDoctor;
             btnCancel.Visible = b;
             if (headPanel != null) headPanel.Busy = b;
+            if (hud != null) hud.Busy = b;
             lblStatus.Set(b ? StatusKind.Busy : (status != null && status.IndexOf("peringatan", StringComparison.OrdinalIgnoreCase) >= 0 ? StatusKind.Warn : (string.IsNullOrEmpty(status) || status.StartsWith("Siap") ? StatusKind.Idle : StatusKind.Ok)), status);
             Cursor = b ? Cursors.AppStarting : Cursors.Default;
         }

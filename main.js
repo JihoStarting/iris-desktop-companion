@@ -741,7 +741,7 @@ let webElemCache = null;   // daftar elemen terakhir (dari webReadElements): {ur
    - Satu tugas adapter pada satu waktu, ada batas waktu, dan /web stop membatalkan. Log terminal hanya memuat nama aksi dan domain, tanpa teks yang diketik.
    - Jawaban dari situs adalah DATA (untrusted): renderer membungkusnya sebagai data dan mengirimnya sebagai chat biasa, bukan tugas agen. */
 const WEB_ACT_VERBS = new Set(['klik', 'click', 'isi', 'ketik', 'type', 'enter', 'tab', 'esc', 'gulir', 'scroll', 'tunggu', 'ya', 'tidak', 'stop', 'tanya', 'cari', 'putar', 'cek']);
-const WEB_SENSITIVE_RE = /\b(bayar|beli|checkout|buy|pay|purchase|order|hapus|delete|remove|kirim|submit|send|login|log in|sign in|masuk|konfirmasi|confirm|transfer)\b/i;
+const WEB_SENSITIVE_RE = /\b(bayar|beli|checkout|buy|pay|purchase|order|hapus|delete|remove|kirim|submit|send|login|log in|sign in|masuk|konfirmasi|confirm|transfer|daftar|register|sign up|signup|post|posting|publish|publikasikan|unggah|upload|setuju|agree|accept|terima|izinkan|allow|subscribe|langganan|berlangganan|block|blokir|unfollow)\b/i;
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 let webConfirm = null;
 let webStopAt = 0;      // waktu /web stop terakhir (menghentikan rangkaian beberapa akun)   // {until, desc, run}
@@ -765,6 +765,13 @@ return {tag:tag,type:type,text:t,editable:!!ed,secret:(type==='password'||/cc-|o
 const WEB_ACTIVE_JS = `(function(){try{var a=document.activeElement;if(!a||a===document.body)return{ed:false};
 var t=String((a.getAttribute&&a.getAttribute('type'))||'').toLowerCase(),ac=String((a.getAttribute&&a.getAttribute('autocomplete'))||'').toLowerCase();
 return{ed:!!(a.isContentEditable||/^(input|textarea)$/i.test(a.tagName)),secret:(t==='password'||/cc-|one-time-code|current-password|new-password/.test(ac))}}catch(e){return{ed:false}}})()`;
+const WEB_ENTER_JS = `(function(){try{var a=document.activeElement;if(!a||a===document.body)return{ed:false};
+var t=String((a.getAttribute&&a.getAttribute('type'))||'').toLowerCase(),ac=String((a.getAttribute&&a.getAttribute('autocomplete'))||'').toLowerCase();
+var f=a.form||(a.closest&&a.closest('form')),tag=a.tagName.toLowerCase();
+var tx=function(e){return String(e.innerText||e.value||e.getAttribute('aria-label')||'').replace(/\\s+/g,' ').trim().slice(0,60)};
+var lab='';if(f){var b=f.querySelector('button[type=submit],input[type=submit],button:not([type])');if(b)lab=tx(b);}
+var btn=(tag==='button'||tag==='a'||t==='submit'||a.getAttribute('role')==='button')?tx(a):'';
+return{ed:!!(a.isContentEditable||/^(input|textarea)$/i.test(a.tagName)),secret:(t==='password'||/cc-|one-time-code|current-password|new-password/.test(ac)),pw:!!(f&&f.querySelector('input[type=password]')),lab:lab,btn:btn}}catch(e){return{ed:false}}})()`;
 const webScrollJs = (dir) => `(function(){try{var d=${dir > 0 ? 1 : -1};var e=document.elementFromPoint(innerWidth/2,innerHeight/2);
 while(e&&e!==document.body&&e!==document.documentElement){var s=getComputedStyle(e);if(/(auto|scroll)/.test(s.overflowY)&&e.scrollHeight>e.clientHeight+4)break;e=e.parentElement}
 if(!e||e===document.body||e===document.documentElement)e=document.scrollingElement||document.documentElement;
@@ -1158,6 +1165,14 @@ async function webAct(verb, args) {
     }
     if (verb === 'enter' || verb === 'tab' || verb === 'esc') {
       try { wc.focus(); } catch { /* abaikan */ }
+      if (verb === 'enter') {   // Enter bisa mengirim form / menekan tombol yang sedang fokus: periksa seperti klik sensitif
+        let a = null; try { a = await withTimeout(wc.executeJavaScript(WEB_ENTER_JS), 3000); } catch { /* anggap tidak sensitif */ }
+        const why = !a ? '' : (a.secret || a.pw) ? 'form login / kolom sandi' : WEB_SENSITIVE_RE.test(a.lab || '') ? 'form "' + a.lab + '"' : WEB_SENSITIVE_RE.test(a.btn || '') ? 'tombol "' + a.btn + '"' : '';
+        if (why) {
+          webConfirm = { until: Date.now() + 30000, desc: 'enter (' + why + ')', run: async () => { try { wc.focus(); } catch { /* abaikan */ } webKey(wc, 'Enter'); webLog(wc, 'enter'); return { ok: true }; } };
+          return { ok: true, msg: '⚠ Enter di ' + why + ' tampak sensitif (kirim / bayar / hapus / login). Ketik /web ya dalam 30 detik untuk melanjutkan, atau /web tidak untuk batal.' };
+        }
+      }
       webKey(wc, verb === 'enter' ? 'Enter' : verb === 'tab' ? 'Tab' : 'Escape');
       webLog(wc, verb);
       return { ok: true };
@@ -2540,7 +2555,7 @@ app.whenReady().then(() => {
   // Layani file dari folder proyek lewat app://local/...
   // v91: daftar putih. Dulu seluruh folder proyek bisa dibaca halaman (app://local/.env, server.py, iris-history.json, iris-memory.json).
   // Sekarang hanya halaman utama, folder assets, dan modul three / @pixiv di node_modules; segmen berawalan titik atau bertanda ":" ditolak.
-  const APP_ALLOW_FILES = new Set(['/index.html', '/app.js', '/favicon.ico']);
+  const APP_ALLOW_FILES = new Set(['/index.html', '/app.js', '/ctx.js', '/favicon.ico']);   // v134: ctx.js = widget HUD
   const APP_ALLOW_DIRS = ['/assets/', '/node_modules/three/', '/node_modules/@pixiv/'];
   const appDenied = new Set();
   protocol.handle('app', (request) => {
@@ -2730,7 +2745,6 @@ function quitAll() {
   }).catch(() => { quitAsking = false; app.quit(); });
 }
 
-ipcMain.on('quit', (e) => { if (fromOverlay(e)) quitAll(); });
 
 /* ---------- v19: seret karakter langsung + saklar selalu-di-atas ----------
    Posisi jendela mengikuti kursor GLOBAL (bukan koordinat dari renderer), jadi tidak ada selisih walau jendela ikut bergerak.
@@ -2955,6 +2969,8 @@ ipcMain.handle('snip-region', (e, lang, repeat, opts) => {   // v90: Terjemah la
 });
 // v101: hanya jendela overlay (yang punya preload) boleh memanggil IPC yang menyentuh clipboard, berkas, atau program
 const fromOverlay = (e) => !!(win && !win.isDestroyed() && e && e.sender === win.webContents);
+// v134: Konteks & Widget HUD (cuaca, pembaca lagu / nama app aktif, kalender .ics). Gagal dimuat = fitur mati, overlay tetap jalan.
+try { require('./ctx-main.js')({ ipcMain, fromOverlay, getWin: () => win, spawn, PS_EXE }); } catch (e) { console.warn('ctx-main.js gagal dimuat:', e && e.message); }
 const WIN_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;   // nama perangkat Windows tidak boleh jadi nama berkas
 function safeBaseName(name, fallback, extRe) {
   let b = String(name || fallback).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(extRe, '').replace(/[. ]+$/g, '').slice(0, 80);
@@ -3159,8 +3175,8 @@ async function openLocalApp(name) {
   if (!target) return { ok: false, error: 'unknown-app' };
   try {
     if (/^https?:\/\//i.test(target)) { await shell.openExternal(target); return { ok: true }; }
+    if (RISKY_APP_EXT.test(target)) return { ok: false, error: 'jenis berkas skrip / pemasang tidak diizinkan di daftar aplikasi' };   // berlaku juga untuk nama polos (mis. x.appref-ms)
     if (/[\\/]/.test(target) || /\.[a-z0-9]{2,4}$/i.test(target)) {   // jalur file atau berkas
-      if (RISKY_APP_EXT.test(target)) return { ok: false, error: 'jenis berkas skrip / pemasang tidak diizinkan di daftar aplikasi' };
       const err = await shell.openPath(target);
       return err ? { ok: false, error: err } : { ok: true };
     }

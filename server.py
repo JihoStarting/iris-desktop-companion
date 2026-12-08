@@ -780,6 +780,8 @@ DEFAULT_DANGER_WORDS = [
     # Inggris dan perintah terminal (kata pendek, 4 huruf atau kurang, dicocokkan utuh)
     "delete", "remove", "erase", "wipe", "purge", "shred", "truncate", "overwrite", "rename", "move",
     "rm", "rmdir", "del", "mv", "kill", "taskkill", "sudo", "chmod", "chown", "mkfs", "diskpart", "regedit",
+    # tambahan hasil review: penghapusan lain, basis data, dan git yang merusak (kata pendek umum seperti "format" / "dd" sengaja tidak dipakai polos)
+    "unlink", "destroy", "hancurkan", "trash", "drop table", "drop database", "reset --hard", "git clean", "--force", "push -f", "dd if=", "dd of=",
 ]
 
 
@@ -800,6 +802,23 @@ def _danger_re(word: str) -> re.Pattern:
 
 
 DANGER_RES = [(w, _danger_re(w)) for w in DANGER_WORDS]
+
+# Tambahan hasil review: Hermes tidak menandai rm satu file atau find -delete, jadi untuk kata PENGHAPUS / PENIMPA kartu v34 tetap muncul
+# walau gerbang Hermes aktif (kata lain, mis. pindah / kill, tetap hanya lewat gerbang Hermes kecuali AGENT_CONFIRM_ALWAYS=1).
+# AGENT_CONFIRM_DESTRUCTIVE=0 mengembalikan perilaku v68 (satu kartu saja).
+CONFIRM_DESTRUCTIVE = os.getenv("AGENT_CONFIRM_DESTRUCTIVE", "1").strip().lower() not in ("0", "false", "off", "no")
+DESTRUCTIVE_WORDS = frozenset({
+    "hapus", "buang", "timpa", "menimpa", "kosongkan", "delete", "remove", "erase", "wipe", "purge", "shred", "truncate", "overwrite",
+    "rm", "rmdir", "del", "unlink", "destroy", "hancurkan", "trash", "mkfs", "diskpart",
+    "format disk", "format drive", "format partisi", "format flashdisk", "format usb",
+    "drop table", "drop database", "reset --hard", "git clean", "--force", "push -f", "dd if=", "dd of=",
+})
+print(f"[INFO] AGENT_CONFIRM_DESTRUCTIVE={'1 (kartu v34 untuk kata penghapus walau gerbang Hermes aktif)' if CONFIRM_DESTRUCTIVE else '0'}", flush=True)
+
+
+def destructive_hits(hits: list[str]) -> list[str]:
+    return [w for w in hits if w in DESTRUCTIVE_WORDS] if CONFIRM_DESTRUCTIVE else []
+
 EXPLAIN_MARK = "Pertanyaan: "   # penanda di akhir awalan "Mode jelaskan" yang dibuat overlay
 
 HERMES_SYSTEM = (
@@ -1174,7 +1193,7 @@ def origin_ok(origin: str | None) -> bool:
 
 
 def token_ok(supplied: str | None) -> bool:
-    """v28: True kalau COMPANION_TOKEN kosong (mode lama) atau token kiriman klien sama persis (dibandingkan konstan-waktu)."""
+    """v28: token kiriman klien harus sama persis dengan COMPANION_TOKEN (dibandingkan konstan-waktu). Kalau COMPANION_TOKEN kosong, hanya lolos bila COMPANION_ALLOW_NO_TOKEN=1."""
     if not COMPANION_TOKEN:
         return ALLOW_NO_TOKEN   # v102: tanpa token hanya lewat izin eksplisit (dulu selalu terbuka kalau tidak dijalankan lewat __main__)
     if len(COMPANION_TOKEN) < 16 and not ALLOW_NO_TOKEN:
@@ -4818,7 +4837,7 @@ async def ws_endpoint(ws: WebSocket):
                         agent_task = split_agent_request(text)
                         if agent_task and not has_att:
                             hits = danger_hits(agent_task)
-                            if hits and (CONFIRM_ALWAYS or not APPROVAL_ENABLED):   # v68: gerbang Hermes aktif = cukup satu kartu
+                            if hits and (CONFIRM_ALWAYS or not APPROVAL_ENABLED or destructive_hits(hits)):   # v68: gerbang Hermes aktif = cukup satu kartu, kecuali kata penghapus (lihat DESTRUCTIVE_WORDS)
                                 # v34: tahan dulu; yang sedang berjalan tidak diganggu sebelum pengguna menyetujui
                                 if len(agent_task) > CONFIRM_TASK_MAX:   # v103: kartu tidak boleh memotong; ekor tugas bisa berbahaya
                                     await safe_send(ws, {"type": "error", "message": "Tugas terlalu panjang untuk dikonfirmasi dengan aman. Pecah jadi tugas yang lebih pendek."})

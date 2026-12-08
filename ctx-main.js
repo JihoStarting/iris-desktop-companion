@@ -1,0 +1,275 @@
+// by: KangJiho
+// v134: sisi Electron untuk "Konteks & Widget HUD" (ctx.js di overlay).
+// Dipasang dari main.js lewat require('./ctx-main.js')({ ipcMain, fromOverlay, getWin, spawn, PS_EXE }).
+//
+// Yang dikerjakan di sini:
+//  1. ctx-weather  : cuaca dari Open-Meteo (tanpa kunci API). Hanya dua host yang boleh dihubungi; yang terkirim hanya nama kota ATAU koordinat.
+//  2. ctx-probe-set: satu proses PowerShell tahan lama yang tiap 3 detik melaporkan (a) NAMA PROGRAM jendela depan, dan (b) judul + artis + status
+//                    media yang sedang diputar (Windows media session). Dua-duanya opt-in dari overlay; dua-duanya mati = proses dimatikan.
+//                    Judul jendela dan isi jendela TIDAK dibaca.
+//  3. ctx-pick-ics : pilih file kalender .ics lewat dialog, dibaca di sini (tanpa jaringan). ctx-ics membaca ulang file yang SAMA (path tidak datang dari renderer).
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { app, net, dialog } = require('electron');
+
+const HOSTS = new Set(['api.open-meteo.com', 'geocoding-api.open-meteo.com']);
+const clean = (s, n) => String(s == null ? '' : s).replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+
+module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE }) {
+  if (process.platform !== 'win32') console.warn('ctx-main: pembaca app aktif dan media hanya untuk Windows; cuaca dan kalender tetap jalan.');
+  const send = (ch, payload) => { try { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send(ch, payload); } catch { /* abaikan */ } };
+
+  // ---------- 1. cuaca ----------
+  async function getJSON(u) {
+    const url = new URL(u);
+    if (url.protocol !== 'https:' || !HOSTS.has(url.hostname)) throw new Error('host ditolak');
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 8000);
+    try {
+      const r = await net.fetch(url.toString(), { signal: ctl.signal, redirect: 'error' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } finally { clearTimeout(t); }
+  }
+  let wxCache = { key: '', at: 0, data: null };
+  ipcMain.handle('ctx-weather', async (e, q) => {
+    if (!fromOverlay(e)) return { ok: false, error: 'ditolak' };
+    try {
+      q = q && typeof q === 'object' ? q : {};
+      let lat = Number(q.lat), lon = Number(q.lon), place = clean(q.place, 80);
+      const name = clean(q.name, 80);
+      if (name) {   // cari koordinat kota
+        const g = await getJSON('https://geocoding-api.open-meteo.com/v1/search?count=1&language=id&format=json&name=' + encodeURIComponent(name));
+        const r0 = g && Array.isArray(g.results) && g.results[0];
+        if (!r0) return { ok: false, error: 'kota "' + name + '" tidak ditemukan' };
+        lat = Number(r0.latitude); lon = Number(r0.longitude);
+        place = clean([r0.name, r0.admin1].filter(Boolean).join(', '), 80);
+      }
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return { ok: false, error: 'lokasi belum diatur' };
+      const key = lat.toFixed(2) + ',' + lon.toFixed(2);
+      if (!q.force && wxCache.key === key && Date.now() - wxCache.at < 15 * 60000 && wxCache.data) return { ok: true, place, lat, lon, data: wxCache.data, cached: true };
+      const d = await getJSON('https://api.open-meteo.com/v1/forecast?latitude=' + lat.toFixed(4) + '&longitude=' + lon.toFixed(4) +
+        '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
+        '&timezone=auto&forecast_days=5');
+      const c = d.current || {}, dy = d.daily || {};
+      const data = {
+        t: num(c.temperature_2m), feel: num(c.apparent_temperature), hum: num(c.relative_humidity_2m), code: num(c.weather_code), wind: num(c.wind_speed_10m), day: c.is_day === 0 ? 0 : 1,
+        days: (Array.isArray(dy.time) ? dy.time : []).slice(0, 5).map((x, i) => ({ d: clean(x, 10), code: num(dy.weather_code && dy.weather_code[i]), hi: num(dy.temperature_2m_max && dy.temperature_2m_max[i]), lo: num(dy.temperature_2m_min && dy.temperature_2m_min[i]), rain: num(dy.precipitation_probability_max && dy.precipitation_probability_max[i]) })),
+      };
+      wxCache = { key, at: Date.now(), data };
+      return { ok: true, place, lat, lon, data };
+    } catch (err) { return { ok: false, error: err && err.name === 'AbortError' ? 'koneksi lambat (timeout)' : 'gagal mengambil cuaca (' + clean(err && err.message, 60) + ')' }; }
+  });
+  const num = (x) => { x = Number(x); return Number.isFinite(x) ? Math.round(x * 10) / 10 : null; };
+
+  // ---------- 2. pembaca app aktif + media ----------
+  let probe = null, probeFlags = '', buf = '', last = { app: null, media: undefined };
+  function psScript(wantApp, wantMedia) {
+    const L = ['$ErrorActionPreference = "SilentlyContinue"', '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8'];
+    if (wantApp) L.push(
+      'Add-Type -TypeDefinition @"',
+      'using System; using System.Runtime.InteropServices;',
+      'public class IrisFg { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid); }',
+      '"@');
+    if (wantMedia) L.push(
+      'try {',
+      '  Add-Type -AssemblyName System.Runtime.WindowsRuntime',
+      '  $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq "AsTask" -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq \'IAsyncOperation\x601\' })[0]',
+      '  [void][Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]',
+      '  [void][Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]',
+      '  function Aw($op, $t) { $k = $asTask.MakeGenericMethod($t).Invoke($null, @($op)); [void]$k.Wait(3000); $k.Result }',
+      '  $mgr = Aw ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])',
+      '} catch { $mgr = $null }');
+    L.push('while ($true) {');
+    if (wantApp) L.push(
+      '  try { $h = [IrisFg]::GetForegroundWindow(); $p = [uint32]0; [void][IrisFg]::GetWindowThreadProcessId($h, [ref]$p); if ($p -gt 0) { $n = (Get-Process -Id $p).ProcessName; if ($n) { [Console]::Out.WriteLine("A|" + $n) } } } catch {}');
+    if (wantMedia) L.push(
+      '  if ($mgr) { try { $s = $mgr.GetCurrentSession(); if ($s) {',
+      '      $pr = Aw ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])',
+      '      $o = @{ t = [string]$pr.Title; a = [string]$pr.Artist; s = [string]$s.GetPlaybackInfo().PlaybackStatus; p = [string]$s.SourceAppUserModelId }',
+      '      [Console]::Out.WriteLine("M|" + ($o | ConvertTo-Json -Compress))',
+      '    } else { [Console]::Out.WriteLine("M|") } } catch {} }');
+    L.push('  [Console]::Out.Flush()', '  Start-Sleep -Seconds 3', '}');
+    return L.join('\n');
+  }
+  function onLine(line) {
+    if (line.startsWith('A|')) {
+      const n = line.slice(2).trim();
+      if (/^[\w .+\-]{1,60}$/.test(n) && n !== last.app) { last.app = n; send('ctx-probe', { app: n }); }
+    } else if (line.startsWith('M|')) {
+      const raw = line.slice(2).trim();
+      let m = null;
+      if (raw) { try { const o = JSON.parse(raw); if (o && (o.t || o.a)) m = { t: clean(o.t, 120), a: clean(o.a, 120), s: clean(o.s, 20), p: clean(o.p, 60) }; } catch { /* abaikan */ } }
+      const j = JSON.stringify(m);
+      if (j !== JSON.stringify(last.media)) { last.media = m; send('ctx-probe', { media: m, mediaSeen: true }); }
+    }
+  }
+  function probeStop() {
+    if (probe) { try { probe.kill(); } catch { /* abaikan */ } probe = null; }
+    probeFlags = ''; buf = ''; last = { app: null, media: undefined };
+  }
+  function probeStart(wantApp, wantMedia) {
+    const flags = (wantApp ? 'A' : '') + (wantMedia ? 'M' : '');
+    if (flags === probeFlags && probe) return;
+    probeStop();
+    if (!flags || process.platform !== 'win32') return;
+    const enc = Buffer.from(psScript(wantApp, wantMedia), 'utf16le').toString('base64');
+    let p;
+    try { p = spawn(PS_EXE, ['-NoProfile', '-NoLogo', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); }
+    catch { send('ctx-probe', { error: 'PowerShell tidak bisa dijalankan' }); return; }
+    probe = p; probeFlags = flags; buf = '';
+    p.stdout.setEncoding('utf8');
+    p.stdout.on('data', (c) => {
+      buf += c;
+      if (buf.length > 20000) buf = buf.slice(-2000);
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) { const ln = buf.slice(0, i).replace(/\r$/, ''); buf = buf.slice(i + 1); if (ln) onLine(ln); }
+    });
+    p.on('error', () => { if (probe === p) { probe = null; probeFlags = ''; } });
+    p.on('exit', () => { if (probe === p) { probe = null; probeFlags = ''; send('ctx-probe', { ended: true }); } });
+  }
+  ipcMain.on('ctx-probe-set', (e, f) => {
+    if (!fromOverlay(e)) return;
+    f = f && typeof f === 'object' ? f : {};
+    probeStart(f.app === true, f.media === true);
+  });
+  app.on('will-quit', probeStop);
+
+  // ---------- 3. kalender .ics ----------
+  const cfgFile = () => path.join(app.getPath('userData'), 'ctx-ics.json');
+  let icsPath = '';
+  try { const o = JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); if (o && typeof o.path === 'string') icsPath = o.path; } catch { /* belum ada */ }
+  const unfold = (t) => t.replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n[ \t]/g, '').split('\n');
+  function icsDate(val, params) {
+    // 20261208T140000Z (UTC) | 20261208T140000 (lokal / TZID, diperlakukan sebagai waktu lokal komputer) | 20261208 (seharian)
+    const m = String(val).match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/);
+    if (!m) return null;
+    const allDay = m[4] === undefined;
+    const at = m[7] ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) : new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)).getTime();
+    return { at, allDay: allDay || /VALUE=DATE(?!-)/.test(params || '') };
+  }
+  const unesc = (s) => String(s).replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1');
+  const DAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+  const parseByDay = (s) => { const m = /^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/.exec(s.trim()); return m ? { n: m[1] ? parseInt(m[1], 10) : 0, wd: DAYS.indexOf(m[2]) } : null; };
+  function parseICS(text, now) {
+    const lines = unfold(text), evs = [], out = [];
+    const lo = now - 86400000, hi = now + 30 * 86400000, loD = new Date(lo);
+    let ev = null, alarm = false;
+    for (const ln of lines) {
+      if (ln === 'BEGIN:VEVENT') { ev = {}; alarm = false; continue; }
+      if (ln === 'END:VEVENT') { if (ev) evs.push(ev); ev = null; continue; }
+      if (ln === 'BEGIN:VALARM') { alarm = true; continue; }   // SUMMARY di dalam VALARM bukan judul acara
+      if (ln === 'END:VALARM') { alarm = false; continue; }
+      if (alarm || !ev) continue;
+      const i = ln.indexOf(':'); if (i < 0) continue;
+      const head = ln.slice(0, i), val = ln.slice(i + 1), name = head.split(';')[0].toUpperCase(), params = head.slice(name.length);
+      if (name === 'SUMMARY') ev.title = val;
+      else if (name === 'DTSTART') ev.start = icsDate(val, params);
+      else if (name === 'DTEND') ev.end = icsDate(val, params);
+      else if (name === 'RRULE') ev.rrule = val;
+      else if (name === 'UID') ev.uid = val.trim();
+      else if (name === 'RECURRENCE-ID') ev.recId = icsDate(val.trim(), params);
+      else if (name === 'EXDATE') { ev.ex = ev.ex || new Set(); for (const v of val.split(',')) { const x = icsDate(v.trim(), params); if (x) ev.ex.add(x.at); } }
+      else if (name === 'STATUS' && /CANCELLED/i.test(val)) ev.cancel = true;
+    }
+    // RECURRENCE-ID: satu kemunculan diubah (atau dibatalkan) -> kemunculan asli di acara induk dibuang; versi ubahan tampil sebagai acara sendiri.
+    const moved = new Map();
+    for (const e of evs) if (e.uid && e.recId) { if (!moved.has(e.uid)) moved.set(e.uid, new Set()); moved.get(e.uid).add(e.recId.at); }
+
+    for (const e of evs) {
+      if (!e.start || e.cancel) continue;
+      const skip = new Set([...(e.ex || []), ...((!e.recId && e.uid && moved.get(e.uid)) || [])]);
+      const title = clean(unesc(e.title || '(tanpa judul)'), 80), dur = e.end && e.end.at > e.start.at ? e.end.at - e.start.at : 0;
+      const emit = (at) => { if (at >= lo && at <= hi && !skip.has(at) && out.length < 400) out.push({ at, end: dur ? at + dur : 0, title, allDay: !!e.start.allDay }); };
+      const r = e.rrule ? Object.fromEntries(e.rrule.split(';').map((kv) => kv.split('='))) : null;
+      const f = r && r.FREQ;
+      if (!/^(DAILY|WEEKLY|MONTHLY|YEARLY)$/.test(f || '')) { emit(e.start.at); continue; }
+
+      const iv = Math.max(1, parseInt(r.INTERVAL, 10) || 1), cnt = parseInt(r.COUNT, 10) || 0;
+      const until = r.UNTIL ? (icsDate(r.UNTIL, '') || {}).at : 0;
+      const b = new Date(e.start.at), H = b.getHours(), Mi = b.getMinutes(), S = b.getSeconds(), sy = b.getFullYear(), sm = b.getMonth(), sd = b.getDate();
+      const byday = r.BYDAY ? r.BYDAY.split(',').map(parseByDay).filter(Boolean) : null;
+      const bymd = r.BYMONTHDAY ? r.BYMONTHDAY.split(',').map(Number).filter((x) => x && Math.abs(x) <= 31) : null;
+      const bymon = r.BYMONTH ? r.BYMONTH.split(',').map((x) => Number(x) - 1).filter((x) => x >= 0 && x < 12).sort((p, q) => p - q) : null;
+      // Hari-hari yang cocok di satu bulan (urut naik). Tanggal yang tidak ada di bulan itu (31 Feb, 29 Feb non-kabisat) dilewati.
+      const daysOf = (y, m) => {
+        const dim = new Date(y, m + 1, 0).getDate();
+        const md = bymd && new Set(bymd.map((v) => (v > 0 ? v : dim + v + 1)));
+        let ds = [];
+        if (byday) {
+          for (const bd of byday) {
+            const all = []; for (let d = 1; d <= dim; d++) if (new Date(y, m, d).getDay() === bd.wd) all.push(d);
+            if (!bd.n) ds.push(...all); else { const d = bd.n > 0 ? all[bd.n - 1] : all[all.length + bd.n]; if (d) ds.push(d); }
+          }
+          if (md) ds = ds.filter((d) => md.has(d));
+        } else if (md) ds = [...md].filter((d) => d >= 1 && d <= dim);
+        else if (sd <= dim) ds = [sd];
+        return [...new Set(ds)].sort((p, q) => p - q);
+      };
+      let n = 0;
+      const take = (x) => {   // false = berhenti
+        if (x < e.start.at) return true;
+        n++;
+        if (cnt && n > cnt) return false;
+        if (until && x > until) return false;
+        if (x > hi) return false;
+        emit(x); return true;
+      };
+      // Lompat ke dekat jendela waktu; dengan COUNT harus dihitung dari awal.
+      const dayStep = (f === 'DAILY' ? 1 : 7) * iv * 86400000;
+      let k0 = 0;
+      if (!cnt) {
+        if (f === 'DAILY' || f === 'WEEKLY') k0 = Math.floor((lo - e.start.at) / dayStep) - 1;
+        else if (f === 'MONTHLY') k0 = Math.floor(((loD.getFullYear() * 12 + loD.getMonth()) - (sy * 12 + sm)) / iv) - 1;
+        else k0 = Math.floor((loD.getFullYear() - sy) / iv) - 1;
+        k0 = Math.max(0, k0);
+      }
+      const lim = k0 + (cnt ? 5000 : 800);
+      for (let k = k0; k < lim; k++) {
+        if (f === 'DAILY') {
+          if (!take(new Date(sy, sm, sd + k * iv, H, Mi, S).getTime())) break;
+        } else if (f === 'WEEKLY') {   // minggu ke-k; tiap hari BYDAY (atau hari awal) di minggu itu
+          const wk0 = new Date(sy, sm, sd - b.getDay() + k * 7 * iv, H, Mi, S);
+          const wds = [...new Set(byday ? byday.map((x) => x.wd) : [b.getDay()])].sort((p, q) => p - q);
+          let stop = false;
+          for (const wd of wds) if (!take(new Date(wk0.getFullYear(), wk0.getMonth(), wk0.getDate() + wd, H, Mi, S).getTime())) { stop = true; break; }
+          if (stop || wk0.getTime() > hi) break;
+        } else {
+          const months = f === 'MONTHLY' ? [new Date(sy, sm + k * iv, 1)] : (bymon || [sm]).map((m) => new Date(sy + k * iv, m, 1));
+          let stop = false;
+          for (const first of months) {
+            for (const d of daysOf(first.getFullYear(), first.getMonth())) if (!take(new Date(first.getFullYear(), first.getMonth(), d, H, Mi, S).getTime())) { stop = true; break; }
+            if (stop) break;
+          }
+          if (stop || months[0].getTime() > hi) break;
+        }
+      }
+    }
+    return out.sort((a, b) => a.at - b.at);
+  }
+  function readICS() {
+    if (!icsPath) return { ok: true, events: [], path: '' };
+    try {
+      const st = fs.statSync(icsPath);
+      if (!st.isFile() || st.size > 3 * 1024 * 1024) return { ok: false, error: 'file .ics terlalu besar atau bukan file' };
+      return { ok: true, events: parseICS(fs.readFileSync(icsPath, 'utf8'), Date.now()), path: path.basename(icsPath) };
+    } catch { return { ok: false, error: 'file .ics tidak bisa dibaca (dipindah atau dihapus?)' }; }
+  }
+  ipcMain.handle('ctx-pick-ics', async (e) => {
+    if (!fromOverlay(e)) return { ok: false, error: 'ditolak' };
+    try {
+      const w = getWin();
+      const r = await dialog.showOpenDialog(w && !w.isDestroyed() ? w : undefined, { title: 'Pilih file kalender (.ics)', properties: ['openFile'], filters: [{ name: 'Kalender', extensions: ['ics'] }] });
+      if (r.canceled || !r.filePaths[0]) return { ok: false, cancelled: true };
+      icsPath = r.filePaths[0];
+      try { fs.writeFileSync(cfgFile(), JSON.stringify({ path: icsPath })); } catch { /* abaikan */ }
+      return readICS();
+    } catch (err) { return { ok: false, error: clean(err && err.message, 80) }; }
+  });
+  ipcMain.handle('ctx-ics', (e, clear) => {
+    if (!fromOverlay(e)) return { ok: false, error: 'ditolak' };
+    if (clear === true) { icsPath = ''; try { fs.unlinkSync(cfgFile()); } catch { /* abaikan */ } return { ok: true, events: [], path: '' }; }
+    return readICS();
+  });
+};

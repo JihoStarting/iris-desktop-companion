@@ -70,3 +70,5 @@ rea_triage_single.py
 Downloads.lnk
 
 _cadangan/
+
+*.bak-*/
