@@ -52,6 +52,7 @@ EN_RE = re.compile(r"[A-Za-z]{2,}")
 LANGS = {
     "ja": {"ocr": "ja", "tess": "jpn", "re": JP_RE, "name": "Jepang"},
     "en": {"ocr": "en", "tess": "eng", "re": EN_RE, "name": "Inggris"},
+    "id": {"ocr": "id", "tess": "ind", "re": EN_RE, "name": "Indonesia"},   # v147: hanya untuk /ocr (ocr_text); terjemah layar tetap ja / en / auto
 }
 
 try:   # v101: batas piksel gambar masuk; dicek SEBELUM img.load() supaya gambar raksasa tidak menghabiskan RAM
@@ -1488,3 +1489,130 @@ async def translate_image(data_url: str, complete, lang: str = "ja", context: st
     text = "\n".join(drawable[i] for i in order)
     pairs = [(blocks[i].text, drawable[i]) for i in order]   # v126
     return Result(lang, await asyncio.to_thread(encode_data_url, out), len(blocks), len(drawable), ocr_name, text, dropped, truncated, n_cached, pairs)
+
+
+# ----------------------------------------------------------------------------
+# v147 (by: KangJiho): /ocr, teks polos dari foto atau tangkapan layar, tanpa terjemahan.
+# Memakai ulang ocr_lines (winocr dulu, lalu tesseract; pra-proses dan pass cadangan yang sama dengan terjemah layar).
+# Yang baru hanya penyusunan urutan baca: baris dikelompokkan per baris visual, lalu per paragraf.
+# ----------------------------------------------------------------------------
+_BULLET_RE = re.compile(r"^\s*(?:[\u2022\u00b7\u25aa\u25cf\u25e6*\-\u2013\u2014]|\d{1,3}[.)]|[A-Za-z][.)])\s+")
+OCR_MAX_CHARS = _env_num("IRIS_OCR_MAX_CHARS", 200_000, int, 1000)
+
+
+@dataclass
+class OcrText:
+    text: str
+    engine: str           # winocr / tesseract
+    lang: str             # bahasa OCR yang benar-benar dipakai (bisa beda dari permintaan: id jatuh ke en bila paket bahasa Indonesia belum ada)
+    lines: int            # jumlah baris visual yang terbaca
+    notes: list = field(default_factory=list)
+
+
+def _rows_from_lines(lines: list[Line]) -> list[tuple[int, int, str]]:
+    """Baris OCR (potongan per elemen) -> baris visual (y, tinggi, teks), urut atas ke bawah, kiri ke kanan.
+    Potongan yang pusat vertikalnya jatuh di dalam rentang baris yang sedang dibangun digabung; celah horizontal lebar
+    (> 2,5x tinggi baris) diberi tab, supaya kolom tabel dan label berjauhan tidak menyatu jadi satu kalimat."""
+    rows: list[dict] = []
+    for l in sorted(lines, key=lambda l: (l.y + l.h / 2, l.x)):
+        cy = l.y + l.h / 2
+        r = rows[-1] if rows else None
+        if r is not None and r["y"] <= cy <= r["y"] + r["h"]:
+            r["items"].append(l)
+            top, bot = min(r["y"], l.y), max(r["y"] + r["h"], l.y + l.h)
+            r["y"], r["h"] = top, bot - top
+        else:
+            rows.append({"y": l.y, "h": l.h, "items": [l]})
+    out: list[tuple[int, int, str]] = []
+    for r in rows:
+        items = sorted(r["items"], key=lambda l: l.x)
+        txt = ""
+        for i, l in enumerate(items):
+            t = l.text.strip()
+            if not t:
+                continue
+            if txt:
+                prev = items[i - 1]
+                gap = l.x - (prev.x + prev.w)
+                txt += "\t" if gap > 2.5 * max(1, r["h"]) else " "
+            txt += t
+        if txt:
+            out.append((r["y"], r["h"], txt))
+    return out
+
+
+def _reflow(rows: list[str]) -> str:
+    """Baris dalam satu paragraf disambung jadi kalimat mengalir. Baris bertab (tabel), butir daftar, dan baris sesudahnya
+    tidak disambung. Kata yang terpotong tanda hubung di ujung baris disatukan lagi (hanya huruf kecil sesudahnya)."""
+    out = ""
+    prev = ""
+    for r in rows:
+        if not out:
+            out = r
+        elif "\t" in r or "\t" in prev or _BULLET_RE.match(r):
+            out += "\n" + r
+        elif re.search(r"[A-Za-z\u00c0-\u024f]-$", out) and r[:1].islower():
+            out = out[:-1] + r
+        else:
+            out += " " + r
+        prev = r
+    return out
+
+
+def lines_to_text(lines: list[Line], keep_breaks: bool = False) -> str:
+    """Urutan baca: atas ke bawah. Jarak antar baris > 0,9x tinggi baris tipikal = paragraf baru (baris kosong).
+    keep_breaks=True mempertahankan pemenggalan baris asli (catatan, papan tulis, kode); bawaan menyambung baris dalam paragraf.
+    Batas: halaman dua kolom terbaca melintang (kolom kiri dan kanan selang-seling); potong per kolom dulu."""
+    rows = _rows_from_lines([l for l in lines if l.text and l.text.strip()])
+    if not rows:
+        return ""
+    hs = sorted(h for _, h, _ in rows)
+    med = hs[len(hs) // 2] or 1
+    paras: list[list[str]] = [[]]
+    last_bottom = None
+    for y, h, t in rows:
+        if last_bottom is not None and y - last_bottom > 0.9 * med:
+            paras.append([])
+        paras[-1].append(t)
+        last_bottom = y + h
+    parts = ["\n".join(p) if keep_breaks else _reflow(p) for p in paras if p]
+    return "\n\n".join(parts)
+
+
+def _bytes_to_data_url(raw: bytes) -> str:
+    mime = "image/png" if raw[:8] == b"\x89PNG\r\n\x1a\n" else "image/webp" if raw[:4] == b"RIFF" else "image/jpeg"
+    return "data:" + mime + ";base64," + base64.b64encode(raw).decode("ascii")
+
+
+async def ocr_text(image, lang: str = "id", keep_breaks: bool = False) -> OcrText:
+    """image: data URL atau bytes (JPEG / PNG / WEBP / BMP / GIF; format lain dinormalkan dulu oleh pemanggil, lihat iris_docs.prepare_page).
+    lang: id | en | ja. id memakai OCR Indonesia dan jatuh ke Inggris bila paket bahasa Indonesia belum terpasang (huruf Latin sama).
+    Melempar TranslateImageError: bad_image | ocr_missing | no_text."""
+    if lang not in LANGS:
+        lang = "id"
+    url = image if isinstance(image, str) else _bytes_to_data_url(bytes(image))
+    img = await asyncio.to_thread(decode_data_url, url)
+    notes: list[str] = []
+    last: TranslateImageError | None = None
+    used, lines, engine = lang, [], ""
+    for lg in ([lang, "en"] if lang == "id" else [lang]):
+        try:
+            lines, engine = await ocr_lines(img, lg)
+        except TranslateImageError as e:
+            if e.code != "ocr_missing":
+                raise
+            last = e
+            continue
+        used = lg
+        if lg != lang:
+            notes.append("OCR bahasa Indonesia belum terpasang (paket bahasa OCR Windows atau data 'ind' Tesseract), dipakai OCR Inggris; huruf Latinnya sama, tetapi kata berimbuhan bisa kurang akurat.")
+        break
+    else:
+        raise last or TranslateImageError("ocr_missing", "OCR belum siap.")
+    text = lines_to_text(lines, keep_breaks)
+    if not text.strip():
+        raise TranslateImageError("no_text", "Tidak ada teks yang terbaca di gambar ini.")
+    if len(text) > OCR_MAX_CHARS:
+        text = text[:OCR_MAX_CHARS]
+        notes.append("Teks dipotong di %d karakter (IRIS_OCR_MAX_CHARS)." % OCR_MAX_CHARS)
+    return OcrText(text, engine, used, len(lines), notes)

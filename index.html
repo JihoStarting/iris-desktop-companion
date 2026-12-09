@@ -1,12 +1,20 @@
 <!DOCTYPE html>
 <!-- AI Companion overlay - by: KangJiho -->
+<!-- v146: Live Header, batang pemindai di kepala panel chat saat agen bekerja (CSS saja) -->
+<!-- v145: Halo Core, cincin hologram reaktif di belakang karakter + sapuan kilau bubble (CSS + satu elemen #halo)-->
+<!-- v144: Aurora Edge, kaca berlapis + garis tepi bergradasi di bubble, panel chat, pesan, kartu, pil, scrollbar (CSS saja) -->
 <!-- v106: bayangan, tab palet, scrollbar bubble -->
 <!-- v104: Iris Aura + Command Palette + System Monitor di atas v103 -->
 <!-- v107: palet tidak lagi menutupi bar input -->
+<!-- v143: Hard Frame III, kartu konfirmasi dengan garis serong peringatan, thumbnail berbingkai, bidang alamat /chrome (CSS saja) -->
+<!-- v142: Hard Frame II, slider berpenggaris tick, kotak angka tegas, bubble bersudut tegas (CSS saja) -->
+<!-- v141: Hard Frame, panel chat bersudut potong miring, bar tidak lagi kapsul, pesan dan saklar bersudut tegas (CSS saja) -->
+<!-- v140: Neon Edge III, panel /chrome, pil akun / timer, daftar slash, pratinjau gambar, panel animasi, tombol (CSS saja; digabung dengan v139 Launcher Ring) -->
 <!-- v138: Neon Edge II, popover, kartu menu radial, HUD /sistem, pil status tugas (CSS saja) -->
 <!-- v137: Neon Edge, kontras setara Iris Launcher (fill gelap, tepi neon, kurung sudut dua warna), CSS saja -->
 <!-- v136: Standby Core, bubble ucapan, kotak chat kosong, pil status (CSS saja) -->
 <!-- v135: Cyber Skin, bar + chat, menu radial + palet, kartu widget HUD lebih futuristik (CSS saja) -->
+<!-- v139: Launcher Ring, cincin gauge tiga warna + kartu radial berkode warna (CSS + sedikit placeMind di app.js) -->
 <!-- v113: tema "hud" (palet Iris Launcher), bawaan baru -->
 <!-- v112: Holo Pop, perbaikan teks terpotong di Pengaturan dan menu (CSS saja) -->
 <!-- v109: Holo Deck, panel chat lebih futuristik (CSS saja) -->
@@ -1223,7 +1231,7 @@
   #palTabs button { border: 1px solid transparent; background: transparent; color: var(--ink-dim); font: 600 11px "Segoe UI", system-ui, sans-serif; padding: 4px 11px; border-radius: 999px; cursor: pointer; transition: all .15s; }
   #palTabs button:hover { color: var(--ink); background: rgba(var(--acc-rgb), .1); }
   #palTabs button.on { color: var(--ink); background: rgba(var(--acc-rgb), .22); border-color: rgba(var(--acc-rgb), .5); box-shadow: 0 0 12px -3px var(--glow); }
-  #palCount { margin-left: auto; font: 11px "Segoe UI", system-ui, sans-serif; color: var(--ink-dim); opacity: .8; }
+  #palCount { margin-left: auto; font: 11px "Segoe UI", system-ui, sans-serif; color: var(--ink-dim); }
   #palList { overflow-y: auto; padding: 4px 8px 8px; scrollbar-width: thin; scrollbar-color: rgba(var(--acc-rgb), .4) transparent; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 6px, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 6px, #000 calc(100% - 14px), transparent 100%); }
   .pg { font: 700 10px "Segoe UI", system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--acc-2); opacity: .75; padding: 10px 10px 4px; }
   .pi { position: relative; display: flex; align-items: center; gap: 12px; padding: 7px 10px; border-radius: 12px; cursor: pointer; color: var(--ink); font: 13px "Segoe UI", system-ui, sans-serif; animation: palRow .18s ease-out backwards; transition: background .12s; }
@@ -1861,12 +1869,278 @@
   html #status { border-radius: 4px; border-color: rgba(var(--acc-rgb), .7); font-family: "Bahnschrift", "Segoe UI", system-ui, sans-serif; letter-spacing: .04em;
     background: linear-gradient(180deg, color-mix(in srgb, rgb(var(--pt)) 42%, #02050b), color-mix(in srgb, rgb(var(--pb)) 34%, #02050b));
     clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+  /* ===== v139: "Launcher Ring". Overlay disamakan dengan bahasa visual Iris Launcher: cincin gauge tiga warna di sekeliling karakter (seperti cincin RAM) dan kartu radial
+     berkode warna per kelompok (alat = warna utama tema, tampilan / suara = magenta, sistem = warna kedua tema). Garis penghubung ikut warna kartunya.
+     SEMUA STATIS: tanpa animasi, tanpa filter glow, tanpa elemen bergerak (sesuai v108f: efek yang digambar ulang tiap frame di jendela transparan dibuang demi performa).
+     Cincin digambar placeMind() (app.js, kelas g-ticks / g-trk / g-dots / garc / dia). Warna ikut tema lewat token di bawah. ===== */
+  :root {
+    --k-a: var(--acc-rgb); --k-b: var(--acc2-rgb);   /* salinan tetap dari warna tema, supaya kartu bisa menukar acc <-> acc2 tanpa referensi melingkar */
+    --mag-rgb: 176, 124, 238;
+    --g1-rgb: var(--k-a); --g2-rgb: var(--mag-rgb); --g3-rgb: var(--k-b);
+  }
+  html[data-theme="semi"]   { --mag-rgb: 176, 108, 214; }
+  html[data-theme="panas"]  { --mag-rgb: 132, 132, 255; }
+  html[data-theme="gugur"]  { --mag-rgb: 236, 104, 122; }
+  html[data-theme="dingin"] { --mag-rgb: 128, 150, 255; }
+  html[data-theme="ungu"]   { --mag-rgb: 214, 112, 240; }
+  html[data-theme="hud"]    { --mag-rgb: 226, 74, 192; }   /* magenta kurung sudut Iris Launcher */
+
+  /* --- cincin gauge --- */
+  #menu.mind .mlines .g-ticks { fill: none; stroke: rgba(var(--acc-rgb), .5); stroke-width: 5; stroke-dasharray: 1 5.4; }
+  #menu.mind .mlines .g-dots { fill: none; stroke: rgba(var(--acc2-rgb), .55); stroke-width: 1.6; stroke-dasharray: .1 7.2; stroke-linecap: round; }
+  #menu.mind .mlines .g-trk { fill: none; stroke: rgba(var(--acc-rgb), .14); stroke-width: 4; }
+  #menu.mind .mlines .garc { fill: none; stroke-width: 4; stroke-linecap: butt; }
+  #menu.mind .mlines .garc.g1 { stroke: rgb(var(--g1-rgb)); }
+  #menu.mind .mlines .garc.g2 { stroke: rgb(var(--g2-rgb)); }
+  #menu.mind .mlines .garc.g3 { stroke: rgb(var(--g3-rgb)); }
+  #menu.mind .mlines .garc.dim { opacity: .45; }
+  #menu.mind .mlines .dia { fill: rgb(var(--acc2-rgb)); }
+  #menu.mind .mlines .hud { stroke-width: 1.6; stroke: rgba(var(--acc2-rgb), .75); }
+  #menu.mind .mlines .hud2 { stroke: rgba(var(--acc-rgb), .5); }
+  #menu.mind .mlines .hud3 { stroke: rgba(var(--acc-rgb), .3); }
+  #menu.mind .mlines .core.g1 { fill: rgb(var(--g1-rgb)); }
+  #menu.mind .mlines .core.g2 { fill: rgb(var(--g2-rgb)); }
+  #menu.mind .mlines .core.g3 { fill: rgb(var(--g3-rgb)); }
+  #menu.mind .mlines .ring { stroke: rgba(var(--acc2-rgb), .6); }
+
+  /* --- kartu radial berkode warna: tukar token warna di tingkat kartu (hexagon, tepi, kilau, LED ikut otomatis) --- */
+  #menu.mind .mi:is([data-act="mute"], [data-act="theme"], [data-act="outfit"]) { --acc-rgb: var(--mag-rgb); }
+  #menu.mind .mi:is([data-act="sleep"], [data-act="web"], [data-act="set"]) { --acc-rgb: var(--k-b); --acc2-rgb: var(--k-a); }
+  /* kartu dengan kelompok sendiri punya kilau atas satu warna dengan tepinya (bukan warna kedua) supaya kelompok terbaca sekilas */
+  #menu.mind .mi:is([data-act="mute"], [data-act="theme"], [data-act="outfit"], [data-act="sleep"], [data-act="web"], [data-act="set"]):not(:hover)::before { background: linear-gradient(90deg, transparent, rgb(var(--acc-rgb)), transparent); }
+  /* ===== v140: "Neon Edge III". Meratakan gaya v137-v138
+     ke sisa permukaan: panel /chrome (#webbar), pil akun (#webpill), pil timer, popup link, daftar slash, pratinjau gambar, panel Cek animasi, tombol .pill / .ib, tombol kirim, lampu koneksi.
+     Murni CSS, tanpa animasi baru (tidak ada yang berjalan terus), warna ikut tema (--acc-rgb / --acc2-rgb). Cincin HUD di belakang Iris sempat ada di sini lalu dibuang (terlalu besar dan menuhin layar). ===== */
+  html { --nx-a: color-mix(in srgb, rgb(var(--pt)) 42%, #02050b); --nx-b: color-mix(in srgb, rgb(var(--pb)) 34%, #02050b); --nx-font: "Bahnschrift", "Segoe UI", system-ui, sans-serif; }
+
+  /* --- panel chat: sudut dipertegas (dulu 18px bulat, bentrok dengan kurung sudut HUD dan bingkai ganda) --- */
+  html #log { border-radius: 4px; }
+  html #logHead { border-radius: 0; }
+
+  /* --- panel /chrome: bilah atas --- */
+  html #webbar { border-radius: 4px 4px 0 0; border-color: rgba(var(--acc-rgb), .75);
+    background:
+      linear-gradient(rgb(var(--acc2-rgb)), rgb(var(--acc2-rgb))) top left / 18px 2px no-repeat, linear-gradient(rgb(var(--acc2-rgb)), rgb(var(--acc2-rgb))) top left / 2px 18px no-repeat,
+      linear-gradient(rgb(var(--acc-rgb)), rgb(var(--acc-rgb))) top right / 18px 2px no-repeat, linear-gradient(rgb(var(--acc-rgb)), rgb(var(--acc-rgb))) top right / 2px 18px no-repeat,
+      repeating-linear-gradient(90deg, rgba(var(--acc-rgb), .5) 0 1px, transparent 1px 6px) left 44px bottom 13px / 22% 3px no-repeat,
+      repeating-linear-gradient(0deg, rgba(var(--acc-rgb), .04) 0 1px, transparent 1px 3px),
+      linear-gradient(180deg, var(--nx-a), var(--nx-b));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10), 0 -4px 16px rgba(0, 0, 0, .45); }
+  html #webbar button { border-radius: 3px; }
+  html #webbar button:hover { background: rgba(var(--acc-rgb), .2); box-shadow: inset 0 -2px 0 rgb(var(--acc2-rgb)); }
+  html #webbar button:focus-visible { outline: 2px solid rgb(var(--acc2-rgb)); outline-offset: -2px; }
+
+  /* --- pil akun /chrome, pil timer, popup link --- */
+  html #webpill, html #timerPill, html #linkPop { border-radius: 3px; border-color: rgba(var(--acc-rgb), .7); font-family: var(--nx-font); letter-spacing: .04em; font-variant-numeric: tabular-nums;
+    background: linear-gradient(180deg, var(--nx-a), var(--nx-b));
+    clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); }
+  html #webpill button { border-radius: 2px; }
+  html #webpill button:hover { background: rgba(var(--acc-rgb), .22); }
+  html #webpill button.on { background: rgba(var(--acc-rgb), .26); box-shadow: inset 0 -2px 0 rgb(var(--acc2-rgb)); }
+  html #timerPill #tTxt { color: rgb(var(--acc2-rgb)); font-weight: 700; }
+
+  /* --- daftar slash di atas bar --- */
+  html #slashPop { border-radius: 4px; border-color: rgba(var(--acc-rgb), .7); font-family: var(--nx-font);
+    background: repeating-linear-gradient(0deg, rgba(var(--acc-rgb), .04) 0 1px, transparent 1px 3px), linear-gradient(180deg, var(--nx-a), var(--nx-b));
+    clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 10px); }
+  html #slashPop .si { border-radius: 2px; }
+  html #slashPop .si.sel, html #slashPop .si:hover { background: linear-gradient(90deg, rgba(var(--acc-rgb), .3), rgba(var(--acc-rgb), .05) 75%, transparent); box-shadow: inset 3px 0 0 rgb(var(--acc2-rgb)); }
+  html #slashPop .n { color: rgb(var(--acc2-rgb)); }
+
+  /* --- pratinjau gambar dan panel Cek animasi --- */
+  html #imgView, html #animPanel { border-radius: 4px; border-color: rgba(var(--acc-rgb), .75); font-family: var(--nx-font);
+    background: repeating-linear-gradient(0deg, rgba(var(--acc-rgb), .04) 0 1px, transparent 1px 3px), linear-gradient(165deg, var(--nx-a), var(--nx-b));
+    clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); }
+  html #imgView img { border-radius: 2px; }
+  html #animPanel .ah b { letter-spacing: .16em; }
+  html #animPanel .ah b::before { content: "// "; letter-spacing: 0; color: rgb(var(--acc2-rgb)); }
+  html #animQ, html #animPanel .ac select, html #animPanel button.ab { border-radius: 2px; }
+  html #animList .ar { border-radius: 2px; }
+  html #animList .ar:hover { background: linear-gradient(90deg, rgba(var(--acc-rgb), .28), rgba(var(--acc-rgb), .04) 80%, transparent); box-shadow: inset 3px 0 0 rgb(var(--acc2-rgb)); }
+
+  /* --- tombol .pill dan .ib, tombol kirim, lampu koneksi --- */
+  html .pill { border-radius: 3px; border-color: rgba(var(--acc-rgb), .55); font-family: var(--nx-font); letter-spacing: .03em;
+    clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px); }
+  html .pill:hover { box-shadow: inset 0 -2px 0 rgb(var(--acc2-rgb)); }
+  html .ib { border-radius: 4px; }
+  html .ib:hover { box-shadow: inset 0 -2px 0 rgb(var(--acc2-rgb)); }
+  html #bar .send { border-radius: 3px; clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); box-shadow: none; }
+  html .pill:focus-visible, html #bar .send:focus-visible { clip-path: none; }
+  html #dot { width: 7px; height: 7px; border-radius: 1px; rotate: 45deg; }
+  /* ===== v141: "Hard Frame". Menyamakan bentuk panel chat, bar, pesan, dan saklar dengan kurung sudut HUD: sudut kanan-atas dan kiri-bawah panel chat dipotong miring (garis tepi miringnya digambar ::after),
+     bar tidak lagi berbentuk kapsul, pesan dan saklar bersudut tegas. Bingkai ganda (outline v137) dilepas karena akan terpotong clip-path. Murni CSS, statis, tanpa animasi baru. ===== */
+  html #log { border-radius: 0; outline: none; clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px)); }
+  html #log::before { border-radius: 0; }
+  html #log::after, html[data-theme] #log::after { inset: 0; opacity: 1; --c1: rgb(var(--acc2-rgb)); --c2: rgb(var(--acc-rgb)); --dg: rgba(var(--acc-rgb), .9);
+    background:
+      linear-gradient(var(--c1), var(--c1)) left 3px top 3px / 22px 2px no-repeat, linear-gradient(var(--c1), var(--c1)) left 3px top 3px / 2px 22px no-repeat,
+      linear-gradient(var(--c2), var(--c2)) right 3px bottom 3px / 22px 2px no-repeat, linear-gradient(var(--c2), var(--c2)) right 3px bottom 3px / 2px 22px no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .8px), var(--dg) calc(50% - .8px) calc(50% + .8px), transparent calc(50% + .8px)) right top / 18px 18px no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .8px), var(--dg) calc(50% - .8px) calc(50% + .8px), transparent calc(50% + .8px)) left bottom / 18px 18px no-repeat; }
+  html #logBody { box-shadow: inset 2px 0 0 rgba(var(--acc-rgb), .35); }
+  html .msg.iris, html .msg.user, html .msg.err, html .msg.task, html .msg.confirm { border-radius: 3px; }
+  html #bar { border-radius: 6px; }
+  html .sw input { border-radius: 2px; }
+  html .sw input::after { border-radius: 1px; }
+  /* ===== v142: "Hard Frame II". Lanjutan v141 ke kontrol di Pengaturan dan bubble ucapan: slider berpenggaris tick dengan kenop persegi panjang amber (bukan bulatan putih + glow), kotak angka / pilihan
+     bersudut tegas dengan garis amber saat fokus, bubble ucapan bersudut tegas dengan batang warna emosi di kirinya (glow bubble dilepas). Murni CSS, statis. ===== */
+  html .row input[type=range] { height: 8px; border-radius: 0;
+    background: repeating-linear-gradient(90deg, rgba(var(--acc-rgb), .7) 0 1px, transparent 1px 6px) 0 100% / 100% 4px no-repeat, linear-gradient(rgba(var(--acc-rgb), .5), rgba(var(--acc-rgb), .5)) 0 50% / 100% 1px no-repeat; }
+  html .row input[type=range]::-webkit-slider-thumb { width: 8px; height: 16px; border-radius: 1px; transform: none; background: rgb(var(--acc2-rgb)); border: 0; box-shadow: 0 0 0 1px rgba(2, 5, 11, .85); }
+  html .row input[type=range]::-webkit-slider-thumb:hover { transform: scaleY(1.2); }
+  html .num, html #setPop .num { border-radius: 2px; font-family: var(--nx-font); }
+  html .num:focus { box-shadow: inset 0 -2px 0 rgb(var(--acc2-rgb)), inset 0 1px 3px rgba(0, 0, 0, .35); }
+  html .pop h4 { letter-spacing: .2em; }
+  html #bubble { border-radius: 3px; box-shadow: inset 3px 0 0 var(--emo), 0 8px 24px rgba(0, 0, 0, .45); }
+  /* ===== v143: "Hard Frame III". Kartu konfirmasi /agen berbahaya (garis serong peringatan di tepi kiri, tombol Lanjut berisi amber saat disorot), thumbnail lampiran di chat (bingkai tipis berjarak),
+     bidang alamat panel /chrome (bukan kapsul), titik status panel jadi belah ketupat. Murni CSS, statis. ===== */
+  html .msg.confirm { padding-left: 16px; border-color: rgba(255, 196, 92, .7);
+    background: repeating-linear-gradient(135deg, rgba(255, 196, 92, .95) 0 4px, rgba(40, 28, 10, .95) 4px 8px) left top / 6px 100% no-repeat, linear-gradient(135deg, rgba(58, 42, 14, .95), rgba(34, 24, 8, .97)); }
+  html .msg.confirm .cap { letter-spacing: .14em; }
+  html .msg.confirm .pill.go { background: rgba(255, 196, 92, .12); }
+  html .msg.confirm .pill.go:hover { background: rgba(255, 196, 92, .32); box-shadow: inset 0 -2px 0 #ffc45c; }
+  html .msg img { border-radius: 2px; outline: 1px solid rgba(var(--acc-rgb), .5); outline-offset: 2px; margin: 7px 0 3px 3px; }
+  html #webbar .wtw { border-radius: 2px; background: rgba(var(--acc-rgb), .1); box-shadow: inset 0 -1px 0 rgba(var(--acc-rgb), .45); }
+  html #webbar .wdot { border-radius: 1px; rotate: 45deg; }
+
+  /* ===== v144: "Aurora Edge". Lapisan penyempurna di atas v143: kaca gelap berlapis (grid + garis pindai + sorot sudut), garis tepi atas bergradasi dua warna di bubble ucapan,
+     panel chat dengan grid dan cahaya sudut, kepala panel berpenggaris, pesan bergradasi dengan batang aksen, kartu menu bertipografi Bahnschrift, pil V 9 H bersudut potong, scrollbar bergradasi, kursor amber.
+     Murni CSS, STATIS (tanpa animasi / filter / backdrop-filter baru, sesuai catatan v108f dan v139: jendela transparan yang digambar ulang tiap frame itu mahal), warna ikut tema lewat --acc-rgb / --acc2-rgb.
+     Semua aturan berawalan html:root supaya menang atas lapisan lama tanpa !important. ===== */
+  html:root {
+    --au-a: color-mix(in srgb, rgb(var(--pt)) 40%, #02050b);
+    --au-b: color-mix(in srgb, rgb(var(--pb)) 30%, #02050b);
+    --au-hi: rgba(255, 255, 255, .13);
+    --au-grid: rgba(var(--acc-rgb), .055);
+    --au-font: "Bahnschrift", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+
+  /* --- bubble ucapan: kaca gelap, garis atas bergradasi, sorot sudut kiri-atas --- */
+  html:root #bubble:not(.error) { font-family: var(--au-font); border-color: rgba(var(--acc-rgb), .72);
+    background:
+      linear-gradient(90deg, transparent, rgb(var(--acc-rgb)) 16%, rgb(var(--acc2-rgb)) 84%, transparent) top left / 100% 1px no-repeat,
+      linear-gradient(rgba(var(--acc-rgb), .05) 1px, transparent 1px) 0 0 / 100% 4px,
+      radial-gradient(120% 90% at 0% 0%, rgba(var(--acc-rgb), .18), transparent 62%),
+      linear-gradient(160deg, var(--au-a), var(--au-b)); }
+  html:root #bubble:not(.error)::after { background: var(--au-b); }
+  html:root #bubble { box-shadow: inset 3px 0 0 var(--emo), inset 0 1px 0 var(--au-hi), inset 0 0 28px -14px rgba(var(--acc-rgb), .6), 0 10px 26px rgba(0, 0, 0, .5); }
+  html:root #bubble .id { text-shadow: 0 0 14px rgba(var(--acc-rgb), .28); letter-spacing: .01em; }
+  html:root #bubble .jp { color: color-mix(in srgb, var(--ink-dim) 70%, rgb(var(--acc2-rgb))); border-top-style: solid; border-top-color: rgba(var(--acc-rgb), .3); }
+  html:root #bubble .jp::before { color: rgb(var(--acc2-rgb)); opacity: 1; }
+
+  /* --- panel chat: grid halus, cahaya sudut dua warna, bingkai dalam bercahaya --- */
+  html:root #log { box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .55), inset 0 0 44px -16px rgba(var(--acc-rgb), .5), 0 18px 40px rgba(0, 0, 0, .6);
+    background:
+      linear-gradient(var(--au-grid) 1px, transparent 1px) 0 0 / 100% 22px,
+      linear-gradient(90deg, var(--au-grid) 1px, transparent 1px) 0 0 / 22px 100%,
+      radial-gradient(90% 55% at 100% 0%, rgba(var(--acc-rgb), .2), transparent 62%),
+      radial-gradient(80% 50% at 0% 100%, rgba(var(--acc2-rgb), .11), transparent 66%),
+      linear-gradient(180deg, var(--au-a), var(--au-b)); }
+  html:root #logHead { font-family: var(--au-font); border-bottom: 1px solid rgba(var(--acc-rgb), .5);
+    background:
+      repeating-linear-gradient(90deg, rgba(var(--acc-rgb), .4) 0 1px, transparent 1px 6px) left 0 bottom 0 / 100% 4px no-repeat,
+      linear-gradient(180deg, rgba(var(--acc-rgb), .18), rgba(var(--acc-rgb), .02)); }
+  html:root #logHead .title { letter-spacing: .3em; text-transform: uppercase; font-size: 12px; }
+  html:root #logHead .title b { color: rgb(var(--acc2-rgb)); text-shadow: 0 0 10px rgba(var(--acc2-rgb), .75); }
+
+  /* --- pesan: Iris = kaca dengan batang aksen tebal, pengguna = gradasi bercahaya --- */
+  html:root .msg { font-family: var(--au-font); }
+  html:root .msg.iris { border: 1px solid rgba(var(--acc-rgb), .35); border-left: 3px solid rgb(var(--acc-rgb));
+    background: linear-gradient(100deg, rgba(var(--acc-rgb), .15), rgba(var(--acc-rgb), .03) 55%), linear-gradient(180deg, var(--au-a), var(--au-b));
+    box-shadow: inset 0 1px 0 var(--au-hi), 0 4px 14px rgba(0, 0, 0, .35); }
+  html:root .msg.user { border: 1px solid rgba(255, 255, 255, .22);
+    background: linear-gradient(180deg, rgba(255, 255, 255, .14), transparent 42%), linear-gradient(135deg, var(--bub1), var(--bub2));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 0 18px -5px var(--bubsh); }
+
+  /* --- bar input: huruf, kursor amber, tombol kirim berisi gradasi (bingkai konik v103 tidak disentuh) --- */
+  html:root #input { font-family: var(--au-font); letter-spacing: .02em; caret-color: rgb(var(--acc2-rgb)); }
+  html:root #input::selection { background: rgba(var(--acc-rgb), .4); color: #fff; }
+  html:root #bar .send { color: var(--ink); background: linear-gradient(135deg, rgba(var(--acc-rgb), .42), rgba(var(--acc2-rgb), .26)); box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .6); }
+
+  /* --- kartu menu radial: tipografi dan sorot hover (bentuk, warna kelompok, dan cincin gauge tetap dari v139) --- */
+  html:root #menu.mind .mi { font-family: var(--au-font); letter-spacing: .05em; }
+  html:root #menu.mind .mi:hover { box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .55), inset 0 -18px 20px -14px rgba(var(--acc-rgb), .65), inset 0 0 0 80px rgba(2, 5, 11, .3); }
+
+  /* --- pil V 9 H dan pil status tugas --- */
+  html:root #conn { border-radius: 3px; font-family: var(--au-font); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; font-variant-numeric: tabular-nums;
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+  html:root #conn b::before { border-radius: 1px; rotate: 45deg; }
+  html:root #status .s { border-radius: 2px; background: rgba(var(--acc-rgb), .2); box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .45); letter-spacing: .06em; }
+
+  /* --- scrollbar bergradasi dua warna --- */
+  html:root #logBody { scrollbar-width: thin; scrollbar-color: rgba(var(--acc-rgb), .6) transparent; }
+  html:root :is(#logBody, #bubble .btext, .pop, #menu.open)::-webkit-scrollbar { width: 5px; }
+  html:root :is(#logBody, #bubble .btext, .pop, #menu.open)::-webkit-scrollbar-thumb { border-radius: 0; background: linear-gradient(180deg, rgb(var(--acc-rgb)), rgb(var(--acc2-rgb))); }
+  html:root :is(#logBody, #bubble .btext, .pop, #menu.open)::-webkit-scrollbar-track { background: rgba(var(--acc-rgb), .07); }
+
+  /* ===== v145: "Halo Core". Cincin hologram di belakang Iris (#halo, elemen pertama di dalam #char): cincin gauge bertanda, dua cincin putus-putus berputar berlawanan arah, busur terang, empat simpul orbit.
+     Reaktif: warna cincin mengikuti emosi bubble yang sedang tampil (:has), dan cincin kilat kecepatan tinggi menyala selama agen bekerja (#barWrap.busy). Bubble ucapan mendapat satu sapuan kilau saat muncul.
+     Hanya transform / opacity / stroke yang bergerak (tanpa filter, blur, atau backdrop-filter). Mati otomatis di mode hemat (.lite), mode fokus, sembunyi tepi, saat menu radial terbuka (cincin gauge menu mengambil alih),
+     dan saat "efek musim" di Pengaturan dimatikan (.nofx = saklar untuk menghentikan halo). Gerak dikurangi (prefers-reduced-motion) = cincin tetap diam. ===== */
+  #halo { position: absolute; left: -10px; top: calc(37% - 170px); width: 340px; height: 340px; z-index: -1; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .35s, visibility 0s .35s; --hc: var(--acc-rgb); }
+  #halo * { animation-play-state: paused; }
+  #halo svg { display: block; width: 100%; height: 100%; overflow: visible; -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 66%, transparent 96%); mask-image: linear-gradient(to bottom, #000 0, #000 66%, transparent 96%); }
+  #halo :is(circle, path) { fill: none; transition: stroke .6s ease, opacity .4s ease; }
+  #halo g { transform-box: view-box; transform-origin: 50% 50%; }
+  #halo .hh-tk circle { stroke: rgba(var(--hc), .24); stroke-width: 6; stroke-dasharray: 1 7; }
+  #halo .hh-a circle { stroke: rgba(var(--hc), .42); stroke-width: 1; stroke-dasharray: 2 9; }
+  #halo .hh-b circle { stroke: rgba(var(--acc2-rgb), .36); stroke-width: 1; stroke-dasharray: 46 12 6 12; }
+  #halo .hh-c path { stroke: rgba(var(--hc), .8); stroke-width: 2; }
+  #halo .hh-n circle { fill: rgb(var(--acc2-rgb)); opacity: .85; }
+  #halo .hh-busy path { stroke: rgb(var(--acc2-rgb)); stroke-width: 2; stroke-dasharray: 26 9 4 9; opacity: 0; }
+  #halo .hh-a { animation: haloSpin 70s linear infinite; }
+  #halo .hh-b { animation: haloSpin 48s linear infinite reverse; }
+  #halo .hh-c { animation: haloSpin 22s linear infinite; }
+  #halo .hh-n { animation: haloSpin 34s linear infinite reverse; }
+  #halo .hh-busy { animation: haloSpin 2.6s linear infinite; }
+  #root:has(#barWrap.busy) #halo .hh-busy path { opacity: .9; }
+  @keyframes haloSpin { to { transform: rotate(360deg); } }
+
+  /* warna cincin mengikuti emosi bubble yang sedang tampil */
+  #root:has(#bubble.show[data-emo="happy"]) #halo     { --hc: 240, 200, 110; }
+  #root:has(#bubble.show[data-emo="sad"]) #halo       { --hc: 143, 176, 255; }
+  #root:has(#bubble.show[data-emo="angry"]) #halo     { --hc: 255, 128, 128; }
+  #root:has(#bubble.show[data-emo="surprised"]) #halo { --hc: 255, 176, 102; }
+  #root:has(#bubble.show[data-emo="shy"]) #halo       { --hc: 255, 156, 199; }
+  #root:has(#bubble.show[data-emo="tease"]) #halo     { --hc: 201, 160, 255; }
+  #root:has(#bubble.show[data-emo="smug"]) #halo      { --hc: 95, 212, 200; }
+  #root:has(#bubble.show[data-emo="excited"]) #halo   { --hc: 255, 225, 77; }
+  #root:has(#bubble.show[data-emo="worried"]) #halo   { --hc: 127, 193, 217; }
+  #root:has(#bubble.show[data-emo="sleepy"]) #halo    { --hc: 154, 165, 200; }
+  #root:has(#bubble.show[data-emo="confused"]) #halo  { --hc: 185, 194, 122; }
+
+  /* mati / diam: hemat, fokus, sembunyi tepi, menu radial terbuka, efek dimatikan */
+  /* v145b: halo HANYA tampil saat panel chat (#log.open) terbuka; selain itu tersembunyi dan animasinya dijeda */
+  #root:not(.lite):not(.quiet):not(.peek):not(.nofx):not(:has(#menu.open)):has(#log.open) #halo { opacity: .9; visibility: visible; transition-delay: 0s; }
+  #root:not(.lite):not(.quiet):not(.peek):not(.nofx):not(:has(#menu.open)):has(#log.open) #halo * { animation-play-state: running; }
+  #root.lite #halo *, #root.nofx #halo *, #root.quiet #halo *, #root.peek #halo * { animation: none !important; }
+  @media (prefers-reduced-motion: reduce) { #halo * { animation: none !important; } }
+
+  /* sapuan kilau satu kali saat bubble muncul */
+  html:root #bubble.show:not(.error)::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(100deg, transparent 38%, rgba(var(--acc-rgb), .26) 50%, transparent 62%) 160% 0 / 260% 100% no-repeat;
+    animation: auSweep .75s ease-out .12s 1 both; }
+  @keyframes auSweep { from { background-position: 160% 0; } to { background-position: -60% 0; } }
+  #root.lite #bubble::before { animation: none !important; display: none; }
+  @media (prefers-reduced-motion: reduce) { #bubble::before { animation: none !important; display: none; } }
+
+  /* ===== v146: "Live Header". Saat agen bekerja dan panel chat terbuka, kepala panel menampilkan batang pemindai amber yang menyapu garis bawahnya (tanda "sedang memproses" yang terlihat tanpa menggulir),
+     dan bintang ✦ judul berganti ke warna kedua tema. Hanya transform yang bergerak; mati di mode hemat dan gerak-dikurangi. ===== */
+  html:root #logHead { clip-path: inset(0); }
+  html:root #logHead::before { content: ""; position: absolute; left: 0; bottom: 0; z-index: 2; width: 30%; height: 2px; pointer-events: none; opacity: 0; transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgb(var(--acc2-rgb)), transparent); transition: opacity .25s; }
+  #root:has(#barWrap.busy) #log.open #logHead::before { opacity: 1; animation: auLoad 1.5s cubic-bezier(.4, 0, .2, 1) infinite; }
+  #root:has(#barWrap.busy) #log.open #logHead .title b { color: rgb(var(--acc2-rgb)); }
+  @keyframes auLoad { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+  #root.lite #logHead::before { animation: none !important; opacity: 0 !important; }
+  @media (prefers-reduced-motion: reduce) { #logHead::before { animation: none !important; opacity: 0 !important; } }
 </style>
 </head>
 <body>
 <div id="root">
   <div id="season" aria-hidden="true"></div>
   <div id="char" class="interactive">
+    <div id="halo" aria-hidden="true"><svg viewBox="-170 -170 340 340"><g class="hh-tk"><circle r="160"/></g><g class="hh-a"><circle r="148"/></g><g class="hh-b"><circle r="130"/></g><g class="hh-c"><path d="M-118 0A118 118 0 0 1 0-118"/><path d="M118 0A118 118 0 0 1 0 118"/></g><g class="hh-n"><circle cx="0" cy="-160" r="3"/><circle cx="160" cy="0" r="3"/><circle cx="0" cy="160" r="3"/><circle cx="-160" cy="0" r="3"/></g><g class="hh-busy"><path d="M-104 0A104 104 0 0 1 104 0"/></g></svg></div>
     <div id="bubble" class="interactive" data-emo="neutral"><div class="who"><i></i>Iris</div><div class="btext"><div class="th" style="display:none"></div><div class="id"></div><div class="jp"></div></div></div>
   </div>
   <div id="timerPill" class="interactive"><span id="tTxt"></span><button id="tX" class="ib" title="Batalkan timer">✕</button></div>

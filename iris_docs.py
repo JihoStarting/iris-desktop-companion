@@ -1,0 +1,1681 @@
+# by: KangJiho
+"""Foto / gambar -> dokumen: PDF, Word (.docx), tambah ke .docx yang sudah ada, dan gabung PDF.
+
+Dipakai server.py lewat pesan WebSocket `make_doc` (dan `ocr` untuk make_text_docx / prepare_page, v147); modul ini TIDAK mengimpor apa pun dari server.py dan tidak menyentuh jaringan.
+Pemanggil (server.py) yang memvalidasi path (aturan lampiran yang sama dengan /rea dan lampiran file); modul ini hanya menerima BYTES.
+
+Dependensi:
+  - Pillow                  (wajib; sudah dipakai iris_translate_img.py)
+  - python-docx             (opsional; hanya untuk \"tambah ke .docx yang sudah ada\")
+  - pypdf                   (opsional; gabung PDF, v149: /pisah /rotasi /kompres /pdf2img)
+  - pypdfium2               (opsional, v149; /pdf2img merender halaman teks / vektor. Tanpanya hanya gambar tertanam yang diambil)
+  - pillow-heif             (opsional; foto HEIC dari iPhone)
+  - opencv-python-headless  (opsional; meluruskan foto kertas di mode scan, v148; v151: juga perataan cahaya dan deteksi putar). Tanpa ini mode scan tetap jalan, hanya tanpa langkah itu
+  - pytesseract + Tesseract (opsional, v151; PDF yang bisa dicari dan deteksi orientasi OSD)
+
+Pengaturan .env (semua opsional):
+  IRIS_DOC_MAX_PAGES=60     jumlah gambar maksimum per dokumen
+  IRIS_DOC_MAX_SIDE=2600    sisi terpanjang gambar (piksel) sebelum dikodekan ulang; foto 12 MP biasanya turun ke ukuran ini
+  IRIS_DOC_QUALITY=85       kualitas JPEG 1-95
+  IRIS_DOC_MAX_MB=40        batas ukuran hasil (MB)
+  IRIS_DOC_DESKEW=1         0 = mode scan tidak meluruskan foto (sama dengan /pdf scan tanpa-lurus)
+
+Mode gambar:
+  asli : warna apa adanya
+  scan : ala pemindai dokumen (abu-abu, kontras ditarik, latar putih dirapikan, ditajamkan); cocok untuk foto kertas / buku.
+         v148: bila OpenCV terpasang, foto kertas diluruskan dulu (tepi kertas dicari, lalu dipotong dan diluruskan perspektifnya;
+         bila tepinya tidak jelas, hanya kemiringan baris tulisan yang dikoreksi; bila tidak yakin, foto dibiarkan)
+
+  v151: scan-gray / scan-bw / scan-color = cahaya diratakan dulu (bagi dengan perkiraan latar: gradasi dan bayangan jari hilang), lalu abu-abu / hitam-putih / warna.
+         "scan" tetap tampilan lama. Di semua mode scan, foto yang terputar 90 / 180 derajat ditegakkan sebelum pelurusan (Tesseract OSD bila ada, kalau tidak
+         heuristik garis untuk huruf Latin; bila arah tidak pasti, dibiarkan dan diberi catatan). corners = sudut manual per gambar menggantikan deteksi otomatis.
+         build(..., searchable=True) memberi PDF lapisan teks tak terlihat (Tesseract, atau mesin OCR lain lewat ocr=fungsi(img, lang) -> [(teks, x0, y0, x1, y1)]).
+  IRIS_DOC_ORIENT=1         0 = jangan putar halaman otomatis
+  IRIS_DOC_OCR_MAX_PAGES=40 batas halaman yang diberi lapisan teks
+
+Ukuran halaman (PDF dan DOCX):
+  a4   : halaman A4, gambar dimuat utuh di tengah dengan margin; gambar yang lebih lebar dari tinggi memakai halaman mendatar (PDF)
+  asli : (PDF saja) halaman seukuran gambar, tanpa margin
+"""
+from __future__ import annotations
+
+import io
+import os
+import re
+import struct
+import zipfile
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from xml.sax.saxutils import escape as _xml_escape
+
+from PIL import Image, ImageFilter, ImageOps
+
+try:   # foto HEIC dari iPhone; tanpa ini HEIC ditolak dengan pesan jelas
+    import pillow_heif  # type: ignore
+    pillow_heif.register_heif_opener()
+    HEIC_OK = True
+except Exception:   # noqa: BLE001
+    HEIC_OK = False
+
+try:   # v148: pelurusan foto kertas; tanpa OpenCV mode scan tetap jalan tanpa langkah ini
+    import cv2  # type: ignore
+    import numpy as np  # type: ignore
+    CV_OK = True
+except Exception:   # noqa: BLE001
+    cv2 = np = None
+    CV_OK = False
+
+AUTHOR = "KangJiho"
+CREDIT = "by: KangJiho"
+
+
+def _env_int(name: str, default: int, lo: int, hi: int) -> int:
+    try:
+        return max(lo, min(hi, int(float(os.getenv(name, "") or default))))
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+MAX_PAGES = _env_int("IRIS_DOC_MAX_PAGES", 60, 1, 500)
+MAX_SIDE = _env_int("IRIS_DOC_MAX_SIDE", 2600, 600, 6000)
+QUALITY = _env_int("IRIS_DOC_QUALITY", 85, 30, 95)
+MAX_BYTES = _env_int("IRIS_DOC_MAX_MB", 40, 1, 500) * 1024 * 1024
+DESKEW = os.getenv("IRIS_DOC_DESKEW", "1").strip() != "0"
+MAX_PIXELS = 60_000_000   # batas piksel per gambar masuk; dicek SEBELUM decode supaya gambar raksasa tidak menghabiskan RAM
+ORIENT = os.getenv("IRIS_DOC_ORIENT", "1").strip() != "0"      # v151: deteksi putar 90/180 derajat di mode scan
+OCR_MAX_PAGES = _env_int("IRIS_DOC_OCR_MAX_PAGES", 40, 1, 500)   # v151: batas halaman untuk PDF yang bisa dicari
+SCAN_MODES = ("scan", "scan-gray", "scan-bw", "scan-color")   # v151: scan = abu-abu gaya lama; sisanya meratakan cahaya (bayangan hilang)
+MODES = ("asli",) + SCAN_MODES
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff"} | ({".heic", ".heif"} if HEIC_OK else set())
+
+
+class DocError(Exception):
+    """Galat yang pesannya boleh langsung ditampilkan ke pengguna."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code, self.message = code, message
+
+
+@dataclass
+class Page:
+    jpeg: bytes          # data JPEG siap tanam
+    w: int               # piksel
+    h: int
+    gray: bool = False
+    label: str = ""      # nama sumber (untuk pesan)
+    fix: str = ""        # v148: "persp" = tepi kertas diluruskan, "skew" = hanya kemiringan tulisan dikoreksi, "" = dibiarkan; v151: "manual" = sudut dari pengguna
+    turn: int = 0        # v151: halaman diputar sekian derajat (berlawanan arah jarum jam) oleh deteksi orientasi; 0 = tidak
+    how: str = ""        # v151: "osd" / "garis" = cara orientasi ditentukan; "ragu" = terlihat miring ke samping tapi arahnya tidak pasti (dibiarkan)
+    words: list = field(default_factory=list)   # v151: [(teks, x0, y0, x1, y1)] dalam piksel gambar halaman, untuk lapisan teks PDF
+
+
+@dataclass
+class Result:
+    data: bytes
+    ext: str             # ".pdf" / ".docx" (v149: juga ".zip" / ".jpg" / ".png" dari /pdf2img)
+    pages: int
+    skipped: list = field(default_factory=list)   # [(nama, alasan)]
+    info: list = field(default_factory=list)      # v148: catatan ramah untuk pengguna (hasil pelurusan, OpenCV belum ada)
+    straight: dict = field(default_factory=dict)  # v148: {"persp": n, "skew": n, "none": n}; kosong bila pelurusan tidak dijalankan
+
+
+# ----------------------------------------------------------------------------
+# Gambar -> halaman JPEG
+# ----------------------------------------------------------------------------
+# ----------------------------------------------------------------------------
+# v148: meluruskan foto kertas (butuh OpenCV; semua langkah aman-gagal: bila ragu, foto dibiarkan apa adanya)
+# ----------------------------------------------------------------------------
+DETECT_SIDE = 1000      # sisi terpanjang salinan kecil untuk mencari tepi kertas (cepat; hasilnya diskalakan balik ke gambar penuh)
+SKEW_MAX_DEG = 12.0     # kemiringan tulisan terbesar yang dikoreksi (lebih dari ini dianggap foto yang memang sengaja miring)
+SKEW_MIN_DEG = 0.4      # di bawah ini tidak diapa-apakan (menghindari pemutaran yang malah menimbulkan tepi putih)
+
+
+def _order_quad(pts):
+    """4 titik -> urutan kiri-atas, kanan-atas, kanan-bawah, kiri-bawah."""
+    pts = np.asarray(pts, dtype="float32").reshape(4, 2)
+    s = pts.sum(axis=1)
+    d = pts[:, 1] - pts[:, 0]
+    return np.array([pts[np.argmin(s)], pts[np.argmin(d)], pts[np.argmax(s)], pts[np.argmax(d)]], dtype="float32")
+
+
+def _corner_angles_ok(q) -> bool:
+    for i in range(4):
+        a, b, c = q[i - 1], q[i], q[(i + 1) % 4]
+        v1, v2 = a - b, c - b
+        n = float(np.linalg.norm(v1) * np.linalg.norm(v2))
+        if n < 1e-6:
+            return False
+        ang = float(np.degrees(np.arccos(max(-1.0, min(1.0, float(np.dot(v1, v2)) / n)))))
+        if not (62.0 <= ang <= 118.0):   # kertas yang difoto miring tetap mendekati siku-siku; di luar ini hampir pasti salah deteksi
+            return False
+    return True
+
+
+def _quad_ok(q, w: int, h: int) -> bool:
+    """Empat titik layak jadi tepi kertas: cukup besar, bukan seluruh bingkai, tidak terpotong tepi foto, sudutnya wajar."""
+    area = float(cv2.contourArea(q.reshape(-1, 1, 2)))
+    frame = float(w * h)
+    if area < 0.20 * frame or area > 0.97 * frame:
+        return False
+    m = max(2.0, 0.008 * min(w, h))
+    if not all(m <= x <= w - 1 - m and m <= y <= h - 1 - m for x, y in q):
+        return False   # kertas menyentuh tepi foto = sebagian terpotong; meluruskannya akan salah
+    edges = [float(np.linalg.norm(q[i] - q[(i + 1) % 4])) for i in range(4)]
+    if min(edges) < 0.15 * min(w, h):
+        return False
+    return _corner_angles_ok(q)
+
+
+def _edges_contrast_ok(gray, q) -> bool:
+    """Tepi kertas sungguhan = bagian dalam lebih terang daripada bagian luar di SETIAP sisi. Blok tulisan di dalam halaman (luar dan dalamnya sama putih)
+    atau sisi yang cuma kebetulan lurus tidak lolos. Contoh titik disampel di sepanjang tiap sisi, sedikit ke dalam dan sedikit ke luar."""
+    h, w = gray.shape[:2]
+    sm = cv2.blur(gray, (7, 7)).astype("int16")
+    c = q.mean(axis=0)
+    d = max(6.0, 0.012 * min(h, w))
+    for i in range(4):
+        a, b = q[i], q[(i + 1) % 4]
+        v = b - a
+        n = float(np.linalg.norm(v))
+        if n < 1.0:
+            return False
+        nrm = np.array([-v[1], v[0]], dtype="float32") / n
+        if float(np.dot(nrm, c - (a + b) / 2.0)) < 0:
+            nrm = -nrm   # nrm menunjuk ke dalam kertas
+        good = tot = 0
+        for t in np.linspace(0.1, 0.9, 25):
+            p0 = a + v * float(t)
+            xi, yi = p0 + nrm * d
+            xo, yo = p0 - nrm * d
+            if not (0 <= xi < w and 0 <= yi < h and 0 <= xo < w and 0 <= yo < h):
+                continue
+            tot += 1
+            if int(sm[int(yi), int(xi)]) - int(sm[int(yo), int(xo)]) >= 18:
+                good += 1
+        if tot < 10 or good / float(tot) < 0.55:
+            return False
+    return True
+
+
+def _quads_from_mask(mask, gray, w: int, h: int):
+    cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    for c in sorted(cnts, key=cv2.contourArea, reverse=True)[:3]:
+        if cv2.contourArea(c) < 0.20 * w * h:
+            break
+        hull = cv2.convexHull(c)
+        peri = cv2.arcLength(hull, True)
+        quad = None
+        for eps in (0.015, 0.02, 0.03, 0.045, 0.06):
+            ap = cv2.approxPolyDP(hull, eps * peri, True)
+            if len(ap) == 4:
+                quad = ap.reshape(4, 2).astype("float32")
+                break
+        if quad is None:   # bentuk membulat di sudut: pakai persegi panjang miring terkecil bila cukup penuh
+            rect = cv2.minAreaRect(hull)
+            ra = float(rect[1][0] * rect[1][1])
+            if ra > 0 and float(cv2.contourArea(hull)) / ra >= 0.90:
+                quad = cv2.boxPoints(rect).astype("float32")
+        if quad is not None:
+            q = _order_quad(quad)
+            if _quad_ok(q, w, h) and _edges_contrast_ok(gray, q):
+                yield q
+
+
+def _find_paper_quad(gray):
+    """gray = salinan kecil (uint8). Mengembalikan 4 titik tepi kertas (urut TL, TR, BR, BL) atau None."""
+    h, w = gray.shape[:2]
+    blur = cv2.GaussianBlur(gray, (7, 7), 0)
+    # Cara A: kertas lebih terang dari alasnya -> ambang Otsu, lubang tulisan ditutup.
+    _, m1 = cv2.threshold(blur, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    m1 = cv2.morphologyEx(m1, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8), iterations=2)
+    m1 = cv2.morphologyEx(m1, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8), iterations=1)
+    # Cara B: garis tepi (Canny) ditebalkan dan ditutup; berguna saat kertas dan alas hampir sama terang.
+    m2 = cv2.Canny(blur, 40, 120)
+    m2 = cv2.dilate(m2, np.ones((3, 3), np.uint8), iterations=2)
+    m2 = cv2.morphologyEx(m2, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8), iterations=3)
+    best, best_area = None, 0.0
+    for m in (m1, m2):
+        for q in _quads_from_mask(m, blur, w, h):
+            a = float(cv2.contourArea(q.reshape(-1, 1, 2)))
+            if a > best_area:
+                best, best_area = q, a
+            break   # kandidat terbesar yang lolos dari tiap cara sudah cukup
+    return best
+
+
+def _warp_to_quad(arr, q_full, shrink: float = 0.992):
+    """Potong dan luruskan perspektif: q_full = 4 titik di gambar penuh. Tepinya dipersempit sedikit supaya garis gelap tepi kertas tidak ikut."""
+    c = q_full.mean(axis=0)
+    q = c + (q_full - c) * shrink
+    tl, tr, br, bl = q
+    wd = int(round(max(np.linalg.norm(tr - tl), np.linalg.norm(br - bl))))
+    ht = int(round(max(np.linalg.norm(bl - tl), np.linalg.norm(br - tr))))
+    if wd < 200 or ht < 200 or not (0.35 <= wd / float(ht) <= 2.9):
+        return None
+    dst = np.array([[0, 0], [wd - 1, 0], [wd - 1, ht - 1], [0, ht - 1]], dtype="float32")
+    M = cv2.getPerspectiveTransform(q.astype("float32"), dst)
+    return cv2.warpPerspective(arr, M, (wd, ht), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+
+
+def _skew_angle(gray) -> float:
+    """Kemiringan baris tulisan (derajat; putar gambar sebesar nilai ini untuk meluruskannya) atau 0.0 bila tidak yakin.
+    Cara: biner 'tinta', putar beberapa sudut, pilih sudut yang membuat jumlah tinta per baris paling bergelombang (baris lurus = puncak tajam)."""
+    h, w = gray.shape[:2]
+    k = min(1.0, 900.0 / max(h, w))
+    g = cv2.resize(gray, (max(1, int(w * k)), max(1, int(h * k))), interpolation=cv2.INTER_AREA) if k < 1.0 else gray
+    g = cv2.GaussianBlur(g, (3, 3), 0)
+    bw = cv2.adaptiveThreshold(g, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 31, 15)
+    gh, gw = bw.shape
+    ink = float(np.count_nonzero(bw)) / float(gh * gw)
+    if not (0.004 <= ink <= 0.35):
+        return 0.0   # hampir kosong atau terlalu penuh: bukan halaman bertulisan
+    cx, cy = gw / 2.0, gh / 2.0
+    inner = np.zeros_like(bw)
+    inner[int(gh * 0.05):int(gh * 0.95), int(gw * 0.05):int(gw * 0.95)] = 255   # abaikan bingkai tepi yang bisa menipu skor
+
+    def score(a: float) -> float:
+        M = cv2.getRotationMatrix2D((cx, cy), a, 1.0)
+        r = cv2.warpAffine(bw, M, (gw, gh), flags=cv2.INTER_NEAREST, borderValue=0)
+        r = cv2.bitwise_and(r, cv2.warpAffine(inner, M, (gw, gh), flags=cv2.INTER_NEAREST, borderValue=0))
+        prof = r.sum(axis=1, dtype=np.float64) / 255.0
+        return float(np.var(prof))
+
+    base = score(0.0)
+    if base <= 0.0:
+        return 0.0
+    coarse = [a * 1.0 for a in range(-int(SKEW_MAX_DEG), int(SKEW_MAX_DEG) + 1)]
+    sc = {a: score(a) for a in coarse}
+    a0 = max(sc, key=sc.get)
+    fine = [a0 + d / 5.0 for d in range(-5, 6)]
+    sf = {a: score(a) for a in fine}
+    a1 = max(sf, key=sf.get)
+    if abs(a1) > SKEW_MAX_DEG - 0.01 and sf[a1] <= sc.get(float(round(a1)), 0.0):
+        return 0.0   # puncak ada di ujung rentang: tidak meyakinkan
+    if sf[a1] < base * 1.08:
+        return 0.0   # perbaikan terlalu kecil untuk dipercaya
+    return float(a1) if abs(a1) >= SKEW_MIN_DEG else 0.0
+
+
+def straighten_page(im: Image.Image):
+    """Foto kertas -> (gambar lurus, jenis). jenis: 'persp' = tepi kertas ketemu lalu dipotong dan diluruskan, 'skew' = hanya kemiringan
+    baris tulisan dikoreksi, '' = dibiarkan (tidak ada OpenCV, tidak yakin, atau memang sudah lurus). Tidak pernah melempar galat."""
+    if not (CV_OK and DESKEW):
+        return im, ""
+    try:
+        arr = np.asarray(im)
+        if arr.ndim == 3 and arr.shape[2] == 3:
+            gray = cv2.cvtColor(arr, cv2.COLOR_RGB2GRAY)
+        elif arr.ndim == 2:
+            gray = arr
+        else:
+            return im, ""
+        h, w = gray.shape[:2]
+        if min(h, w) < 300:
+            return im, ""   # terlalu kecil untuk dideteksi dengan andal
+        k = min(1.0, DETECT_SIDE / float(max(h, w)))
+        small = cv2.resize(gray, (max(1, int(w * k)), max(1, int(h * k))), interpolation=cv2.INTER_AREA) if k < 1.0 else gray
+        q = _find_paper_quad(small)
+        if q is not None:
+            out = _warp_to_quad(arr, q / k)
+            if out is not None:
+                return Image.fromarray(out), "persp"
+        ang = _skew_angle(gray)
+        if ang:
+            M = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), ang, 1.0)
+            white = 255 if arr.ndim == 2 else (255, 255, 255)
+            out = cv2.warpAffine(arr, M, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=white)
+            return Image.fromarray(out), "skew"
+    except Exception:   # noqa: BLE001
+        pass
+    return im, ""
+
+
+# ----------------------------------------------------------------------------
+# v151: tampilan pemindai (bayangan diratakan), orientasi 90/180, sudut manual
+# ----------------------------------------------------------------------------
+def _bg_estimate(chan):
+    """Perkiraan kecerahan latar kertas per piksel (uint8 2D). Goresan tulisan dihapus dengan dilasi (nilai maksimum), lalu diburamkan lebar,
+    jadi bayangan jari / gradasi cahaya ikut terukur tapi huruf tidak. Dihitung di salinan kecil supaya cepat."""
+    h, w = chan.shape[:2]
+    k = min(1.0, 640.0 / max(h, w))
+    s = cv2.resize(chan, (max(1, int(w * k)), max(1, int(h * k))), interpolation=cv2.INTER_AREA) if k < 1.0 else chan
+    r = max(3, int(round(min(s.shape[:2]) / 25.0))) | 1
+    s = cv2.dilate(s, np.ones((r, r), np.uint8))
+    kb = max(5, (min(s.shape[:2]) // 6) | 1)
+    s = cv2.GaussianBlur(s, (kb, kb), 0)
+    return cv2.resize(s, (w, h), interpolation=cv2.INTER_LINEAR)
+
+
+def _flatten_chan(chan):
+    """Bagi dengan latar: kertas jadi rata ~putih, tinta tetap gelap. uint8 -> uint8."""
+    bg = np.maximum(_bg_estimate(chan).astype("float32"), 40.0)   # lantai 40: kertas sangat gelap tidak meledak jadi putih
+    return np.clip(chan.astype("float32") / bg * 255.0, 0, 255).astype("uint8")
+
+
+def _scan_look(im: Image.Image) -> Image.Image:
+    """Efek pemindai gaya lama (mode 'scan'): abu-abu, kontras ditarik, latar kertas dipaksa mendekati putih, lalu ditajamkan sedikit."""
+    g = ImageOps.grayscale(im)
+    g = ImageOps.autocontrast(g, cutoff=2)
+    # Tarik titik putih: piksel di atas ~85% kecerahan dijadikan putih (bayangan tipis di kertas hilang), sisanya diregangkan.
+    lut = [0 if i < 20 else 255 if i > 217 else int((i - 20) * 255 / (217 - 20)) for i in range(256)]
+    g = g.point(lut)
+    return g.filter(ImageFilter.UnsharpMask(radius=1.4, percent=90, threshold=3))
+
+
+def _levels(chan, lo: int = 30, hi: int = 235):
+    lut = np.array([0 if i < lo else 255 if i > hi else int((i - lo) * 255 / float(hi - lo)) for i in range(256)], dtype="uint8")
+    return cv2.LUT(chan, lut)
+
+
+def _scan_look_v2(im: Image.Image, mode: str) -> Image.Image:
+    """scan-gray / scan-bw / scan-color: cahaya diratakan dulu (bayangan, gradasi, dan sebagian bayangan jari hilang). Tanpa OpenCV jatuh ke tampilan lama."""
+    if not CV_OK:
+        g = _scan_look(im)
+        if mode == "scan-bw":
+            g = g.point(lambda v: 255 if v > 150 else 0)
+        elif mode == "scan-color":
+            return ImageOps.autocontrast(im.convert("RGB"), cutoff=1)
+        return g
+    arr = np.asarray(im.convert("RGB"))
+    if mode == "scan-color":
+        lab = cv2.cvtColor(arr, cv2.COLOR_RGB2LAB)
+        L = _levels(_flatten_chan(lab[:, :, 0]), 25, 232)
+        w = np.clip((L.astype("float32") - 215.0) / 30.0, 0.0, 1.0) * 0.85   # makin terang makin dibuat netral: kertas jadi putih, tinta berwarna tetap
+        for c in (1, 2):
+            lab[:, :, c] = (lab[:, :, c].astype("float32") * (1.0 - w) + 128.0 * w).astype("uint8")
+        lab[:, :, 0] = L
+        return Image.fromarray(cv2.cvtColor(lab, cv2.COLOR_LAB2RGB))
+    gray = cv2.cvtColor(arr, cv2.COLOR_RGB2GRAY)
+    flat = _flatten_chan(gray)
+    if mode == "scan-bw":
+        t, _ = cv2.threshold(cv2.GaussianBlur(flat, (3, 3), 0), 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        t = max(90.0, min(200.0, t))   # Otsu pada halaman hampir kosong bisa ekstrem; jepit ke rentang waras
+        _, bw = cv2.threshold(flat, t, 255, cv2.THRESH_BINARY)
+        return Image.fromarray(bw)
+    g = Image.fromarray(_levels(flat, 25, 232))
+    return g.filter(ImageFilter.UnsharpMask(radius=1.2, percent=70, threshold=3))
+
+
+def _look(im: Image.Image, mode: str) -> Image.Image:
+    return _scan_look(im) if mode == "scan" else _scan_look_v2(im, mode)
+
+
+# ---- orientasi: tegak / ke samping / terbalik ----
+_OSD = {"ok": None}   # None = belum dicek; True / False = pytesseract + data osd tersedia
+
+
+def _osd_available() -> bool:
+    if _OSD["ok"] is None:
+        try:
+            import pytesseract  # type: ignore
+            _OSD["ok"] = "osd" in set(pytesseract.get_languages(config=""))
+        except Exception:   # noqa: BLE001
+            _OSD["ok"] = False
+    return bool(_OSD["ok"])
+
+
+def _osd_turn(im: Image.Image):
+    """Tesseract OSD (paling andal, mengenali huruf Latin dan lainnya). Mengembalikan derajat putar BERLAWANAN arah jarum jam (0/90/180/270) atau None bila ragu."""
+    if not _osd_available():
+        return None
+    try:
+        import pytesseract  # type: ignore
+        k = min(1.0, 1600.0 / max(im.size))
+        small = im.convert("L").resize((max(1, int(im.width * k)), max(1, int(im.height * k))), Image.LANCZOS) if k < 1.0 else im.convert("L")
+        d = pytesseract.image_to_osd(small, config="--psm 0", output_type=pytesseract.Output.DICT, timeout=25)
+        if float(d.get("orientation_conf", 0) or 0) < 2.0:
+            return None
+        return (360 - int(d.get("rotate", 0) or 0)) % 360   # OSD melapor putar SEARAH jarum jam
+    except Exception:   # noqa: BLE001
+        return None
+
+
+def _ink_bw(gray, side: int = 900):
+    h, w = gray.shape[:2]
+    k = min(1.0, float(side) / max(h, w))
+    g = cv2.resize(gray, (max(1, int(w * k)), max(1, int(h * k))), interpolation=cv2.INTER_AREA) if k < 1.0 else gray
+    g = cv2.GaussianBlur(g, (3, 3), 0)
+    bw = cv2.adaptiveThreshold(g, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 31, 15)
+    gh, gw = bw.shape
+    ink = float(np.count_nonzero(bw)) / float(gh * gw)
+    if not (0.004 <= ink <= 0.35):
+        return None
+    bw[:int(gh * 0.04)] = 0; bw[int(gh * 0.96):] = 0; bw[:, :int(gw * 0.04)] = 0; bw[:, int(gw * 0.96):] = 0
+    return bw
+
+
+def _cv(bw, axis: int) -> float:
+    prof = bw.sum(axis=axis, dtype=np.float64) / 255.0
+    m = float(prof.mean())
+    return float(prof.std() / m) if m > 0 else 0.0
+
+
+def _updown_ratio(bw) -> float:
+    """Dugaan tegak atau terbalik untuk teks Latin bergaris mendatar (bw pada resolusi cukup tinggi, ~1600 px): tinta di ATAS inti baris (huruf naik dan
+    huruf kapital) lebih banyak daripada di BAWAH inti (huruf turun g j p q y). Mengembalikan atas/bawah: > 1 = tegak, < 1 = terbalik, ~1 = tidak tahu.
+    TIDAK berlaku untuk huruf Jepang / Mandarin (tidak ada ciri naik-turun yang konsisten); di sana kedua arah bernilai mirip dan hasilnya diabaikan."""
+    prof = bw.sum(axis=1, dtype=np.float64) / 255.0
+    prof = np.convolve(prof, np.array([1, 2, 1], dtype=np.float64) / 4.0, mode="same")
+    if prof.size < 20 or float(prof.max()) <= 0:
+        return 1.0
+    on = prof > 0.12 * float(prof.max())
+    above = below = 0.0
+    i, n = 0, len(on)
+    while i < n:
+        if not on[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and on[j]:
+            j += 1
+        if j - i >= 6:
+            seg = prof[i:j]
+            core = np.where(seg > 0.55 * seg.max())[0]
+            if core.size:
+                above += float(seg[:core[0]].sum()); below += float(seg[core[-1] + 1:].sum())
+        i = j
+    return (above + 1e-6) / (below + 1e-6)
+
+
+def detect_turn(im: Image.Image):
+    """Foto halaman -> (derajat putar berlawanan arah jarum jam: 0/90/180/270, cara). cara: 'osd' | 'garis' | 'ragu' | ''.
+    'ragu' = terlihat miring ke samping tapi arahnya tidak bisa dipastikan (dibiarkan, turn 0). Tidak pernah melempar galat."""
+    if not (ORIENT and CV_OK):
+        return 0, ""
+    try:
+        t = _osd_turn(im)
+        if t is not None:
+            return t, "osd" if t else ""
+        arr = np.asarray(im.convert("L"))
+        if min(arr.shape[:2]) < 300:
+            return 0, ""
+        bw = _ink_bw(arr)
+        if bw is None:
+            return 0, ""
+        ratio = _cv(bw, 1) / max(_cv(bw, 0), 1e-6)   # > 1: baris mendatar; < 1: baris tegak (halaman miring ke samping)
+        if 0.8 <= ratio <= 1.25:
+            return 0, ""   # tidak jelas: mungkin bukan halaman bertulisan
+        hi = _ink_bw(arr, 1600)   # garis naik-turun butuh resolusi lebih tinggi daripada pengukuran arah baris
+        if hi is None:
+            return 0, ""
+        cands = [hi, np.rot90(hi, 2)] if ratio > 1.25 else [np.rot90(hi, 1), np.rot90(hi, 3)]
+        # np.rot90(k=1) memutar berlawanan arah jarum jam; k=3 searah. Skor tegak untuk tiap calon, lalu pilih yang jelas lebih tegak.
+        u0 = _updown_ratio(np.ascontiguousarray(cands[0])); u1 = _updown_ratio(np.ascontiguousarray(cands[1]))
+        if max(u0, u1) / max(min(u0, u1), 1e-6) < 1.12:
+            return 0, ("ragu" if ratio < 0.8 else "")
+        best = 0 if u0 > u1 else 1
+        if ratio > 1.25:
+            return (0, "") if best == 0 else (180, "garis")
+        return (90 if best == 0 else 270), "garis"
+    except Exception:   # noqa: BLE001
+        return 0, ""
+
+
+def _turn_img(im: Image.Image, deg: int) -> Image.Image:
+    return {90: lambda: im.transpose(Image.ROTATE_90), 180: lambda: im.transpose(Image.ROTATE_180), 270: lambda: im.transpose(Image.ROTATE_270)}.get(deg, lambda: im)()
+
+
+# ---- sudut manual ----
+def _manual_quad(corners, w: int, h: int):
+    """corners = 4 titik [x, y] dinormalkan 0..1 terhadap gambar (setelah orientasi EXIF) -> array piksel urut TL, TR, BR, BL, atau None bila tidak masuk akal."""
+    try:
+        pts = np.array([[float(p[0]), float(p[1])] for p in corners], dtype="float32").reshape(4, 2)
+    except Exception:   # noqa: BLE001
+        return None
+    if not np.all(np.isfinite(pts)) or pts.min() < -0.02 or pts.max() > 1.02:
+        return None
+    pts = np.clip(pts, 0.0, 1.0) * np.array([w - 1, h - 1], dtype="float32")
+    q = _order_quad(pts)
+    if float(cv2.contourArea(q.reshape(-1, 1, 2))) < 0.05 * w * h or not cv2.isContourConvex(q.reshape(-1, 1, 2).astype("float32")):
+        return None   # terlalu kecil atau bersilangan
+    for i in range(4):
+        v1, v2 = q[i - 1] - q[i], q[(i + 1) % 4] - q[i]
+        n = float(np.linalg.norm(v1) * np.linalg.norm(v2))
+        if n < 1e-6 or not (20.0 <= float(np.degrees(np.arccos(max(-1.0, min(1.0, float(np.dot(v1, v2)) / n))))) <= 160.0):
+            return None   # tiga titik hampir segaris / bentuk gepeng: bukan kertas
+    return q
+
+
+def crop_manual(im: Image.Image, corners):
+    """Potong + luruskan perspektif dari 4 sudut pilihan pengguna. Mengembalikan (gambar, True) atau (gambar asli, False) bila gagal / tidak ada OpenCV."""
+    if not CV_OK or corners is None:
+        return im, False
+    try:
+        arr = np.asarray(im.convert("RGB")) if im.mode not in ("RGB", "L") else np.asarray(im)
+        q = _manual_quad(corners, im.width, im.height)
+        if q is None:
+            return im, False
+        out = _warp_to_quad(arr, q, shrink=1.0)
+        return (Image.fromarray(out), True) if out is not None else (im, False)
+    except Exception:   # noqa: BLE001
+        return im, False
+
+
+def prepare_page(blob: bytes, label: str = "", mode: str = "asli", straighten: bool = True, corners=None) -> Page:
+    """Satu gambar (bytes) -> Page. Orientasi EXIF dihormati, alfa dilebur ke latar putih, ukuran dibatasi MAX_SIDE.
+    v148: mode scan + straighten + OpenCV = foto kertas diluruskan dulu (straighten_page), baru diberi tampilan pemindai.
+    v151: mode scan-gray / scan-bw / scan-color meratakan cahaya; foto yang terputar 90/180 derajat ditegakkan dulu; corners (4 titik 0..1) = sudut pilihan pengguna
+    menggantikan deteksi otomatis."""
+    try:
+        im = Image.open(io.BytesIO(blob))
+        w0, h0 = im.size
+        if w0 * h0 > MAX_PIXELS:
+            raise DocError("too_big", "%s: gambar terlalu besar (%d x %d piksel)" % (label or "gambar", w0, h0))
+        fmt = im.format
+        orient = 1
+        try:
+            orient = int(im.getexif().get(0x0112, 1))
+        except Exception:   # noqa: BLE001
+            pass
+        im.load()
+    except DocError:
+        raise
+    except Exception as e:   # noqa: BLE001
+        raise DocError("bad_image", "%s: bukan gambar yang bisa dibaca (%s)" % (label or "gambar", type(e).__name__))
+    im = ImageOps.exif_transpose(im)
+    if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+        rgba = im.convert("RGBA")
+        bg = Image.new("RGB", rgba.size, (255, 255, 255))
+        bg.paste(rgba, mask=rgba.getchannel("A"))
+        im = bg
+    elif im.mode not in ("RGB", "L"):
+        im = im.convert("RGB")
+    longest = max(im.size)
+    resized = longest > MAX_SIDE
+    if resized:
+        k = MAX_SIDE / longest
+        im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
+    fix, turn, how = "", 0, ""
+    scan = mode in SCAN_MODES
+    if scan:
+        done = False
+        if corners is not None:
+            im, done = crop_manual(im, corners)
+            fix = "manual" if done else ""
+        if not done:
+            turn, how = detect_turn(im)   # sebelum pelurusan: foto yang terputar ke samping / terbalik dibereskan dulu
+            if turn:
+                im = _turn_img(im, turn)
+            if straighten:
+                im, fix = straighten_page(im)
+        else:
+            turn, how = detect_turn(im)   # halaman hasil potong manual bisa saja terputar
+            if turn:
+                im = _turn_img(im, turn)
+        im = _look(im, mode)
+    # JPEG asli yang sudah baik ditanam apa adanya (tanpa kodekan ulang = tidak ada penurunan mutu, file lebih kecil)
+    if fmt == "JPEG" and not scan and not resized and orient == 1 and im.mode in ("RGB", "L") and blob[:2] == b"\xff\xd8":
+        return Page(blob, im.width, im.height, im.mode == "L", label)
+    out = io.BytesIO()
+    im.save(out, "JPEG", quality=QUALITY, optimize=True)
+    return Page(out.getvalue(), im.width, im.height, im.mode == "L", label, fix, turn, how)
+
+
+def prepare_pages(sources, mode: str = "asli", straighten: bool = True, corners=None):
+    """sources = [(label, bytes)]. Mengembalikan (pages, skipped). Gambar yang gagal dilewati, bukan menggagalkan semuanya.
+    corners = {label: [[x, y] x4]} (0..1) untuk sudut manual per gambar; label yang tidak ada di kamus memakai deteksi otomatis."""
+    if mode not in MODES:
+        mode = "asli"
+    corners = corners if isinstance(corners, dict) else {}
+    pages, skipped = [], []
+    for label, blob in sources:
+        if len(pages) >= MAX_PAGES:
+            skipped.append((label, "melewati batas %d halaman" % MAX_PAGES))
+            continue
+        try:
+            pages.append(prepare_page(blob, label, mode, straighten, corners.get(label)))
+        except DocError as e:
+            skipped.append((label, e.message))
+    if not pages:
+        raise DocError("no_images", "Tidak ada gambar yang bisa dipakai." + ((" " + skipped[0][1]) if skipped else ""))
+    return pages, skipped
+
+
+# ----------------------------------------------------------------------------
+# PDF (penulis minimal: satu JPEG per halaman, tanpa dependensi)
+# ----------------------------------------------------------------------------
+A4_W, A4_H = 595.28, 841.89   # poin
+MARGIN = 28.0
+
+
+_TESS_LANG = {"id": "ind", "en": "eng", "ja": "jpn", "jp": "jpn"}
+
+
+def _tess_langs(lang: str):
+    """'id' / 'en' / 'ja' atau kode Tesseract ('ind+eng') -> (string bahasa yang terpasang, catatan atau '')."""
+    try:
+        import pytesseract  # type: ignore
+        have = set(pytesseract.get_languages(config=""))
+    except Exception:   # noqa: BLE001
+        return "eng", ""
+    want = [_TESS_LANG.get(p.strip().lower(), p.strip().lower()) for p in re.split(r"[+,\s]+", str(lang or "id")) if p.strip()] or ["ind"]
+    use = [w for w in want if w in have]
+    note = ""
+    if len(use) < len(want):
+        miss = [w for w in want if w not in have]
+        note = "Paket bahasa Tesseract belum ada: %s%s." % (", ".join(miss), "; pakai " + "+".join(use) if use else "; pakai eng")
+    return ("+".join(use) if use else ("eng" if "eng" in have else "+".join(sorted(have - {"osd"})[:1]) or "eng")), note
+
+
+def tesseract_words(img: Image.Image, lang: str = "id", timeout: float = 60.0):
+    """Gambar halaman -> [(teks, x0, y0, x1, y1)] (piksel gambar). Butuh pytesseract + Tesseract; melempar ImportError / RuntimeError bila tidak ada.
+    Pemanggil boleh menyuntik mesin lain (mis. winocr) lewat build(..., ocr=fungsi) dengan tanda tangan yang sama."""
+    import pytesseract  # type: ignore
+    tl, _ = _tess_langs(lang)
+    d = pytesseract.image_to_data(img.convert("L") if img.mode != "L" else img, lang=tl, config="--psm 3", output_type=pytesseract.Output.DICT, timeout=timeout)
+    out = []
+    for i, t in enumerate(d.get("text", [])):
+        t = (t or "").strip()
+        if not t:
+            continue
+        try:
+            conf = float(d["conf"][i])
+        except (TypeError, ValueError, KeyError):
+            conf = -1.0
+        if conf < 15:
+            continue
+        x, y, w, h = int(d["left"][i]), int(d["top"][i]), int(d["width"][i]), int(d["height"][i])
+        if w > 0 and h > 0:
+            out.append((t[:200], x, y, x + w, y + h))
+    return out
+
+
+def tesseract_ready() -> bool:
+    try:
+        import pytesseract  # type: ignore
+        pytesseract.get_tesseract_version()
+        return True
+    except Exception:   # noqa: BLE001
+        return False
+
+
+def _text_layer(words, k: float, ox: float, oy: float, ph_img: float, codes: dict) -> bytes:
+    """Perintah PDF untuk teks TAK TERLIHAT (render mode 3) tepat di atas tiap kata. k = skala piksel->poin, (ox, oy) = pojok kiri-bawah gambar di halaman.
+    Font Type0 Identity-H tanpa glif tertanam + ToUnicode: tidak ada yang tergambar, tapi pencarian, pilih-salin, dan ekstraksi teks bekerja (juga huruf non-Latin)."""
+    ops = [b"BT 3 Tr"]
+    for text, x0, y0, x1, y1 in words:
+        text = "".join(ch for ch in text if ch >= " " and ch not in "\x7f")
+        if not text:
+            continue
+        bw, bh = (x1 - x0) * k, (y1 - y0) * k
+        fs = max(1.0, bh * 0.9)
+        tz = max(1.0, min(2000.0, 100.0 * bw / (fs * len(text))))   # lebar tiap glif = 1 em (DW 1000): Tz menyesuaikan jumlah huruf ke lebar kotak kata
+        hexs = "".join("%04X" % codes.setdefault(ch, len(codes) + 1) for ch in text + " ")   # spasi di ujung: ekstraksi teks memisahkan antarkata
+        ops.append(("/F0 %.2f Tf %.1f Tz 1 0 0 1 %.2f %.2f Tm <%s> Tj" % (fs, tz, ox + x0 * k, oy + (ph_img - y1) * k + bh * 0.2, hexs)).encode())
+    ops.append(b"ET")
+    return b"\n".join(ops)
+
+
+def _tounicode(codes: dict) -> bytes:
+    items = sorted(codes.items(), key=lambda kv: kv[1])
+    parts = [b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n"
+             b"/CMapName /Adobe-Identity-UCS def /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange\n"]
+    for i in range(0, len(items), 100):
+        chunk = items[i:i + 100]
+        parts.append(b"%d beginbfchar\n" % len(chunk))
+        for ch, c in chunk:
+            parts.append(("<%04X> <%s>\n" % (c, ch.encode("utf-16-be").hex().upper())).encode())
+        parts.append(b"endbfchar\n")
+    parts.append(b"endcmap CMapName currentdict /CMap defineresource pop end end")
+    return b"".join(parts)
+
+
+def _pdf_str(s: str) -> bytes:
+    """String PDF dalam UTF-16BE (aman untuk huruf non-Latin)."""
+    return b"(" + (b"\xfe\xff" + s.encode("utf-16-be")).replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)") + b")"
+
+
+def make_pdf(pages, size: str = "a4", title: str = "") -> bytes:
+    objs: list[bytes] = []   # objs[i] = isi objek nomor i+1
+
+    def add(b: bytes) -> int:
+        objs.append(b)
+        return len(objs)
+
+    add(b"")   # 1 = Catalog (diisi belakangan)
+    add(b"")   # 2 = Pages (diisi belakangan)
+    kids = []
+    has_text = any(getattr(p, "words", None) for p in pages)
+    codes: dict = {}
+    font_id = 0
+    if has_text:   # v151: font untuk teks tak terlihat; isinya diisi setelah semua halaman (butuh daftar huruf lengkap)
+        font_id = add(b"")
+        add(b"")   # font_id + 1 = CIDFont
+        add(b"")   # font_id + 2 = FontDescriptor
+        add(b"")   # font_id + 3 = ToUnicode
+    for p in pages:
+        if size == "asli":
+            pw, ph = p.w * 0.75, p.h * 0.75   # 96 dpi -> poin
+            x, y, dw, dh = 0.0, 0.0, pw, ph
+        else:
+            pw, ph = (A4_H, A4_W) if p.w > p.h else (A4_W, A4_H)
+            aw, ah = pw - 2 * MARGIN, ph - 2 * MARGIN
+            k = min(aw / p.w, ah / p.h)
+            dw, dh = p.w * k, p.h * k
+            x, y = (pw - dw) / 2, (ph - dh) / 2
+        img = add(("<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /%s /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n"
+                   % (p.w, p.h, "DeviceGray" if p.gray else "DeviceRGB", len(p.jpeg))).encode() + p.jpeg + b"\nendstream")
+        content = ("q %.2f 0 0 %.2f %.2f %.2f cm /Im0 Do Q" % (dw, dh, x, y)).encode()
+        fonts = b""
+        if getattr(p, "words", None):
+            content += b"\n" + _text_layer(p.words, dw / p.w, x, y, p.h, codes)
+            fonts = (" /Font << /F0 %d 0 R >>" % font_id).encode()
+        cs = add(b"<< /Length %d >>\nstream\n" % len(content) + content + b"\nendstream")
+        pg = add(("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] /Resources << /XObject << /Im0 %d 0 R >>%s >> /Contents %d 0 R >>"
+                  % (pw, ph, img, fonts.decode(), cs)).encode())
+        kids.append(pg)
+    if has_text:
+        tu = _tounicode(codes)
+        objs[font_id - 1] = ("<< /Type /Font /Subtype /Type0 /BaseFont /IrisGlyphless /Encoding /Identity-H /DescendantFonts [%d 0 R] /ToUnicode %d 0 R >>" % (font_id + 1, font_id + 3)).encode()
+        objs[font_id] = ("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /IrisGlyphless /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> "
+                         "/FontDescriptor %d 0 R /DW 1000 /CIDToGIDMap /Identity >>" % (font_id + 2)).encode()
+        objs[font_id + 1] = b"<< /Type /FontDescriptor /FontName /IrisGlyphless /Flags 4 /FontBBox [0 0 1000 1000] /ItalicAngle 0 /Ascent 1000 /Descent 0 /CapHeight 1000 /StemV 80 >>"
+        objs[font_id + 2] = b"<< /Length %d >>\nstream\n" % len(tu) + tu + b"\nendstream"
+    objs[0] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    objs[1] = ("<< /Type /Pages /Kids [%s] /Count %d >>" % (" ".join("%d 0 R" % k for k in kids), len(kids))).encode()
+    now = datetime.now(timezone.utc).strftime("D:%Y%m%d%H%M%SZ")
+    info = add(b"<< /Title " + _pdf_str(title or "Dokumen Iris") + b" /Author " + _pdf_str(AUTHOR) + b" /Creator " + _pdf_str("Iris (" + CREDIT + ")")
+               + b" /Producer " + _pdf_str("iris_docs.py") + b" /CreationDate (" + now.encode() + b") >>")
+    out = io.BytesIO()
+    out.write(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offs = []
+    for i, body in enumerate(objs, 1):
+        offs.append(out.tell())
+        out.write(b"%d 0 obj\n" % i + body + b"\nendobj\n")
+    xref = out.tell()
+    out.write(b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1))
+    for o in offs:
+        out.write(b"%010d 00000 n \n" % o)
+    out.write(b"trailer\n<< /Size %d /Root 1 0 R /Info %d 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, info, xref))
+    return out.getvalue()
+
+
+# ----------------------------------------------------------------------------
+# DOCX baru (OOXML tulisan tangan; tanpa python-docx)
+# ----------------------------------------------------------------------------
+EMU_CM = 360000
+CONTENT_W_CM, CONTENT_H_CM = 15.92, 24.2   # A4 dikurangi margin 2,54 cm; sisakan sedikit ruang bawah
+
+
+def make_docx(pages, title: str = "", captions=None) -> bytes:
+    """Satu gambar per halaman, A4 tegak. title = judul di halaman pertama (opsional). captions = teks pendek per halaman (opsional)."""
+    caps = list(captions or [])
+    body = []
+    if title:
+        body.append('<w:p><w:pPr><w:spacing w:after="240"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t xml:space="preserve">%s</w:t></w:r></w:p>' % _xml_escape(title))
+    for i, p in enumerate(pages):
+        ch = CONTENT_H_CM - (2.0 if (title and i == 0) else 0) - (1.2 if i < len(caps) and caps[i] else 0)
+        k = min(CONTENT_W_CM / p.w, ch / p.h)
+        cx, cy = int(p.w * k * EMU_CM), int(p.h * k * EMU_CM)
+        n = i + 1
+        body.append(
+            '<w:p><w:pPr><w:jc w:val="center"/>%s</w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
+            '<wp:extent cx="%d" cy="%d"/><wp:docPr id="%d" name="Gambar %d"/>'
+            '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+            '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="%d" name="gambar%d.jpg"/><pic:cNvPicPr/></pic:nvPicPr>'
+            '<pic:blipFill><a:blip r:embed="rImg%d"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+            '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>'
+            '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>'
+            % ("" if i == 0 and not title else '<w:pageBreakBefore/>' if i else "", cx, cy, n, n, n, n, n, cx, cy))
+        if i < len(caps) and caps[i]:
+            body.append('<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:i/><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">%s</w:t></w:r></w:p>' % _xml_escape(caps[i]))
+    sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>'
+    doc = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+           '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+           'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+           'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>%s%s</w:body></w:document>' % ("".join(body), sect))
+    rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">%s</Relationships>'
+            % "".join('<Relationship Id="rImg%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/gambar%d.jpg"/>' % (i, i)
+                      for i in range(1, len(pages) + 1)))
+    ctypes = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+              '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+              '<Default Extension="jpg" ContentType="image/jpeg"/>'
+              '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+              '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>')
+    root = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+            '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>')
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    core = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+            'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+            '<dc:title>%s</dc:title><dc:creator>%s</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">%s</dcterms:created></cp:coreProperties>'
+            % (_xml_escape(title or "Dokumen Iris"), AUTHOR, now))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", ctypes)
+        z.writestr("_rels/.rels", root)
+        z.writestr("docProps/core.xml", core)
+        z.writestr("word/document.xml", doc)
+        z.writestr("word/_rels/document.xml.rels", rels)
+        for i, p in enumerate(pages, 1):
+            z.writestr("word/media/gambar%d.jpg" % i, p.jpeg, compress_type=zipfile.ZIP_STORED)   # JPEG sudah terkompres
+    return out.getvalue()
+
+
+def append_to_docx(docx_bytes: bytes, pages, page_break: bool = True) -> bytes:
+    """Tambahkan gambar ke AKHIR .docx yang sudah ada (salinan baru; berkas asli tidak disentuh). Butuh python-docx."""
+    try:
+        import docx   # type: ignore
+        from docx.shared import Cm
+    except ImportError:
+        raise DocError("need_docx", "Menambah ke .docx yang sudah ada butuh python-docx. Jalankan: pip install python-docx")
+    try:
+        if len(docx_bytes) > MAX_BYTES:
+            raise DocError("too_big", "File .docx terlalu besar.")
+        d = docx.Document(io.BytesIO(docx_bytes))
+    except DocError:
+        raise
+    except Exception as e:   # noqa: BLE001
+        raise DocError("bad_docx", "File .docx tidak bisa dibuka (%s). Pastikan formatnya .docx, bukan .doc lama." % type(e).__name__)
+    try:
+        sec = d.sections[-1]
+        avail_w = (sec.page_width - sec.left_margin - sec.right_margin) / 360000.0
+        avail_h = (sec.page_height - sec.top_margin - sec.bottom_margin) / 360000.0 - 1.0
+    except Exception:   # noqa: BLE001
+        avail_w, avail_h = CONTENT_W_CM, CONTENT_H_CM
+    avail_w, avail_h = max(avail_w, 3.0), max(avail_h, 3.0)
+    for i, p in enumerate(pages):
+        par = d.add_paragraph()
+        par.alignment = 1
+        if page_break and (i > 0 or len(d.paragraphs) > 1):
+            par.paragraph_format.page_break_before = True
+        k = min(avail_w / p.w, avail_h / p.h)
+        par.add_run().add_picture(io.BytesIO(p.jpeg), width=Cm(p.w * k), height=Cm(p.h * k))
+    out = io.BytesIO()
+    d.save(out)
+    return out.getvalue()
+
+
+# ----------------------------------------------------------------------------
+# DOCX dari TEKS (hasil /ocr, v147): paragraf yang bisa diedit, tanpa gambar. Juga OOXML tulisan tangan (tanpa python-docx).
+# ----------------------------------------------------------------------------
+_XML_BAD_RE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")   # karakter yang dilarang XML 1.0; OCR kadang menghasilkannya
+
+
+def _xml_text(s: str) -> str:
+    return _xml_escape(_XML_BAD_RE.sub("", s))
+
+
+def _runs(line: str, rpr: str = "") -> str:
+    """Satu baris teks -> run Word; tab jadi <w:tab/>."""
+    out = []
+    for i, seg in enumerate(line.split("\t")):
+        if i:
+            out.append("<w:r>%s<w:tab/></w:r>" % rpr)
+        if seg:
+            out.append('<w:r>%s<w:t xml:space="preserve">%s</w:t></w:r>' % (rpr, _xml_text(seg)))
+    return "".join(out)
+
+
+def _package_docx(body, title: str = "", fallback: str = "Hasil OCR Iris") -> bytes:
+    """v151: kemasan .docx bersama (styles, rels, core). body = daftar potongan XML paragraf / tabel."""
+    sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>'
+    doc = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+           '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>%s%s</w:body></w:document>' % ("".join(body), sect))
+    styles = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+              '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="id-ID"/></w:rPr></w:rPrDefault>'
+              '<w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
+              '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style></w:styles>')
+    ctypes = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+              '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+              '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+              '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+              '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>')
+    root = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+            '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>')
+    drels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+             '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    core = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+            'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+            '<dc:title>%s</dc:title><dc:creator>%s</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">%s</dcterms:created></cp:coreProperties>'
+            % (_xml_text(title or fallback), AUTHOR, now))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", ctypes)
+        z.writestr("_rels/.rels", root)
+        z.writestr("docProps/core.xml", core)
+        z.writestr("word/document.xml", doc)
+        z.writestr("word/styles.xml", styles)
+        z.writestr("word/_rels/document.xml.rels", drels)
+    return out.getvalue()
+
+
+def make_text_docx(sections, title: str = "") -> bytes:
+    """sections = [(judul_bagian atau None, teks)]. Teks dipisah paragraf di baris kosong; baris tunggal di dalam paragraf jadi
+    pemenggalan baris (<w:br/>). Bagian ke-2 dan seterusnya mulai di halaman baru. title = judul di halaman pertama (opsional)."""
+    body = []
+    if title:
+        body.append('<w:p><w:pPr><w:spacing w:after="240"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t xml:space="preserve">%s</w:t></w:r></w:p>' % _xml_text(title))
+    first = True
+    for heading, text in sections:
+        brk = "" if first else "<w:pageBreakBefore/>"
+        first = False
+        if heading:
+            body.append('<w:p><w:pPr>%s<w:keepNext/><w:spacing w:after="120"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="26"/></w:rPr><w:t xml:space="preserve">%s</w:t></w:r></w:p>' % (brk, _xml_text(heading)))
+            brk = ""
+        paras = [p for p in re.split(r"\n\s*\n", str(text or "").replace("\r\n", "\n").replace("\r", "\n")) if p.strip()]
+        if not paras:
+            paras = [""]
+        for p in paras:
+            lines = p.split("\n")
+            runs = []
+            for j, ln in enumerate(lines):
+                if j:
+                    runs.append("<w:r><w:br/></w:r>")
+                runs.append(_runs(ln))
+            body.append("<w:p><w:pPr>%s</w:pPr>%s</w:p>" % (brk, "".join(runs)))
+            brk = ""
+    return _package_docx(body, title)
+
+
+def build_text_docx(sections, title: str = "") -> Result:
+    """Pintu masuk untuk /ocr word. sections = [(judul atau None, teks)]. Result.pages = jumlah bagian (satu per gambar)."""
+    secs = [(h, t) for h, t in (sections or []) if str(t or "").strip()]
+    if not secs:
+        raise DocError("no_text", "Tidak ada teks untuk dimasukkan ke dokumen.")
+    data = make_text_docx(secs, title)
+    if len(data) > MAX_BYTES:
+        raise DocError("too_big", "Hasilnya %d MB, melewati batas %d MB (IRIS_DOC_MAX_MB)." % (len(data) >> 20, MAX_BYTES >> 20))
+    return Result(data, ".docx", len(secs))
+
+
+# ----------------------------------------------------------------------------
+# v151 (by: KangJiho): /notulen. Transkrip rapat -> notulen terstruktur -> .docx
+# ----------------------------------------------------------------------------
+MINUTES_LIMITS = {"ringkasan": 1500, "keputusan": 30, "tugas": 40, "pembahasan": 30, "terbuka": 20, "peserta": 30}
+
+
+def _clip(v, n: int) -> str:
+    return " ".join(_XML_BAD_RE.sub("", str(v or "")).split())[:n].strip()
+
+
+def parse_llm_json(text: str):
+    """Ambil objek JSON dari balasan model (boleh berpagar ```json atau berbasa-basi). Mengembalikan dict atau None."""
+    import json
+    t = str(text or "").strip()
+    a, b = t.find("{"), t.rfind("}")
+    if a < 0 or b <= a:
+        return None
+    try:
+        obj = json.loads(t[a:b + 1])
+    except ValueError:
+        return None
+    return obj if isinstance(obj, dict) else None
+
+
+def _list_of(v, n: int, width: int) -> list:
+    if isinstance(v, str):
+        v = [v]
+    if not isinstance(v, list):
+        return []
+    out = []
+    for x in v:
+        if isinstance(x, dict):   # model kadang mengirim {"poin": "..."}
+            x = next((y for y in x.values() if isinstance(y, str)), "")
+        t = _clip(x, width)
+        if t and t not in out:
+            out.append(t)
+        if len(out) >= n:
+            break
+    return out
+
+
+def normalize_minutes(raw) -> dict:
+    """Bersihkan keluaran model jadi {ringkasan, pembahasan[], keputusan[], tugas[{apa,siapa,tenggat}], terbuka[], peserta[]}.
+    Semua dipotong dan dibersihkan; tugas tanpa isi dibuang. Kosong total = DocError."""
+    L = MINUTES_LIMITS
+    raw = raw if isinstance(raw, dict) else {}
+    tugas = []
+    items = raw.get("tugas")
+    for it in (items if isinstance(items, list) else []):
+        if isinstance(it, str):
+            it = {"apa": it}
+        if not isinstance(it, dict):
+            continue
+        apa = _clip(it.get("apa") or it.get("tugas") or it.get("task"), 300)
+        if not apa:
+            continue
+        tugas.append({"apa": apa, "siapa": _clip(it.get("siapa") or it.get("pj") or it.get("owner"), 80), "tenggat": _clip(it.get("tenggat") or it.get("deadline"), 60)})
+        if len(tugas) >= L["tugas"]:
+            break
+    m = {"ringkasan": _clip(raw.get("ringkasan"), L["ringkasan"]), "pembahasan": _list_of(raw.get("pembahasan"), L["pembahasan"], 400),
+         "keputusan": _list_of(raw.get("keputusan"), L["keputusan"], 400), "tugas": tugas,
+         "terbuka": _list_of(raw.get("terbuka"), L["terbuka"], 300), "peserta": _list_of(raw.get("peserta"), L["peserta"], 80)}
+    if not (m["ringkasan"] or m["pembahasan"] or m["keputusan"] or m["tugas"]):
+        raise DocError("no_content", "Model tidak menghasilkan isi notulen. Coba lagi, atau cek apakah rekamannya berisi pembicaraan.")
+    return m
+
+
+def _p(text: str, rpr: str = "", ppr: str = "") -> str:
+    return "<w:p><w:pPr>%s</w:pPr>%s</w:p>" % (ppr, _runs(text, rpr))
+
+
+def _heading(text: str) -> str:
+    return _p(text, '<w:rPr><w:b/><w:sz w:val="26"/></w:rPr>', '<w:keepNext/><w:spacing w:before="240" w:after="100"/>')
+
+
+def _bullets(items) -> list:
+    return [_p("\u2022\t" + t, "", '<w:tabs><w:tab w:val="left" w:pos="567"/></w:tabs><w:spacing w:after="60"/><w:ind w:left="567" w:hanging="283"/>') for t in items]
+
+
+def _cell(text: str, w: int, head: bool = False) -> str:
+    shd = '<w:shd w:val="clear" w:color="auto" w:fill="E7E6E6"/>' if head else ""
+    rpr = "<w:rPr><w:b/></w:rPr>" if head else ""
+    return '<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/>%s</w:tcPr>%s</w:tc>' % (w, shd, _p(text, rpr, '<w:spacing w:after="40"/>'))
+
+
+def _task_table(tugas) -> str:
+    cols = [("No", 600), ("Tugas", 4826), ("Penanggung jawab", 2000), ("Tenggat", 1600)]
+    bd = "".join('<w:%s w:val="single" w:sz="4" w:space="0" w:color="808080"/>' % e for e in ("top", "left", "bottom", "right", "insideH", "insideV"))
+    rows = ['<w:tr><w:trPr><w:tblHeader/></w:trPr>%s</w:tr>' % "".join(_cell(n, w, True) for n, w in cols)]
+    for i, t in enumerate(tugas, 1):
+        cells = [str(i), t["apa"], t["siapa"] or "(belum ditentukan)", t["tenggat"] or "-"]
+        rows.append('<w:tr><w:trPr><w:cantSplit/></w:trPr>%s</w:tr>' % "".join(_cell(c, w) for c, (_, w) in zip(cells, cols)))
+    grid = "".join('<w:gridCol w:w="%d"/>' % w for _, w in cols)
+    return ('<w:tbl><w:tblPr><w:tblW w:w="9026" w:type="dxa"/><w:tblBorders>%s</w:tblBorders><w:tblLayout w:type="fixed"/>'
+            '<w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>%s</w:tblGrid>%s</w:tbl>' % (bd, grid, "".join(rows)))
+
+
+def make_minutes_docx(m: dict, title: str = "", date: str = "", source: str = "", peserta=None, transcript: str = "") -> bytes:
+    """m = hasil normalize_minutes. peserta (daftar dari pengguna) menggantikan tebakan model. transcript (opsional) jadi lampiran di halaman baru."""
+    body = [_p(title or "Notulen Rapat", '<w:rPr><w:b/><w:sz w:val="36"/></w:rPr>', '<w:spacing w:after="120"/>')]
+    ps = [_clip(x, 80) for x in (peserta or []) if _clip(x, 80)] or m.get("peserta") or []
+    for k, v in (("Tanggal", date), ("Sumber rekaman", source), ("Peserta", ", ".join(ps))):
+        if v:
+            body.append(_p("%s: %s" % (k, v), "", '<w:spacing w:after="40"/>'))
+    if m["ringkasan"]:
+        body += [_heading("Ringkasan"), _p(m["ringkasan"])]
+    if m["pembahasan"]:
+        body += [_heading("Pokok pembahasan")] + _bullets(m["pembahasan"])
+    if m["keputusan"]:
+        body += [_heading("Keputusan")] + _bullets(m["keputusan"])
+    if m["tugas"]:
+        body += [_heading("Tugas tindak lanjut"), _task_table(m["tugas"]), _p("")]
+    if m["terbuka"]:
+        body += [_heading("Belum terselesaikan")] + _bullets(m["terbuka"])
+    body.append(_p("Draf otomatis dari transkrip suara; periksa kembali nama, angka, dan tenggat sebelum dibagikan.", '<w:rPr><w:i/><w:sz w:val="18"/></w:rPr>', '<w:spacing w:before="360"/>'))
+    if transcript.strip():
+        body.append(_p("Lampiran: transkrip", '<w:rPr><w:b/><w:sz w:val="26"/></w:rPr>', '<w:pageBreakBefore/><w:keepNext/><w:spacing w:after="120"/>'))
+        body += [_p(ln, '<w:rPr><w:sz w:val="20"/></w:rPr>', '<w:spacing w:after="40"/>') for ln in transcript.replace("\r", "").split("\n") if ln.strip()]
+    return _package_docx(body, title or "Notulen Rapat", "Notulen Rapat")
+
+
+def build_minutes(raw, title: str = "", date: str = "", source: str = "", peserta=None, transcript: str = "") -> Result:
+    """Pintu masuk /notulen. raw = dict dari model. Result.pages = jumlah tugas tindak lanjut (dipakai kartu hasil); Result.minutes = isi yang sudah dibersihkan."""
+    m = normalize_minutes(raw)
+    data = make_minutes_docx(m, title, date, source, peserta, transcript)
+    if len(data) > MAX_BYTES:
+        raise DocError("too_big", "Hasilnya %d MB, melewati batas %d MB (IRIS_DOC_MAX_MB)." % (len(data) >> 20, MAX_BYTES >> 20))
+    r = Result(data, ".docx", len(m["tugas"]))
+    r.minutes = m   # type: ignore[attr-defined]
+    return r
+
+
+# ----------------------------------------------------------------------------
+# Gabung PDF
+# ----------------------------------------------------------------------------
+def merge_pdfs(blobs) -> tuple[bytes, int]:
+    """blobs = [(label, bytes)]. Mengembalikan (pdf, jumlah halaman). Butuh pypdf. PDF berkata sandi ditolak (tidak ditebak / dibuka)."""
+    try:
+        from pypdf import PdfReader, PdfWriter   # type: ignore
+    except ImportError:
+        raise DocError("need_pypdf", "Gabung PDF butuh pypdf. Jalankan: pip install pypdf")
+    if len(blobs) < 2:
+        raise DocError("few", "Gabung PDF butuh minimal 2 berkas PDF.")
+    w, n = PdfWriter(), 0
+    for label, b in blobs:
+        try:
+            r = PdfReader(io.BytesIO(b))
+            if r.is_encrypted:
+                raise DocError("encrypted", "%s: PDF berkata sandi tidak bisa digabung." % label)
+            for pg in r.pages:
+                if n >= MAX_PAGES * 5:
+                    raise DocError("too_many", "Halaman gabungan terlalu banyak (maks %d)." % (MAX_PAGES * 5))
+                w.add_page(pg)
+                n += 1
+        except DocError:
+            raise
+        except Exception as e:   # noqa: BLE001
+            raise DocError("bad_pdf", "%s: PDF tidak bisa dibaca (%s)." % (label, type(e).__name__))
+    try:
+        w.add_metadata({"/Author": AUTHOR, "/Creator": "Iris (" + CREDIT + ")"})
+    except Exception:   # noqa: BLE001
+        pass
+    out = io.BytesIO()
+    w.write(out)
+    return out.getvalue(), n
+
+
+# ----------------------------------------------------------------------------
+# Pintu masuk tingkat atas
+# ----------------------------------------------------------------------------
+def safe_name(name: str, fallback: str) -> str:
+    """Nama berkas dasar (tanpa ekstensi, tanpa path)."""
+    b = os.path.basename(str(name or "").replace("\\", "/"))
+    b = re.sub(r"\.(pdf|docx?|zip|jpe?g|png|webp)$", "", b, flags=re.I)
+    b = re.sub(r"[\\/:*?\"<>|\x00-\x1f]", "_", b).strip(" .")[:80]
+    return b or fallback
+
+
+def _straight_report(res: Result, pages) -> None:
+    """v148: isi res.straight dan res.info (catatan ramah) setelah halaman mode scan selesai."""
+    if not CV_OK:
+        res.info.append("Foto belum diluruskan karena OpenCV belum terpasang. Jalankan: pip install opencv-python-headless")
+        return
+    n = {"persp": 0, "skew": 0, "none": 0}
+    left = []
+    for p in pages:
+        if p.fix == "manual":
+            continue   # sudut dari pengguna: dilaporkan terpisah oleh _scan_notes
+        if p.fix in ("persp", "skew"):
+            n[p.fix] += 1
+        else:
+            n["none"] += 1
+            if len(left) < 3 and p.label:
+                left.append(p.label)
+    res.straight = n
+    bits = []
+    if n["persp"]:
+        bits.append("%d foto dipotong dan diluruskan mengikuti tepi kertas" % n["persp"])
+    if n["skew"]:
+        bits.append("%d foto hanya dikoreksi kemiringan tulisannya (tepi kertas tidak terlihat jelas)" % n["skew"])
+    if n["none"]:
+        bits.append("%d foto dibiarkan%s" % (n["none"], " (" + ", ".join(left) + ")" if left else ""))
+    if bits:
+        res.info.append("Pelurusan: " + "; ".join(bits) + ".")
+
+
+def _add_words(pages, ocr, lang: str) -> list:
+    """Jalankan OCR per halaman dan simpan kata + kotaknya di Page.words (untuk PDF yang bisa dicari). Mengembalikan catatan untuk pengguna.
+    Gagal di satu halaman tidak menggagalkan yang lain; tanpa mesin OCR, PDF tetap dibuat (hanya gambar) dengan catatan."""
+    engine = ocr
+    if engine is None:
+        if not tesseract_ready():
+            return ["PDF belum bisa dicari: Tesseract belum terpasang (pip install pytesseract, lalu pasang programnya). PDF dibuat tanpa lapisan teks."]
+        engine = tesseract_words
+    notes, done, failed = [], 0, 0
+    for i, p in enumerate(pages):
+        if i >= OCR_MAX_PAGES:
+            notes.append("Hanya %d halaman pertama yang diberi lapisan teks (IRIS_DOC_OCR_MAX_PAGES)." % OCR_MAX_PAGES)
+            break
+        try:
+            with Image.open(io.BytesIO(p.jpeg)) as im:
+                im.load()
+                w = engine(im, lang)
+            p.words = [(str(t), float(a), float(b), float(c), float(d)) for t, a, b, c, d in (w or [])][:20000]
+            done += 1 if p.words else 0
+            failed += 0 if p.words else 1
+        except Exception:   # noqa: BLE001
+            failed += 1
+    if engine is tesseract_words:
+        _, note = _tess_langs(lang)
+        if note:
+            notes.append(note)
+    if done:
+        notes.append("PDF bisa dicari: %d halaman diberi lapisan teks%s." % (done, " (%d halaman tanpa teks terbaca)" % failed if failed else ""))
+    elif failed:
+        notes.append("Tidak ada teks yang terbaca dari halaman, jadi PDF dibuat tanpa lapisan teks.")
+    return notes
+
+
+def _scan_notes(res: Result, pages) -> None:
+    """v151: catatan ramah soal putar halaman dan sudut manual (digabung ke res.info)."""
+    turned = [p for p in pages if p.turn]
+    unsure = [p.label for p in pages if p.how == "ragu" and not p.turn]
+    manual = sum(1 for p in pages if p.fix == "manual")
+    if turned:
+        res.info.append("Orientasi: %d halaman ditegakkan (diputar %s)." % (len(turned), ", ".join(sorted({"%d°" % p.turn for p in turned}))))
+    if unsure:
+        res.info.append("Orientasi: %s tampak miring ke samping tapi arahnya tidak pasti, dibiarkan. Putar sendiri dengan /rotasi atau pasang Tesseract (pytesseract) untuk deteksi yang lebih yakin." % ", ".join(unsure[:3]))
+    if manual:
+        res.info.append("%d foto dipotong dari sudut yang kamu pilih." % manual)
+
+
+def build(fmt: str, sources, mode: str = "asli", size: str = "a4", title: str = "", base_docx: bytes | None = None, pdfs=None, straighten: bool = True,
+          corners=None, searchable: bool = False, ocr_lang: str = "id", ocr=None) -> Result:
+    """fmt: 'pdf' | 'docx' | 'gabung'. sources = [(label, bytes gambar)]. base_docx = isi .docx yang akan ditambah (opsional). pdfs = [(label, bytes)] untuk 'gabung'."""
+    if fmt == "gabung":
+        data, n = merge_pdfs(pdfs or [])
+        res = Result(data, ".pdf", n)
+    else:
+        pages, skipped = prepare_pages(sources, mode, straighten, corners)
+        extra: list = []
+        if fmt == "pdf" and searchable:
+            extra = _add_words(pages, ocr, ocr_lang)
+        if fmt == "pdf":
+            res = Result(make_pdf(pages, "asli" if size == "asli" else "a4", title), ".pdf", len(pages), skipped)
+            res.info.extend(extra)
+        elif fmt == "docx":
+            data = append_to_docx(base_docx, pages) if base_docx is not None else make_docx(pages, title)
+            res = Result(data, ".docx", len(pages), skipped)
+        else:
+            raise DocError("bad_fmt", "Format tidak dikenal: %s (pakai pdf, docx, atau gabung)" % fmt)
+    if fmt != "gabung" and mode in SCAN_MODES:
+        if straighten and DESKEW:
+            _straight_report(res, pages)
+        _scan_notes(res, pages)
+    if len(res.data) > MAX_BYTES:
+        raise DocError("too_big", "Hasilnya %d MB, melewati batas %d MB (IRIS_DOC_MAX_MB). Kurangi jumlah gambar atau pakai mode scan." % (len(res.data) >> 20, MAX_BYTES >> 20))
+    return res
+
+
+# ----------------------------------------------------------------------------
+# v149 (by: KangJiho): alat PDF kecil: /pisah /rotasi /kompres /pdf2img
+# Hanya pypdf + Pillow. pypdfium2 (opsional, ~3 MB) dipakai /pdf2img untuk merender halaman teks / vektor; tanpanya /pdf2img
+# mengambil gambar yang tertanam di PDF (cocok untuk PDF hasil /pdf atau hasil pindai).
+# ----------------------------------------------------------------------------
+PDF_TOOLS = ("pisah", "rotasi", "kompres", "pdf2img")
+COMPRESS_LEVELS = {   # (kualitas JPEG, sisi terpanjang gambar dalam piksel)
+    "rendah": (80, 2400),
+    "sedang": (65, 1700),
+    "tinggi": (45, 1200),
+}
+
+try:   # opsional: render halaman PDF jadi gambar
+    import pypdfium2 as _pdfium  # type: ignore
+    PDFIUM_OK = True
+except Exception:   # noqa: BLE001
+    _pdfium = None
+    PDFIUM_OK = False
+
+
+def _need_pypdf():
+    try:
+        from pypdf import PdfReader, PdfWriter   # type: ignore
+    except ImportError:
+        raise DocError("need_pypdf", "Alat PDF butuh pypdf. Jalankan: pip install pypdf")
+    return PdfReader, PdfWriter
+
+
+def _open_pdf(blob: bytes, label: str = ""):
+    PdfReader, _ = _need_pypdf()
+    try:
+        r = PdfReader(io.BytesIO(blob))
+        if r.is_encrypted:
+            raise DocError("encrypted", "%s: PDF berkata sandi tidak bisa diproses." % (label or "PDF"))
+        n = len(r.pages)
+    except DocError:
+        raise
+    except Exception as e:   # noqa: BLE001
+        raise DocError("bad_pdf", "%s: PDF tidak bisa dibaca (%s)." % (label or "PDF", type(e).__name__))
+    if n < 1:
+        raise DocError("bad_pdf", "%s: PDF tidak punya halaman." % (label or "PDF"))
+    return r, n
+
+
+def parse_pages(spec, n: int, default_all: bool = False) -> list:
+    """'1,3,5-7' / '2-' (sampai akhir) / '-3' (1 sampai 3) / 'terakhir' -> daftar indeks 0-based, urut sesuai ditulis, tanpa duplikat.
+    Halaman di luar 1..n -> DocError (lebih baik menolak daripada diam-diam menghasilkan berkas lain dari yang dimaksud)."""
+    s = re.sub(r"\s+", "", str(spec or "").lower())
+    if not s:
+        if default_all:
+            return list(range(n))
+        raise DocError("no_pages", "Sebutkan halamannya, contoh: 3, 1-4, 2,5,8-10, 3- (sampai akhir), atau terakhir. PDF ini %d halaman." % n)
+    out, seen = [], set()
+
+    def num(t: str) -> int:
+        if t in ("terakhir", "akhir", "last"):
+            return n
+        if not t.isdigit() or len(t) > 6:
+            raise DocError("bad_pages", "Halaman \"%s\" tidak dimengerti. Contoh yang benar: 3, 1-4, 2,5,8-10, 3-, terakhir." % t[:20])
+        v = int(t)
+        if v < 1 or v > n:
+            raise DocError("bad_pages", "Halaman %d tidak ada; PDF ini hanya %d halaman." % (v, n))
+        return v
+
+    for part in s.split(","):
+        if not part:
+            continue
+        if "-" in part and part not in ("terakhir", "akhir", "last"):
+            a, _, b = part.partition("-")
+            lo, hi = (num(a) if a else 1), (num(b) if b else n)
+            if lo > hi:
+                raise DocError("bad_pages", "Rentang %s terbalik (kecil dulu, contoh 2-5)." % part[:20])
+            rng = range(lo, hi + 1)
+        else:
+            rng = [num(part)]
+        for v in rng:
+            if v - 1 not in seen:
+                seen.add(v - 1)
+                out.append(v - 1)
+    if not out:
+        raise DocError("no_pages", "Tidak ada halaman yang dipilih.")
+    return out
+
+
+def _compact(idx: list) -> str:
+    """[0,1,2,4] -> '1-3, 5' (untuk pesan)."""
+    s = sorted(idx)
+    parts, i = [], 0
+    while i < len(s):
+        j = i
+        while j + 1 < len(s) and s[j + 1] == s[j] + 1:
+            j += 1
+        parts.append(str(s[i] + 1) if i == j else "%d-%d" % (s[i] + 1, s[j] + 1))
+        i = j + 1
+    return ", ".join(parts)
+
+
+def _fmt_size(b: int) -> str:
+    return "%.1f MB" % (b / 1048576) if b >= 1048576 else "%d KB" % max(1, round(b / 1024))
+
+
+def pdf_split(blob: bytes, spec, label: str = "") -> Result:
+    """/pisah: ambil halaman tertentu jadi PDF baru (urutan mengikuti yang ditulis, jadi '3,1' membalik dua halaman)."""
+    _, PdfWriter = _need_pypdf()
+    r, n = _open_pdf(blob, label)
+    idx = parse_pages(spec, n)
+    w = PdfWriter()
+    for i in idx:
+        w.add_page(r.pages[i])
+    out = io.BytesIO()
+    w.write(out)
+    res = Result(out.getvalue(), ".pdf", len(idx))
+    res.info.append("Diambil halaman %s dari %d halaman." % (_compact(idx) if idx == sorted(idx) else ", ".join(str(i + 1) for i in idx), n))
+    return res
+
+
+def pdf_rotate(blob: bytes, deg, spec="", label: str = "") -> Result:
+    """/rotasi: putar halaman (semua, atau yang disebut) searah jarum jam 90 / 180 / 270 derajat. Isi halaman tidak dikodekan ulang."""
+    _, PdfWriter = _need_pypdf()
+    try:
+        d = int(deg) % 360
+    except (TypeError, ValueError):
+        d = -1
+    if d not in (90, 180, 270):
+        raise DocError("bad_deg", "Sudut putar hanya 90, 180, atau 270 (searah jarum jam; kiri = 270, kanan = 90, balik = 180).")
+    r, n = _open_pdf(blob, label)
+    idx = set(parse_pages(spec, n, default_all=True))
+    w = PdfWriter()
+    for i in range(n):
+        pg = r.pages[i]
+        if i in idx:
+            pg.rotate(d)
+        w.add_page(pg)
+    out = io.BytesIO()
+    w.write(out)
+    res = Result(out.getvalue(), ".pdf", n)
+    res.info.append("Diputar %d° searah jarum jam: %s." % (d, "semua %d halaman" % n if len(idx) == n else "halaman " + _compact(list(idx))))
+    return res
+
+
+def pdf_compress(blob: bytes, level: str = "sedang", label: str = "") -> Result:
+    """/kompres: kodekan ulang gambar di dalam PDF sebagai JPEG yang lebih kecil, lalu buang objek kembar / kompres isi halaman.
+    Teks dan vektor tidak disentuh. Bila hasilnya tidak lebih kecil, PDF asli dikembalikan apa adanya dengan catatan."""
+    _, PdfWriter = _need_pypdf()
+    q, side = COMPRESS_LEVELS.get(level, COMPRESS_LEVELS["sedang"])
+    r, n = _open_pdf(blob, label)
+    w = PdfWriter(clone_from=r)
+    done = skipped = 0
+    for pg in w.pages:
+        try:
+            imgs = list(pg.images)
+        except Exception:   # noqa: BLE001
+            continue
+        for img in imgs:
+            try:
+                pil = img.image
+                if pil is None or pil.width * pil.height > MAX_PIXELS:
+                    skipped += 1
+                    continue
+                if pil.mode in ("RGBA", "LA", "P") or "A" in pil.getbands():
+                    skipped += 1   # punya transparansi: dikodekan ulang bisa merusak tampilan
+                    continue
+                if pil.mode not in ("RGB", "L"):
+                    pil = pil.convert("RGB")
+                if max(pil.size) > side:
+                    k = side / max(pil.size)
+                    pil = pil.resize((max(1, round(pil.width * k)), max(1, round(pil.height * k))), Image.LANCZOS)
+                img.replace(pil, quality=q)
+                done += 1
+            except Exception:   # noqa: BLE001
+                skipped += 1
+        try:
+            pg.compress_content_streams()
+        except Exception:   # noqa: BLE001
+            pass
+    try:
+        try:
+            w.compress_identical_objects(remove_identicals=True, remove_unreferenced=True)   # pypdf baru
+        except TypeError:
+            w.compress_identical_objects(remove_identicals=True, remove_orphans=True)        # pypdf lama (< 6.x) belum punya remove_unreferenced
+    except Exception:   # noqa: BLE001
+        pass
+    out = io.BytesIO()
+    w.write(out)
+    new = out.getvalue()
+    res = Result(new if len(new) < len(blob) else blob, ".pdf", n)
+    if len(new) < len(blob):
+        res.info.append("Ukuran %s -> %s (hemat %d%%), tingkat %s, %d gambar dikodekan ulang%s." % (
+            _fmt_size(len(blob)), _fmt_size(len(new)), round(100 * (1 - len(new) / len(blob))), level if level in COMPRESS_LEVELS else "sedang", done,
+            ", %d dilewati" % skipped if skipped else ""))
+    else:
+        res.info.append("PDF ini tidak bisa dikecilkan lagi (%s; %s). Isinya kemungkinan teks / vektor, atau gambarnya sudah kecil. Berkas asli dikembalikan apa adanya." % (
+            _fmt_size(len(blob)), "tidak ada gambar yang bisa dikodekan ulang" if not done else "hasil kodekan ulang malah lebih besar"))
+        if level != "tinggi":
+            res.info.append("Coba tingkat lebih kuat: /kompres tinggi.")
+    return res
+
+
+def pdf_to_images(blob: bytes, spec="", dpi: int = 150, fmt: str = "jpg", label: str = "") -> Result:
+    """/pdf2img: halaman PDF -> gambar. Satu halaman = satu berkas .jpg / .png; lebih dari satu = satu .zip.
+    Dengan pypdfium2 halaman dirender sungguhan; tanpanya hanya gambar tertanam (halaman tanpa gambar dilewati dan dilaporkan)."""
+    r, n = _open_pdf(blob, label)
+    idx = parse_pages(spec, n, default_all=True)
+    if len(idx) > MAX_PAGES:
+        raise DocError("too_many", "Terlalu banyak halaman sekaligus (%d, maks %d). Sebut rentangnya, contoh: /pdf2img 1-%d." % (len(idx), MAX_PAGES, MAX_PAGES))
+    png = str(fmt).lower() == "png"
+    ext = ".png" if png else ".jpg"
+    dpi = max(72, min(300, int(dpi or 150)))
+    pics, skipped, info = [], [], []
+
+    def encode(im: Image.Image) -> bytes:
+        b = io.BytesIO()
+        if png:
+            im.save(b, "PNG", optimize=True)
+        else:
+            im.convert("RGB").save(b, "JPEG", quality=QUALITY, optimize=True)
+        return b.getvalue()
+
+    if PDFIUM_OK:
+        try:
+            doc = _pdfium.PdfDocument(blob)
+            try:
+                for i in idx:
+                    page = doc[i]
+                    w_pt, h_pt = page.get_size()
+                    scale = dpi / 72.0
+                    px = (w_pt * scale) * (h_pt * scale)
+                    if px > MAX_PIXELS:   # halaman poster pada dpi tinggi: turunkan skalanya, jangan habiskan RAM
+                        scale *= (MAX_PIXELS / px) ** 0.5
+                    pics.append((i, encode(page.render(scale=scale).to_pil())))
+                    page.close()
+            finally:
+                doc.close()
+        except DocError:
+            raise
+        except Exception as e:   # noqa: BLE001
+            raise DocError("render_fail", "Gagal merender PDF (%s)." % type(e).__name__)
+        info.append("Dirender pada %d dpi." % dpi)
+    else:
+        for i in idx:
+            best = None
+            try:
+                for im in r.pages[i].images:
+                    p = im.image
+                    if p is not None and p.width * p.height <= MAX_PIXELS and (best is None or p.width * p.height > best.width * best.height):
+                        best = p
+            except Exception:   # noqa: BLE001
+                best = None
+            if best is None:
+                skipped.append("halaman %d: tidak ada gambar tertanam" % (i + 1))
+                continue
+            pics.append((i, encode(best)))
+        info.append("Memakai gambar yang tertanam di PDF (tanpa render).")
+        if skipped:
+            info.append("Halaman berisi teks / vektor butuh perender: pip install pypdfium2")
+    if not pics:
+        raise DocError("no_images", "Tidak ada gambar yang bisa diambil. " + ("PDF ini berisi teks / vektor; pasang perender dulu: pip install pypdfium2" if not PDFIUM_OK else ""))
+    if len(pics) == 1:
+        res = Result(pics[0][1], ext, 1, skipped)
+    else:
+        zb = io.BytesIO()
+        with zipfile.ZipFile(zb, "w") as z:
+            for i, data in pics:
+                z.writestr("halaman-%03d%s" % (i + 1, ext), data, compress_type=zipfile.ZIP_STORED if not png else zipfile.ZIP_DEFLATED)
+        res = Result(zb.getvalue(), ".zip", len(pics), skipped)
+    res.info.extend(info)
+    return res
+
+
+def pdf_tool(tool: str, blob: bytes, label: str = "", pages="", deg=90, level: str = "sedang", dpi: int = 150, img: str = "jpg") -> Result:
+    """Pintu masuk alat PDF. blob = PDF; tool = pisah | rotasi | kompres | pdf2img."""
+    if len(blob) < 8 or blob[:1024].find(b"%PDF-") < 0:
+        raise DocError("bad_pdf", "%s: bukan berkas PDF." % (label or "Berkas"))
+    if tool == "pisah":
+        res = pdf_split(blob, pages, label)
+    elif tool == "rotasi":
+        res = pdf_rotate(blob, deg, pages, label)
+    elif tool == "kompres":
+        res = pdf_compress(blob, level, label)
+    elif tool == "pdf2img":
+        res = pdf_to_images(blob, pages, dpi, img, label)
+    else:
+        raise DocError("bad_fmt", "Alat PDF tidak dikenal: %s" % tool)
+    if len(res.data) > MAX_BYTES:
+        raise DocError("too_big", "Hasilnya %d MB, melewati batas %d MB (IRIS_DOC_MAX_MB)." % (len(res.data) >> 20, MAX_BYTES >> 20))
+    return res
+
+
+# ----------------------------------------------------------------------------
+# v150 (by: KangJiho): alat gambar: /kecilkan (kompres foto, bisa massal) dan /ubah (ganti format / ukuran). Pillow saja.
+# HEIC dari iPhone ikut terbaca bila pillow-heif terpasang. EXIF (lokasi GPS, tipe kamera) tidak ikut ditulis ke hasil.
+# ----------------------------------------------------------------------------
+IMG_TOOLS = ("kecilkan", "ubah")
+IMG_LEVELS = {"rendah": (85, 3000), "sedang": (75, 2000), "tinggi": (60, 1280)}   # (kualitas, sisi terpanjang)
+IMG_TARGETS = {"jpg": (".jpg", "JPEG"), "png": (".png", "PNG"), "webp": (".webp", "WEBP")}
+_FMT_EXT = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
+
+
+def _img_stem(label: str) -> str:
+    b = os.path.basename(str(label or "").replace("\\", "/"))
+    b = os.path.splitext(b)[0]
+    b = re.sub(r"[\\/:*?\"<>|\x00-\x1f]", "_", b).strip(" .")[:70]
+    return b or "gambar"
+
+
+def _flatten_rgb(im: Image.Image) -> Image.Image:
+    """Untuk JPEG: transparansi dilatari putih (bukan hitam), CMYK / palet dijadikan RGB."""
+    if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+        rgba = im.convert("RGBA")
+        bg = Image.new("RGB", rgba.size, (255, 255, 255))
+        bg.paste(rgba, mask=rgba.getchannel("A"))
+        return bg
+    return im if im.mode in ("RGB", "L") else im.convert("RGB")
+
+
+def img_convert(tool: str, sources, level: str = "sedang", side=None, quality=None, pct=None, to=None) -> Result:
+    """sources = [(label, bytes)]. tool 'kecilkan': format tetap (JPEG / PNG / WEBP; selain itu jadi JPEG), sisi terpanjang dibatasi, kualitas diturunkan.
+    tool 'ubah': ke format `to` (jpg | png | webp), ukuran bebas diganti lewat side (piksel sisi terpanjang) atau pct (persen).
+    Hasil: satu gambar = satu berkas; lebih = satu .zip. Gambar yang gagal dibaca dilewati dan dilaporkan."""
+    if tool not in IMG_TOOLS:
+        raise DocError("bad_fmt", "Alat gambar tidak dikenal: %s" % tool)
+    if tool == "ubah" and to not in IMG_TARGETS:
+        raise DocError("bad_to", "Mau diubah ke format apa? Pilih jpg, png, atau webp, contoh: /ubah jpg.")
+    q_lvl, side_lvl = IMG_LEVELS.get(level, IMG_LEVELS["sedang"])
+    try:
+        q = int(quality) if quality else (q_lvl if tool == "kecilkan" else QUALITY)
+    except (TypeError, ValueError):
+        q = q_lvl
+    q = max(20, min(95, q))
+    try:
+        side = int(side) if side else None
+    except (TypeError, ValueError):
+        side = None
+    if side is not None and not (16 <= side <= 8000):
+        raise DocError("bad_side", "Sisi terpanjang harus 16 sampai 8000 piksel.")
+    try:
+        pct = float(pct) if pct else None
+    except (TypeError, ValueError):
+        pct = None
+    if pct is not None and not (5 <= pct <= 200):
+        raise DocError("bad_pct", "Persen ukuran harus 5 sampai 200.")
+    if tool == "kecilkan" and side is None:
+        side = side_lvl
+
+    outs, skipped, used = [], [], set()
+    before = after = 0
+    for label, blob in sources:
+        try:
+            im = Image.open(io.BytesIO(blob))
+            src_fmt = (im.format or "").upper()
+            if im.width * im.height > MAX_PIXELS:
+                skipped.append((label, "gambar terlalu besar (%d MP)" % (im.width * im.height // 1000000)))
+                continue
+            im = ImageOps.exif_transpose(im)   # putar sesuai EXIF dulu, baru metadata dibuang
+            im.load()
+        except Exception as e:   # noqa: BLE001
+            heic = os.path.splitext(str(label))[1].lower() in (".heic", ".heif") and not HEIC_OK
+            skipped.append((label, "HEIC butuh pillow-heif (pip install pillow-heif)" if heic else "bukan gambar yang bisa dibaca (%s)" % type(e).__name__))
+            continue
+        if tool == "ubah":
+            fmt_out = IMG_TARGETS[to][1]
+        else:
+            fmt_out = src_fmt if src_fmt in _FMT_EXT else "JPEG"
+        w, h = im.size
+        scale = 1.0
+        if pct:
+            scale = pct / 100.0
+        elif side and max(w, h) > side:
+            scale = side / max(w, h)
+        if scale != 1.0:
+            nw, nh = max(1, round(w * scale)), max(1, round(h * scale))
+            if nw * nh > MAX_PIXELS:
+                k = (MAX_PIXELS / (nw * nh)) ** 0.5
+                nw, nh = max(1, int(nw * k)), max(1, int(nh * k))
+            im = im.resize((nw, nh), Image.LANCZOS)
+        b = io.BytesIO()
+        try:
+            if fmt_out == "JPEG":
+                _flatten_rgb(im).save(b, "JPEG", quality=q, optimize=True)
+            elif fmt_out == "PNG":
+                im.save(b, "PNG", optimize=True)
+            else:
+                im.save(b, "WEBP", quality=q)
+        except Exception as e:   # noqa: BLE001
+            skipped.append((label, "gagal disimpan (%s)" % type(e).__name__))
+            continue
+        data = b.getvalue()
+        ext = _FMT_EXT[fmt_out]
+        keep = False
+        if tool == "kecilkan" and scale == 1.0 and fmt_out == src_fmt and len(data) >= len(blob):
+            data, keep = blob, True   # sudah sekecil ini: jangan diperbesar
+        stem = _img_stem(label) + ("_kecil" if tool == "kecilkan" and not keep else "")
+        name, n = stem + ext, 2
+        while name.lower() in used:
+            name = "%s_%d%s" % (stem, n, ext); n += 1
+        used.add(name.lower())
+        outs.append((name, data, ext))
+        before += len(blob); after += len(data)
+    if not outs:
+        raise DocError("no_images", "Tidak ada gambar yang bisa diproses." + (" %s: %s." % skipped[0] if skipped else ""))
+    if len(outs) == 1:
+        res = Result(outs[0][1], outs[0][2], 1, skipped)
+    else:
+        zb = io.BytesIO()
+        with zipfile.ZipFile(zb, "w") as z:
+            for name, data, _ in outs:
+                z.writestr(name, data, compress_type=zipfile.ZIP_STORED)
+        res = Result(zb.getvalue(), ".zip", len(outs), skipped)
+    if len(res.data) > MAX_BYTES:
+        raise DocError("too_big", "Hasilnya %d MB, melewati batas %d MB (IRIS_DOC_MAX_MB). Proses lebih sedikit gambar sekali jalan." % (len(res.data) >> 20, MAX_BYTES >> 20))
+    if tool == "kecilkan":
+        res.info.append("%d gambar: %s -> %s (%s), tingkat %s." % (len(outs), _fmt_size(before), _fmt_size(after),
+                        "hemat %d%%" % round(100 * (1 - after / before)) if after < before else "tidak ada yang bisa dikecilkan", level if level in IMG_LEVELS else "sedang"))
+    else:
+        res.info.append("%d gambar diubah ke %s%s." % (len(outs), to.upper(), (", ukuran %d%%" % round(pct)) if pct else (", sisi terpanjang maks %d px" % side) if side else ""))
+    res.info.append("Data EXIF (lokasi, tipe kamera) tidak ikut ditulis ke hasil.")
+    return res

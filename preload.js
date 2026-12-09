@@ -61,6 +61,8 @@ contextBridge.exposeInMainWorld('companion', {
   // v9: simpan ekspor percakapan (HTML) ke Downloads dan tampilkan di Explorer
   saveHtml: (name, html) => ipcRenderer.invoke('save-html', { name, html }),
   revealFile: (p) => ipcRenderer.invoke('reveal-file', p),
+  // v135 (by: KangJiho): simpan berkas biner hasil /pdf /docx /gabung ke Downloads. ext hanya '.pdf' atau '.docx'; b64 = isi berkas. Mengembalikan {ok, path} atau {ok:false, error}
+  saveFile: (name, ext, b64) => ipcRenderer.invoke('save-file', { name, ext, b64 }),
   // v35: perintah suara lokal tanpa LLM (handler 'local-cmd' ada di main.js)
   localCmd: (c) => ipcRenderer.invoke('local-cmd', c),
   // v19: seret karakter langsung (main.js menggerakkan jendela mengikuti kursor sampai dimatikan) dan saklar selalu-di-atas

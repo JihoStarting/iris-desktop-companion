@@ -3115,6 +3115,28 @@ ipcMain.handle('save-html', (e, payload) => {
     return { ok: false, error: String((e && e.message) || e) };
   }
 });
+// v135 (by: KangJiho): simpan berkas biner (PDF / DOCX hasil /pdf /docx /gabung; v149 juga .zip .jpg .png dari /pdf2img; v150 .webp dari /ubah) ke Downloads. Hanya ekstensi daftar putih, isi harus berawalan magic yang cocok, tidak menimpa berkas lama.
+ipcMain.handle('save-file', (e, payload) => {
+  if (!fromOverlay(e)) return { ok: false, error: 'ditolak' };
+  try {
+    const { name, ext, b64 } = payload || {};
+    const x = String(ext || '').toLowerCase();
+    if (!['.pdf', '.docx', '.zip', '.jpg', '.png', '.webp'].includes(x)) return { ok: false, error: 'jenis berkas tidak diizinkan' };   // v149: .zip / .jpg / .png dari /pdf2img
+    const s = String(b64 || '');
+    if (!s || s.length > 120e6) return { ok: false, error: s ? 'berkas terlalu besar' : 'isi kosong' };
+    const buf = Buffer.from(s, 'base64');
+    const okMagic = x === '.pdf' ? buf.slice(0, 5).toString('latin1') === '%PDF-'
+      : x === '.jpg' ? (buf.length > 4 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff)
+      : x === '.png' ? (buf.length > 8 && buf.slice(0, 4).toString('latin1') === '\x89PNG')
+      : x === '.webp' ? (buf.length > 12 && buf.slice(0, 4).toString('latin1') === 'RIFF' && buf.slice(8, 12).toString('latin1') === 'WEBP')
+      : (buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4b);   // .docx dan .zip sama-sama berawalan PK
+    if (!okMagic) return { ok: false, error: 'isi berkas tidak cocok dengan jenisnya' };
+    const file = writeUniqueFile(app.getPath('downloads'), safeBaseName(name, 'Dokumen-Iris', /\.(pdf|docx|zip|jpe?g|png|webp)$/i), x, buf);
+    return { ok: true, path: file };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
 // Tampilkan file hasil ekspor di Explorer (hanya file di dalam folder Downloads)
 ipcMain.handle('reveal-file', (e, p) => {
   if (!fromOverlay(e)) return false;

@@ -1482,6 +1482,9 @@ function connect() {
     else if (m.type === 'done') { irisBlock = null; watchBusy = false; watchSpeak = false; }
     else if (m.type === 'error') showError(m.message || 'error');
     else if (m.type === 'translate_image_result') onTranslateImage(m);
+    else if (m.type === 'make_doc_result') onMakeDoc(m);   // v135
+    else if (m.type === 'ocr_result') onOcr(m);   // v147
+    else if (m.type === 'find_files_result') onFindFiles(m);   // v152
     else if (m.type === 'cards_extract') onCardsExtract(m);   // v131
   };
 }
@@ -2406,7 +2409,11 @@ async function addAttachFiles(files) {
     if (!kind) { warn.push((f && f.name ? f.name : 'file') + ': format belum didukung'); continue; }
     if (kind === 'image') {
       if (attachments.filter((a) => !a.file).length >= MAX_IMAGES) { warn.push('maks ' + MAX_IMAGES + ' gambar'); continue; }
-      try { attachments.push({ url: await fileToJpegDataURL(f) }); }
+      try {
+        let ip = '';   // v135: path asli (kalau ada) supaya /pdf /docx memakai berkas penuh, bukan versi 1280 px
+        try { ip = window.companion && typeof window.companion.pathForFile === 'function' ? window.companion.pathForFile(f) : ''; } catch { /* abaikan */ }
+        attachments.push({ url: await fileToJpegDataURL(f), path: ip || undefined, name: f.name || undefined });
+      }
       catch (err) { console.warn('gambar gagal dibaca:', err); warn.push(f.name + ': ' + ((err && err.userMsg) || 'gambar gagal dibaca')); }
       continue;
     }
@@ -2520,7 +2527,7 @@ input.addEventListener('keydown', (e) => {
     if (ch && ch.it) { input.value = ''; stopAll(); logUser(text); ch.it.run(); return; }
     if (ch && ch.bad) { input.value = ''; logUser(text); addStamp(logAdd('err', 'Nomor ' + ch.n + ' tidak ada (pilih 1-' + ch.max + ').')); pendingChoice = ch.pc; return; }
   }
-  if (text.startsWith('/') && !attachments.length) {
+  if (text.startsWith('/') && (!attachments.length || DOC_CMD_RE.test(text))) {   // v135: /pdf /docx /gabung memakai lampiran sebagai sumbernya
     if (/^\/belajar\b/i.test(text)) { studyUntil = performance.now() + STUDY_MIN * 60000; applyOutfitRules(); }   // v46e: sesi belajar = seragam
     const echo = logUser(text);   // v37: perintah yang diketik ikut tampil di chat
     if (slashCmd(text)) { input.value = ''; return; }
@@ -2558,7 +2565,7 @@ const SLASH_ALIAS = {   // ketik alias, perintah aslinya yang muncul (semua alia
   '/break': '/istirahat', '/watch': '/pantau', '/body': '/badan', '/quality': '/kualitas', '/gpu': '/kualitas',
   '/ff': '/funfact', '/tahukah': '/funfact', '/intip': '/sembunyi', '/peek': '/sembunyi', '/time': '/jam', '/export': '/ekspor', '/offer': '/tawar', '/stat': '/statistik', '/stats': '/statistik',
   '/anim': '/animasi', '/klip': '/animasi', '/framerate': '/fps',
-  '/gesture': '/gerakan', '/gest': '/gerakan'
+  '/gesture': '/gerakan', '/gest': '/gerakan', '/word': '/docx', '/merge': '/gabung', '/split': '/pisah', '/rotate': '/rotasi', '/compress': '/kompres', '/resize': '/kecilkan', '/convert': '/ubah'
 };
 const SLASH_ALIAS_OF = {}; for (const [a, c] of Object.entries(SLASH_ALIAS)) (SLASH_ALIAS_OF[c] = SLASH_ALIAS_OF[c] || []).push(a);
 let slashUse = {}; try { slashUse = JSON.parse(localStorage.getItem('iris.slashUse') || '{}') || {}; } catch { slashUse = {}; }
@@ -2640,6 +2647,11 @@ document.getElementById('stop').addEventListener('click', () => {
   send({ type: 'cancel' });
   stopAll();
   if (typeof watchOn !== 'undefined' && watchOn) stopWatch('Terjemah otomatis dihentikan (tombol Stop).', false);   // v124
+  if (typeof ocrBusy !== 'undefined' && ocrBusy && docPending) { ocrClear(); addStamp(logAdd('iris', 'Pembacaan teks dibatalkan.')); }   // v147
+  if (typeof notulenBusy !== 'undefined' && notulenBusy && docPending) {   // v151: /notulen dibatalkan (server menghentikan tugasnya lewat 'cancel')
+    notulenBusy = false; if (docTimer) { clearTimeout(docTimer); docTimer = 0; } docPending.remove(); docPending = null;
+    addStamp(logAdd('iris', 'Pembuatan notulen dibatalkan.'));
+  }
   if (typeof tlImgPending !== 'undefined' && tlImgPending) {   // v79: terjemah layar yang sedang jalan ikut dibatalkan
     clearTimeout(tlImgTimer); tlImgPending.remove(); tlImgPending = null; tlImgCancelled = true;
     addStamp(logAdd('iris', 'Terjemah layar dibatalkan.'));
@@ -5741,6 +5753,18 @@ const HELP = [
   '/clip             tanya isi clipboard (teks atau gambar)',
   '/tawar [nyala|mati]  tawarkan Terjemah / Rangkum / Perbaiki saat kamu menyalin teks (bawaan mati; kata sandi dan token diabaikan)',
   '/ekspor           simpan percakapan sebagai HTML ke Downloads',
+  '/pdf [scan|abu|bw|warna] [dicari] [bahasa id|en|ja] [tanpa-lurus] [pas] [nama "x"] ["folder|file" ...]  ubah foto jadi PDF: lampirkan foto (seret, tempel, klip, kamera) lalu ketik /pdf, atau beri path folder / file dalam tanda kutip (folder = semua gambarnya, urut angka); tanpa lampiran = gambar di clipboard; scan = ala pemindai (kertas jadi putih; bila OpenCV terpasang, tepi kertas dicari lalu foto diluruskan, foto terbalik / miring ke samping ditegakkan; tanpa-lurus = jangan diluruskan); abu / bw / warna = scan dengan bayangan dan cahaya tidak rata diratakan; dicari = PDF bisa dicari / disalin teksnya (butuh Tesseract); pas = halaman seukuran gambar; hasil di Downloads',
+  '/docx [scan] [tanpa-lurus] [nama "x"] [ke "tujuan.docx"] ["folder|file" ...]  foto jadi dokumen Word, satu gambar per halaman; ke "file.docx" = tambahkan ke akhir salinan file Word itu (aslinya tidak diubah; butuh python-docx)',
+  '/gabung ["a.pdf" "b.pdf" ...]  gabung beberapa PDF jadi satu (PDF yang dilampirkan ikut; butuh pypdf)',
+  '/pisah <halaman> [nama "x"]  ambil halaman tertentu dari satu PDF (lampirkan PDF atau beri path): 3-5, 1,4,7, 3- (sampai akhir), terakhir',
+  '/rotasi [kiri|kanan|balik|90|180|270] [halaman]  putar halaman PDF (bawaan semua halaman, 90 searah jarum jam). Bukan /putar: itu sudah untuk YouTube di panel /chrome',
+  '/kompres [rendah|sedang|tinggi]  kecilkan ukuran PDF untuk dikirim lewat WA / email (gambar di dalamnya dikodekan ulang; teks tidak disentuh)',
+  '/pdf2img [halaman] [dpi 150] [png]  halaman PDF jadi gambar: satu halaman = satu gambar, lebih = satu .zip (tanpa pypdfium2 hanya gambar tertanam yang diambil)',
+  '/kecilkan [rendah|sedang|tinggi] [sisi 1600] [kualitas 70]  kompres foto (satu atau banyak, lampiran atau path / folder): format tetap, HEIC jadi JPG, data EXIF dibuang; banyak gambar = satu .zip',
+  '/ubah jpg|png|webp [sisi 1200 | 50%] [kualitas 80]  ganti format dan / atau ukuran gambar (HEIC / PNG ke JPG, dst.); lampiran atau path / folder',
+  '/ocr [word] [id|en|ja] [baris] [nama "x"] ["folder|file" ...]  baca teks dari foto atau tangkapan layar (lampirkan, tempel, atau seret gambar; tanpa lampiran = gambar di clipboard): hasilnya tampil di chat dengan tombol Salin; word = simpan jadi Word (.docx) yang bisa diedit di Downloads; baris = pertahankan pemenggalan baris asli; bahasa bawaan id (cadangan en)',
+  '/notulen [judul "x"] [peserta "A, B"] [tanggal "x"] [transkrip] [nama "x"] ["rekaman" ...]  rekaman rapat (audio / video yang dilampirkan atau path; atau transkrip .txt .srt .vtt) jadi notulen Word: ringkasan, keputusan, tabel tugas (siapa, tenggat). transkrip = sertakan transkrip lengkap sebagai lampiran. Butuh faster-whisper; rapat panjang diproses lama',
+  '/berkas <nama> [.pdf] [di "folder"] [maks 20] [urut nama]  cari file lokal menurut NAMA (isi tidak dibaca; bawaan: Documents, Downloads, Desktop, Pictures, Videos, Music; lokasi terlarang dilewati). Hasil: Tampilkan, Lampirkan (lalu /rangkum, /notulen, /gabung), Salin path (untuk /pdf "path"). Bukan /cari: itu Google',
   '/rekap            ringkasan hari ini: sesi fokus, alarm, dan usulan memori yang menunggu',
   '/vv tidur|bangun  tidurkan / bangunkan VOICEVOX sekarang (hemat RAM); /vv pantau nyala|mati = titik kuning + tawaran saat RAM >= 90%',
   '/layar [tanya]    foto layar lalu langsung tanya',
@@ -5962,6 +5986,18 @@ function slashCmd(text) {
       else say('Tidur otomatis dimatikan.', 'neutral', 3000, '勝手には寝ないよ。');
       return true;
     }
+    case 'pdf': docCmd('pdf', arg); return true;   // v135
+    case 'docx': case 'word': docCmd('docx', arg); return true;
+    case 'gabung': case 'merge': docCmd('gabung', arg); return true;
+    case 'pisah': case 'split': docCmd('pisah', arg); return true;   // v149
+    case 'rotasi': case 'rotate': docCmd('rotasi', arg); return true;
+    case 'kompres': case 'compress': docCmd('kompres', arg); return true;
+    case 'pdf2img': docCmd('pdf2img', arg); return true;
+    case 'kecilkan': case 'resize': docCmd('kecilkan', arg); return true;   // v150
+    case 'ubah': case 'convert': docCmd('ubah', arg); return true;
+    case 'ocr': ocrCmd(arg); return true;   // v147
+    case 'notulen': case 'minutes': notulenCmd(arg); return true;   // v151
+    case 'berkas': case 'file': case 'files': berkasCmd(arg); return true;   // v152
     case 'clip': case 'clipboard': askClipboard(); return true;
     case 'tawar': case 'offer': {
       const a = String(arg || '').trim().toLowerCase();
@@ -6105,6 +6141,451 @@ function logExportCard(p) {
   cap.append(t, b);
   const body = document.createElement('div'); body.textContent = p;
   d.append(cap, body); addStamp(d); logBody.appendChild(d); logScroll();
+}
+/* ---- v135 (by: KangJiho): foto jadi dokumen ----
+   /pdf [scan] [tanpa-lurus] [pas] [nama "x"] ["folder atau file" ...]   foto jadi PDF (v148: scan meluruskan foto kertas bila OpenCV terpasang)
+   /docx [scan] [tanpa-lurus] [nama "x"] [ke "tujuan.docx"] ["folder atau file"]  foto jadi Word, atau ditambahkan ke salinan .docx yang ada
+   /gabung ["a.pdf" "b.pdf" ...]                                    gabung PDF (PDF yang dilampirkan ikut)
+   /ocr [word] [id|en|ja] [baris] ["folder atau file"]            v147: foto jadi teks atau Word (lihat blok /ocr di bawah)
+   v150: /kecilkan /ubah (alat gambar, lihat imgToolParse di bawah). v149: /pisah /rotasi /kompres /pdf2img (alat PDF, lihat pdfToolParse di bawah). Satu pesan make_doc, hasil lewat jalur yang sama.
+   Sumber, urut: lampiran gambar di kotak chat (seret / tempel / klip / kamera), lalu path dalam tanda kutip (folder = semua gambarnya, urut angka);
+   tanpa keduanya = gambar di clipboard. Server (iris_docs.py) membuat berkasnya; main.js menyimpannya ke Downloads. Lampiran gambar maksimal 4;
+   untuk lebih banyak, beri path folder. */
+let docPending = null, docTimer = 0;
+const DOC_CMD_RE = /^\/(pdf|docx|word|gabung|merge|ocr|notulen|minutes|pisah|split|rotasi|rotate|kompres|compress|pdf2img|kecilkan|resize|ubah|convert)(\s|$)/i;   // v147: /ocr ikut memakai lampiran gambar sebagai sumbernya
+const DOC_LABEL = { pdf: 'PDF', docx: 'Word', gabung: 'PDF gabungan', ocr: 'Word hasil OCR', pisah: 'PDF hasil pisah', rotasi: 'PDF hasil putar', kompres: 'PDF hasil kompres', pdf2img: 'Gambar dari PDF', kecilkan: 'Gambar yang dikecilkan', ubah: 'Gambar hasil ubah', notulen: 'Notulen' };
+const PDF_TOOLS = ['pisah', 'rotasi', 'kompres', 'pdf2img'];
+const IMG_TOOLS = ['kecilkan', 'ubah'];   // v150: alat gambar (sumber seperti /pdf: lampiran, path, folder, clipboard)   // v149: alat PDF kecil (satu PDF masuk, satu berkas keluar)
+function docParse(arg) {
+  const out = { mode: 'asli', size: 'a4', name: '', target: '', title: '', paths: [], bad: '', straight: true };
+  const toks = [];
+  String(arg || '').replace(/"([^"]*)"|\u201c([^\u201d]*)\u201d|(\S+)/g, (m, a, b, c) => { toks.push({ q: a !== undefined || b !== undefined, v: a !== undefined ? a : b !== undefined ? b : c }); return m; });
+  let want = '';
+  for (const t of toks) {
+    if (want) { out[want] = t.v.slice(0, 200); want = ''; continue; }
+    if (t.q) { out.paths.push(t.v); continue; }
+    const w = t.v.toLowerCase();
+    if (w === 'scan' || w === 'pindai') out.mode = 'scan';
+    else if (w === 'pas') out.size = 'asli';
+    else if (w === 'tanpa-lurus' || w === 'nolurus') out.straight = false;   // v148: mode scan tanpa meluruskan foto kertas
+    else if (w === 'bw' || w === 'hitam-putih' || w === 'hp') out.look = 'bw';   // v151: cahaya diratakan; bw / warna / abu menandakan mode scan
+    else if (w === 'warna' || w === 'color') out.look = 'color';
+    else if (w === 'abu' || w === 'abu-abu') out.look = 'gray';
+    else if (w === 'dicari' || w === 'searchable') out.searchable = true;   // v151: PDF dengan lapisan teks (butuh Tesseract)
+    else if (w === 'bahasa') want = 'lang';
+    else if (w === 'nama') want = 'name';
+    else if (w === 'judul') want = 'title';
+    else if (w === 'ke') want = 'target';
+    else if (/^[A-Za-z]:[\\/]/.test(t.v) || t.v.startsWith('/')) out.paths.push(t.v);
+    else { out.bad = t.v.slice(0, 40); break; }
+  }
+  if (want) out.bad = want;
+  if (out.look) out.mode = 'scan-' + out.look;
+  if (out.lang && !['id', 'en', 'ja'].includes(String(out.lang).toLowerCase())) { out.bad = 'bahasa ' + String(out.lang).slice(0, 12); }
+  return out;
+}
+/* v149 (by: KangJiho): alat PDF kecil. Semuanya memakai SATU PDF (lampiran PDF atau path dalam tanda kutip); server: iris_docs.pdf_tool (pypdf + Pillow).
+   /pisah <halaman> [nama "x"]            ambil halaman: 3, 1-4, 2,5,8-10, 3- (sampai akhir), terakhir
+   /rotasi [kiri|kanan|balik|90|180|270] [halaman] [nama "x"]   putar halaman (bawaan: semua, 90 searah jarum jam)
+   /kompres [rendah|sedang|tinggi] [nama "x"]   kecilkan ukuran PDF (untuk WA / email)
+   /pdf2img [halaman] [dpi 150] [png] [nama "x"]   halaman jadi gambar (satu halaman = satu gambar, lebih = .zip)
+   Catatan: /putar dan /cari sudah dipakai panel /chrome (YouTube / Google), makanya putar PDF bernama /rotasi. */
+function pdfToolParse(fmt, arg) {
+  const out = { name: '', paths: [], pages: '', deg: 90, level: 'sedang', dpi: 150, img: 'jpg', bad: '' };
+  const toks = [];
+  String(arg || '').replace(/"([^"]*)"|\u201c([^\u201d]*)\u201d|(\S+)/g, (m, a, b, c) => { toks.push({ q: a !== undefined || b !== undefined, v: a !== undefined ? a : b !== undefined ? b : c }); return m; });
+  let want = ''; const spec = [];
+  for (const t of toks) {
+    if (want) {
+      if (want === 'dpi') { const n = parseInt(t.v, 10); if (!(n >= 72 && n <= 300)) { out.bad = 'dpi ' + t.v.slice(0, 10) + ' (pakai 72 sampai 300)'; break; } out.dpi = n; }
+      else out[want] = t.v.slice(0, 200);
+      want = ''; continue;
+    }
+    if (t.q) { out.paths.push(t.v); continue; }
+    const w = t.v.toLowerCase().replace(/[\u2013\u2014]/g, '-');
+    if (/^[A-Za-z]:[\\/]/.test(t.v) || t.v.startsWith('/')) { out.paths.push(t.v); continue; }
+    if (w === 'nama') { want = 'name'; continue; }
+    if (fmt === 'rotasi') {
+      if (w === 'kanan' || w === 'cw') { out.deg = 90; continue; }
+      if (w === 'kiri' || w === 'ccw') { out.deg = 270; continue; }
+      if (w === 'balik' || w === 'terbalik') { out.deg = 180; continue; }
+      if (/^(90|180|270)\u00b0?$/.test(w)) { out.deg = parseInt(w, 10); continue; }
+    }
+    if (fmt === 'kompres' && /^(rendah|sedang|tinggi)$/.test(w)) { out.level = w; continue; }
+    if (fmt === 'pdf2img') {
+      if (w === 'png' || w === 'jpg' || w === 'jpeg') { out.img = w === 'png' ? 'png' : 'jpg'; continue; }
+      if (w === 'dpi') { want = 'dpi'; continue; }
+      const m = w.match(/^(\d{2,3})dpi$/); if (m) { const n = parseInt(m[1], 10); if (n >= 72 && n <= 300) { out.dpi = n; continue; } }
+    }
+    if (fmt !== 'kompres') {
+      if (w === 'semua') continue;   // "semua halaman" = tanpa daftar halaman
+      if (/^[\d,\-]+$/.test(w) || w === 'terakhir' || w === 'akhir' || w === 'last') { spec.push(w.replace(/^,+|,+$/g, '')); continue; }
+    }
+    out.bad = t.v.slice(0, 40); break;
+  }
+  if (want && !out.bad) out.bad = want;
+  out.pages = spec.filter(Boolean).join(',');
+  return out;
+}
+/* v150 (by: KangJiho): alat gambar. Sumber sama dengan /pdf (lampiran gambar, path dalam tanda kutip, folder = semua gambarnya, atau clipboard).
+   /kecilkan [rendah|sedang|tinggi] [sisi 1600] [kualitas 70] [nama "x"]   kompres foto (format tetap; HEIC jadi JPG); banyak gambar = satu .zip
+   /ubah jpg|png|webp [sisi 1200 | 50%] [kualitas 80] [nama "x"]          ganti format dan / atau ukuran (HEIC / PNG ke JPG, dst.) */
+function imgToolParse(fmt, arg) {
+  const out = { name: '', paths: [], level: 'sedang', side: 0, quality: 0, pct: 0, to: '', bad: '' };
+  const toks = [];
+  String(arg || '').replace(/"([^"]*)"|\u201c([^\u201d]*)\u201d|(\S+)/g, (m, a, b, c) => { toks.push({ q: a !== undefined || b !== undefined, v: a !== undefined ? a : b !== undefined ? b : c }); return m; });
+  let want = '';
+  for (const t of toks) {
+    if (want) {
+      if (want === 'name') { out.name = t.v.slice(0, 200); want = ''; continue; }
+      const n = parseInt(t.v, 10);
+      if (want === 'side' && !(n >= 16 && n <= 8000)) { out.bad = 'sisi ' + t.v.slice(0, 10) + ' (pakai 16 sampai 8000 piksel)'; break; }
+      if (want === 'quality' && !(n >= 20 && n <= 95)) { out.bad = 'kualitas ' + t.v.slice(0, 10) + ' (pakai 20 sampai 95)'; break; }
+      out[want] = n; want = ''; continue;
+    }
+    if (t.q) { out.paths.push(t.v); continue; }
+    if (/^[A-Za-z]:[\\/]/.test(t.v) || t.v.startsWith('/')) { out.paths.push(t.v); continue; }
+    const w = t.v.toLowerCase();
+    if (w === 'nama') { want = 'name'; continue; }
+    if (w === 'sisi' || w === 'lebar' || w === 'side') { want = 'side'; continue; }
+    if (w === 'kualitas' || w === 'q') { want = 'quality'; continue; }
+    const pm = w.match(/^(\d{1,3})%$/);
+    if (pm && fmt === 'ubah') { const n = parseInt(pm[1], 10); if (n >= 5 && n <= 200) { out.pct = n; continue; } out.bad = t.v.slice(0, 12) + ' (pakai 5% sampai 200%)'; break; }
+    if (fmt === 'kecilkan' && /^(rendah|sedang|tinggi)$/.test(w)) { out.level = w; continue; }
+    if (fmt === 'ubah' && /^(jpg|jpeg|png|webp)$/.test(w)) { out.to = w === 'jpeg' ? 'jpg' : w; continue; }
+    out.bad = t.v.slice(0, 40); break;
+  }
+  if (want && !out.bad) out.bad = want;
+  return out;
+}
+const PDF_TOOL_HINT = {
+  pisah: 'Lampirkan PDF-nya (atau beri path), lalu sebut halamannya: /pisah 3-5 atau /pisah 1,4,7 atau /pisah 3- (sampai akhir) atau /pisah terakhir.',
+  rotasi: 'Lampirkan PDF-nya (atau beri path): /rotasi kanan, /rotasi kiri, /rotasi balik, atau /rotasi 90 2-3 (hanya halaman 2 sampai 3).',
+  kompres: 'Lampirkan PDF-nya (atau beri path): /kompres (sedang), /kompres rendah, atau /kompres tinggi untuk ukuran sekecil mungkin.',
+  pdf2img: 'Lampirkan PDF-nya (atau beri path): /pdf2img (semua halaman), /pdf2img 1-3, /pdf2img 2 png, atau /pdf2img dpi 200.',
+};
+async function docCmd(fmt, arg) {
+  if (docPending) { showError('Pembuatan dokumen sebelumnya masih berjalan.'); return; }
+  if (!ws || ws.readyState !== WebSocket.OPEN) { showError('Belum tersambung ke server Iris.'); return; }
+  const isTool = PDF_TOOLS.includes(fmt);   // v149
+  const isImg = IMG_TOOLS.includes(fmt);   // v150
+  const o = isTool ? pdfToolParse(fmt, arg) : isImg ? imgToolParse(fmt, arg) : docParse(arg);
+  if (o.bad) { openChat(); addStamp(logAdd('err', 'Tidak dikenali: "' + o.bad + '". Path yang mengandung spasi harus pakai tanda kutip. Ketik /help untuk formatnya.')); return; }
+  const items = [];
+  for (const a of attachments) {
+    if (isTool) { if (a.file && /\.pdf$/i.test(a.file.name) && a.file.path) items.push({ path: a.file.path, name: a.file.name }); continue; }
+    if (fmt === 'gabung') { if (a.file && /\.pdf$/i.test(a.file.name) && a.file.path) items.push({ path: a.file.path, name: a.file.name }); continue; }
+    if (a.file) continue;   // dokumen / video bukan gambar
+    items.push({ path: a.path || undefined, url: a.url, name: a.name });
+  }
+  for (const p of o.paths) items.push({ path: p });
+  if (!items.length && fmt !== 'gabung' && !isTool) {   // tanpa lampiran dan path: coba gambar di clipboard
+    try { const c = await window.companion.readClipboard(); if (c && c.image) items.push({ url: c.image, name: 'Clipboard' }); } catch { /* abaikan */ }
+  }
+  openChat();
+  if (isTool) {
+    if (!items.length) { addStamp(logAdd('iris', PDF_TOOL_HINT[fmt])); return; }
+    if (items.length > 1) { addStamp(logAdd('iris', '/' + fmt + ' bekerja pada satu PDF sekali jalan (kamu memberi ' + items.length + ').')); return; }
+    if (fmt === 'pisah' && !o.pages) { addStamp(logAdd('iris', 'Halaman mana yang diambil? ' + PDF_TOOL_HINT.pisah)); return; }
+    attachments = []; renderAttach();
+    docPending = logAdd('iris', 'Memproses PDF (/' + fmt + ')… (beberapa detik)');
+    docTimer = setTimeout(() => {
+      docTimer = 0;
+      if (!docPending) return;
+      docPending.remove(); docPending = null;
+      addStamp(logAdd('err', 'Pemrosesan PDF terlalu lama (lebih dari 3 menit). Cek terminal server.'));
+    }, 180000);
+    send({ type: 'make_doc', fmt, items, name: o.name || undefined, pages: o.pages || undefined, deg: fmt === 'rotasi' ? o.deg : undefined, level: fmt === 'kompres' ? o.level : undefined, dpi: fmt === 'pdf2img' ? o.dpi : undefined, img: fmt === 'pdf2img' ? o.img : undefined });
+    return;
+  }
+  if (isImg) {   // v150 (by: KangJiho)
+    if (!items.length) { addStamp(logAdd('iris', fmt === 'ubah' ? 'Lampirkan gambarnya (seret, tempel, klip, kamera) atau beri path / folder, lalu: /ubah jpg, /ubah png, /ubah webp 50%, atau /ubah jpg sisi 1200.' : 'Lampirkan fotonya (seret, tempel, klip, kamera) atau beri path / folder, lalu: /kecilkan (sedang), /kecilkan rendah, atau /kecilkan tinggi untuk ukuran sekecil mungkin.')); return; }
+    if (fmt === 'ubah' && !o.to) { addStamp(logAdd('iris', 'Diubah ke format apa? /ubah jpg, /ubah png, atau /ubah webp (boleh ditambah sisi 1200 atau 50%).')); return; }
+    attachments = []; renderAttach();
+    docPending = logAdd('iris', 'Memproses ' + items.length + ' sumber gambar (/' + fmt + ')… (beberapa detik)');
+    docTimer = setTimeout(() => {
+      docTimer = 0;
+      if (!docPending) return;
+      docPending.remove(); docPending = null;
+      addStamp(logAdd('err', 'Pemrosesan gambar terlalu lama (lebih dari 3 menit). Cek terminal server.'));
+    }, 180000);
+    send({ type: 'make_doc', fmt, items, name: o.name || undefined, level: fmt === 'kecilkan' ? o.level : undefined, side: o.side || undefined, quality: o.quality || undefined, pct: o.pct || undefined, to: fmt === 'ubah' ? o.to : undefined });
+    return;
+  }
+  if (!items.length) {
+    addStamp(logAdd('iris', fmt === 'gabung' ? 'Beri dua PDF atau lebih: /gabung "D:\\a.pdf" "D:\\b.pdf" (atau lampirkan file PDF-nya dulu).'
+      : 'Lampirkan fotonya dulu (seret ke Iris, tempel, atau tombol klip / kamera), lalu ketik /' + (fmt === 'docx' ? 'docx' : 'pdf') + '. Atau beri path: /' + (fmt === 'docx' ? 'docx' : 'pdf') + ' "D:\\foto\\scan" (folder = semua gambarnya, urut angka).'));
+    return;
+  }
+  if (fmt === 'gabung' && items.length < 2) { addStamp(logAdd('iris', 'Gabung PDF butuh minimal dua file PDF.')); return; }
+  attachments = []; renderAttach();
+  docPending = logAdd('iris', 'Membuat ' + DOC_LABEL[fmt] + (o.mode !== 'asli' ? ' (mode ' + String(o.mode).replace('-', ' ') + ')' : '') + ' dari ' + items.length + (fmt === 'gabung' ? ' PDF' : ' sumber gambar') + '… (beberapa detik)');
+  docTimer = setTimeout(() => {
+    docTimer = 0;
+    if (!docPending) return;
+    docPending.remove(); docPending = null;
+    addStamp(logAdd('err', 'Pembuatan dokumen terlalu lama (lebih dari 3 menit). Cek terminal server.'));
+  }, 180000);
+  send({ type: 'make_doc', fmt, items, mode: o.mode, size: o.size, name: o.name || undefined, title: o.title || undefined, target: (fmt === 'docx' && o.target) ? o.target : undefined, straighten: o.straight === false ? false : undefined, searchable: (fmt === 'pdf' && o.searchable) ? true : undefined, ocr_lang: o.searchable && o.lang ? String(o.lang).toLowerCase() : undefined });
+}
+function logDocCard(label, p, m) {
+  irisBlock = null;
+  const d = document.createElement('div'); d.className = 'msg task'; d.dataset.noexport = '1';
+  const cap = document.createElement('div'); cap.className = 'cap';
+  const t = document.createElement('span'); t.textContent = label + (m.appended ? ' (salinan baru) tersimpan' : ' tersimpan');
+  cap.appendChild(t);
+  if (p) {
+    const b = document.createElement('button'); b.className = 'pill'; b.textContent = 'Tampilkan';
+    b.addEventListener('click', () => { try { window.companion.revealFile(p); } catch { /* abaikan */ } });
+    cap.appendChild(b);
+  }
+  const body = document.createElement('div');
+  const lead = (p || (m.name + m.ext + ' (diunduh lewat peramban)')) + '\n';
+  if (m.fmt === 'notulen') body.textContent = lead + (m.keputusan || 0) + ' keputusan, ' + (m.tugas || 0) + ' tugas, ' + (m.size >= 1048576 ? (m.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(m.size / 1024)) + ' KB') + (m.preview ? '\n' + String(m.preview).slice(0, 400) : '') + '\nDraf otomatis: periksa nama, angka, dan tenggat sebelum dibagikan.';   // textContent: isi dari model tidak pernah jadi HTML
+  else body.textContent = lead + m.pages + (m.fmt === 'ocr' ? ' gambar dibaca, ' + (m.chars || 0) + ' karakter, ' : (m.fmt === 'pdf2img' || m.fmt === 'kecilkan' || m.fmt === 'ubah') ? ' gambar, ' : ' halaman, ') + (m.size >= 1048576 ? (m.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(m.size / 1024)) + ' KB');
+  d.append(cap, body);
+  if (Array.isArray(m.skipped) && m.skipped.length) {
+    const sk = document.createElement('div'); sk.textContent = 'Dilewati: ' + m.skipped.join('; ');   // textContent: nama file / pesan galat dari server tidak pernah jadi HTML
+    d.appendChild(sk);
+  }
+  if (Array.isArray(m.info)) for (const t of m.info) {   // v148: hasil pelurusan foto kertas / OpenCV belum ada
+    const inf = document.createElement('div'); inf.textContent = String(t).slice(0, 200);
+    d.appendChild(inf);
+  }
+  addStamp(d); logBody.appendChild(d); logScroll();
+}
+async function onMakeDoc(m) {
+  notulenBusy = false;
+  if (docTimer) { clearTimeout(docTimer); docTimer = 0; }
+  if (docPending) { docPending.remove(); docPending = null; }
+  openChat();
+  if (!m || !m.ok) { addStamp(logAdd('err', (m && m.message) || 'Gagal membuat dokumen.')); return; }
+  const label = DOC_LABEL[m.fmt] || 'Dokumen';
+  let path = '';
+  try {
+    if (window.companion && typeof window.companion.saveFile === 'function') {
+      const r = await window.companion.saveFile(m.name, m.ext, m.b64);
+      if (!r || !r.ok) throw new Error((r && r.error) || 'gagal menyimpan');
+      path = r.path;
+    } else {   // main.js lama tanpa IPC simpan berkas: unduh lewat peramban
+      const bin = atob(m.b64), u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([u8], { type: m.ext === '.pdf' ? 'application/pdf' : m.ext === '.zip' ? 'application/zip' : m.ext === '.jpg' ? 'image/jpeg' : m.ext === '.png' ? 'image/png' : m.ext === '.webp' ? 'image/webp' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+      a.download = m.name + m.ext; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }
+  } catch (e) { showError('Dokumen sudah jadi tetapi gagal disimpan: ' + (e.message || e)); return; }
+  logDocCard(label, path, m);
+}
+/* ---- v152 (by: KangJiho): /berkas  cari file lokal menurut nama ----
+   /berkas <kata ...> [.pdf .docx] [di "folder"] [maks 20] [urut nama]     (alias /file). Server: handle_find_files (hanya nama + metadata; lokasi terlarang sama seperti lampiran). */
+function berkasParse(arg) {
+  const o = { words: [], exts: [], folder: '', limit: 20, sort: 'baru', bad: '' };
+  const toks = [];
+  String(arg || '').replace(/"([^"]*)"|\u201c([^\u201d]*)\u201d|(\S+)/g, (m, a, b, c) => { toks.push({ q: a !== undefined || b !== undefined, v: a !== undefined ? a : b !== undefined ? b : c }); return m; });
+  let want = '';
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i], w = t.v.toLowerCase();
+    if (want) {
+      if (want === 'folder') o.folder = t.v.slice(0, 500);
+      else { const n = parseInt(t.v, 10); if (!(n >= 1 && n <= 50)) { o.bad = 'maks ' + t.v.slice(0, 10) + ' (pakai 1 sampai 50)'; break; } o.limit = n; }
+      want = ''; continue;
+    }
+    if (!t.q && (w === 'di' || w === 'folder')) { want = 'folder'; continue; }
+    if (!t.q && w === 'maks') { want = 'limit'; continue; }
+    if (!t.q && w === 'urut' && String(toks[i + 1] && toks[i + 1].v).toLowerCase() === 'nama') { o.sort = 'nama'; i++; continue; }
+    if (!t.q && /^\.[a-z0-9]{1,8}$/.test(w)) { o.exts.push(w.slice(1)); continue; }
+    if (t.q || /^[A-Za-z]:[\\/]/.test(t.v) || t.v.startsWith('/')) { if (!o.folder && (/^[A-Za-z]:[\\/]/.test(t.v) || t.v.startsWith('/'))) { o.folder = t.v.slice(0, 500); continue; } }
+    o.words.push(t.v.slice(0, 60));
+  }
+  if (want && !o.bad) o.bad = want;
+  return o;
+}
+function berkasCmd(arg) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) { showError('Belum tersambung ke server Iris.'); return; }
+  const o = berkasParse(arg);
+  openChat();
+  if (o.bad) { addStamp(logAdd('err', 'Tidak dikenali: "' + o.bad + '". Ketik /help untuk formatnya.')); return; }
+  if (!o.words.length && !o.exts.length) { addStamp(logAdd('iris', 'Cari apa? Contoh: /berkas laporan pajak, /berkas .pdf kontrak, /berkas rapat .mp3 di "D:\\rekaman", /berkas foto maks 30. (Itu nama file; untuk Google pakai /cari.)')); return; }
+  send({ type: 'find_files', query: o.words.join(' '), exts: o.exts, folder: o.folder || undefined, limit: o.limit, sort: o.sort });
+}
+function fmtBytes(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+function attachFoundFile(f, btn) {
+  const kind = ATTACH_KINDS[f.ext] || '';
+  if (!kind || kind === 'image') { btn.textContent = 'Pakai Salin path'; return; }
+  if (attachments.some((a) => a.file && a.file.path === f.path)) { btn.textContent = 'Sudah terlampir'; return; }
+  if (attachments.filter((a) => a.file).length >= MAX_ATTACH_FILES) { btn.textContent = 'Lampiran penuh'; return; }
+  attachments.push({ file: { name: f.name, kind, path: f.path, size: f.size || 0 }, url: '', frames: [] });
+  renderAttach(); btn.textContent = 'Terlampir';
+}
+function onFindFiles(m) {
+  openChat();
+  if (!m || !m.ok) { addStamp(logAdd('err', (m && m.message) || 'Pencarian file gagal.')); return; }
+  irisBlock = null;
+  const d = document.createElement('div'); d.className = 'msg task'; d.dataset.noexport = '1';
+  const cap = document.createElement('div'); cap.className = 'cap';
+  const t = document.createElement('span');
+  t.textContent = m.files.length ? 'Ditemukan ' + m.total + ' file' + (m.total > m.files.length ? ' (tampil ' + m.files.length + ')' : '') + (m.truncated ? ', pencarian dipotong' : '') : 'Tidak ada file yang cocok';
+  cap.appendChild(t); d.appendChild(cap);
+  for (const f of m.files) {
+    const row = document.createElement('div'); row.style.cssText = 'margin:6px 0;';
+    const nm = document.createElement('div'); nm.textContent = f.name;   // textContent: nama file tidak pernah jadi HTML
+    const dir = String(f.path).slice(0, Math.max(0, String(f.path).length - f.name.length - 1));
+    const meta = document.createElement('div'); meta.style.cssText = 'opacity:.7;font-size:.85em;word-break:break-all;';
+    meta.textContent = dir + '  ·  ' + fmtBytes(f.size || 0) + '  ·  ' + new Date((f.mtime || 0) * 1000).toLocaleDateString('id-ID');
+    const bar = document.createElement('div'); bar.style.cssText = 'display:flex;gap:6px;margin-top:3px;flex-wrap:wrap;';
+    const mk = (label, fn) => { const b = document.createElement('button'); b.className = 'pill'; b.textContent = label; b.addEventListener('click', () => fn(b)); bar.appendChild(b); };
+    mk('Tampilkan', () => { try { window.companion.revealFile(f.path); } catch { /* abaikan */ } });
+    if (ATTACH_KINDS[f.ext] && ATTACH_KINDS[f.ext] !== 'image') mk('Lampirkan', (b) => attachFoundFile(f, b));
+    mk('Salin path', (b) => copyText('"' + f.path + '"', b));
+    row.append(nm, meta, bar); d.appendChild(row);
+  }
+  if (m.truncated) { const w = document.createElement('div'); w.textContent = 'Pencarian berhenti di batas waktu / jumlah entri. Persempit dengan di "folder" atau tambah kata kunci.'; d.appendChild(w); }
+  else if (!m.files.length) { const w = document.createElement('div'); w.textContent = 'Dicari di: ' + (m.roots || []).join(', ') + '. Coba kata yang lebih pendek, atau tentukan folder: di "D:\\folder".'; d.appendChild(w); }
+  addStamp(d); logBody.appendChild(d); logScroll();
+}
+/* ---- v151 (by: KangJiho): /notulen  rekaman rapat jadi draf notulen Word ----
+   /notulen [judul "x"] [peserta "A, B"] [tanggal "x"] [transkrip] [nama "x"] ["rekaman.mp3" ...]
+   Sumber: audio / video yang dilampirkan (klip, seret) atau path dalam tanda kutip; transkrip .txt .srt .vtt juga boleh (tanpa Whisper).
+   Server (handle_notulen): Whisper lokal -> model menyusun ringkasan, keputusan, tugas -> .docx di Downloads lewat jalur make_doc_result.
+   Merekam langsung dari mikrofon belum ada: rekam dengan perekam bawaan sistem, lalu lampirkan filenya. */
+let notulenBusy = false;   // true selama /notulen berjalan (tombol berhenti membatalkannya di server)
+const NOTULEN_EXT_RE = /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|wma|mp4|mkv|webm|mov|avi|m4v|wmv|flv|mpg|mpeg|3gp|txt|srt|vtt|md|log)$/i;
+function notulenParse(arg) {
+  const o = { title: '', date: '', peserta: [], transcript: false, name: '', paths: [], bad: '' };
+  const toks = [];
+  String(arg || '').replace(/"([^"]*)"|\u201c([^\u201d]*)\u201d|(\S+)/g, (m, a, b, c) => { toks.push({ q: a !== undefined || b !== undefined, v: a !== undefined ? a : b !== undefined ? b : c }); return m; });
+  let want = '';
+  for (const t of toks) {
+    if (want) {
+      if (want === 'peserta') o.peserta = t.v.split(/[,;\n]/).map((x) => x.trim().slice(0, 80)).filter(Boolean).slice(0, 30);
+      else o[want] = t.v.slice(0, 200);
+      want = ''; continue;
+    }
+    const w = t.v.toLowerCase();
+    if (!t.q && /^[A-Za-z]:[\\/]/.test(t.v) || (!t.q && t.v.startsWith('/'))) { o.paths.push(t.v); continue; }
+    if (!t.q && w === 'judul') { want = 'title'; continue; }
+    if (!t.q && w === 'peserta') { want = 'peserta'; continue; }
+    if (!t.q && w === 'tanggal') { want = 'date'; continue; }
+    if (!t.q && w === 'nama') { want = 'name'; continue; }
+    if (!t.q && (w === 'transkrip' || w === 'lampiran')) { o.transcript = true; continue; }
+    if (t.q) { o.paths.push(t.v); continue; }
+    o.bad = t.v.slice(0, 40); break;
+  }
+  if (want && !o.bad) o.bad = want;
+  return o;
+}
+async function notulenCmd(arg) {
+  if (docPending) { showError('Pembuatan dokumen atau OCR sebelumnya masih berjalan.'); return; }
+  if (!ws || ws.readyState !== WebSocket.OPEN) { showError('Belum tersambung ke server Iris.'); return; }
+  const o = notulenParse(arg);
+  if (o.bad) { openChat(); addStamp(logAdd('err', 'Tidak dikenali: "' + o.bad + '". Path yang mengandung spasi harus pakai tanda kutip. Ketik /help untuk formatnya.')); return; }
+  const items = [];
+  for (const a of attachments) {
+    if (a.file && a.file.path && NOTULEN_EXT_RE.test(a.file.name)) items.push({ path: a.file.path, name: a.file.name });
+  }
+  for (const p of o.paths) items.push({ path: p });
+  openChat();
+  if (!items.length) {
+    addStamp(logAdd('iris', 'Lampirkan rekaman rapatnya dulu (seret file audio / video ke Iris, atau tombol klip), lalu ketik /notulen. Atau beri path: /notulen "D:\\rapat\\senin.mp3" judul "Rapat Mingguan" peserta "Budi, Sari". Transkrip .txt / .srt / .vtt juga bisa. Merekam langsung belum ada: rekam dengan perekam suara bawaan, lalu lampirkan filenya.'));
+    return;
+  }
+  if (items.length > 3) { addStamp(logAdd('iris', '/notulen menerima paling banyak 3 file sekali jalan (kamu memberi ' + items.length + ').')); return; }
+  attachments = attachments.filter((a) => !(a.file && a.file.path && NOTULEN_EXT_RE.test(a.file.name))); renderAttach();
+  notulenBusy = true;
+  docPending = logAdd('iris', 'Membuat notulen dari ' + items.length + ' rekaman… (transkrip dulu, bisa belasan menit untuk rapat panjang; tombol berhenti membatalkan)');
+  docTimer = setTimeout(() => {
+    docTimer = 0;
+    if (!docPending) return;
+    docPending.remove(); docPending = null; notulenBusy = false;
+    addStamp(logAdd('err', 'Pembuatan notulen terlalu lama (lebih dari 60 menit). Cek terminal server.'));
+  }, 3600000);
+  send({ type: 'notulen', items, title: o.title || undefined, date: o.date || undefined, peserta: o.peserta.length ? o.peserta : undefined, transcript: o.transcript || undefined, name: o.name || undefined });
+}
+/* ---- v147 (by: KangJiho): /ocr  foto atau tangkapan layar jadi teks (atau Word yang bisa diedit) ----
+   /ocr [word] [id|en|ja] [baris] [nama "x"] [judul "x"] ["folder atau file" ...]
+   Sumber sama dengan /pdf: lampiran gambar di kotak chat, lalu path dalam tanda kutip (folder = semua gambarnya); tanpa keduanya = gambar di clipboard.
+   Hasil teks tampil di chat dengan tombol Salin; word = berkas .docx di Downloads (main.js 'save-file', lewat jalur make_doc_result). Server: handle_ocr. */
+let ocrBusy = false;
+function ocrParse(arg) {
+  const o = { out: 'teks', lang: 'id', keep: false, name: '', title: '', paths: [], bad: '' };
+  const toks = [];
+  String(arg || '').replace(/"([^"]*)"|\u201c([^\u201d]*)\u201d|(\S+)/g, (m, a, b, c) => { toks.push({ q: a !== undefined || b !== undefined, v: a !== undefined ? a : b !== undefined ? b : c }); return m; });
+  let want = '';
+  for (const t of toks) {
+    if (want) { o[want] = t.v.slice(0, 200); want = ''; continue; }
+    if (t.q) { o.paths.push(t.v); continue; }
+    const w = t.v.toLowerCase();
+    if (w === 'word' || w === 'docx') o.out = 'word';
+    else if (w === 'teks' || w === 'text') o.out = 'teks';
+    else if (w === 'id' || w === 'indonesia') o.lang = 'id';
+    else if (w === 'en' || w === 'inggris') o.lang = 'en';
+    else if (w === 'ja' || w === 'jp' || w === 'jepang') o.lang = 'ja';
+    else if (w === 'baris') o.keep = true;
+    else if (w === 'nama') want = 'name';
+    else if (w === 'judul') want = 'title';
+    else if (/^[A-Za-z]:[\\/]/.test(t.v) || t.v.startsWith('/')) o.paths.push(t.v);
+    else { o.bad = t.v.slice(0, 40); break; }
+  }
+  if (want) o.bad = want;
+  return o;
+}
+function ocrClear() {
+  ocrBusy = false;
+  if (docTimer) { clearTimeout(docTimer); docTimer = 0; }
+  if (docPending) { docPending.remove(); docPending = null; }
+}
+async function ocrCmd(arg) {
+  if (docPending) { showError('Pembuatan dokumen atau OCR sebelumnya masih berjalan.'); return; }
+  if (!ws || ws.readyState !== WebSocket.OPEN) { showError('Belum tersambung ke server Iris.'); return; }
+  const o = ocrParse(arg);
+  if (o.bad) { openChat(); addStamp(logAdd('err', 'Tidak dikenali: "' + o.bad + '". Path yang mengandung spasi harus pakai tanda kutip. Ketik /help untuk formatnya.')); return; }
+  const items = [];
+  for (const a of attachments) { if (a.file) continue; items.push({ path: a.path || undefined, url: a.url, name: a.name }); }   // dokumen / video bukan gambar
+  for (const p of o.paths) items.push({ path: p });
+  if (!items.length) {   // tanpa lampiran dan path: coba gambar di clipboard
+    try { const c = await window.companion.readClipboard(); if (c && c.image) items.push({ url: c.image, name: 'Clipboard' }); } catch { /* abaikan */ }
+  }
+  openChat();
+  if (!items.length) {
+    addStamp(logAdd('iris', 'Lampirkan fotonya dulu (seret ke Iris, tempel, atau tombol klip / kamera), lalu ketik /ocr. Atau beri path: /ocr "D:\\foto\\papan.jpg" (folder = semua gambarnya, urut angka). Tambah "word" untuk hasil berupa file Word.'));
+    return;
+  }
+  attachments = []; renderAttach();
+  ocrBusy = true;
+  docPending = logAdd('iris', 'Membaca teks dari ' + items.length + ' gambar… (beberapa detik per gambar)');
+  docTimer = setTimeout(() => {
+    docTimer = 0;
+    if (!docPending) return;
+    ocrClear();
+    addStamp(logAdd('err', 'Pembacaan teks terlalu lama (lebih dari 5 menit). Cek terminal server.'));
+  }, 300000);
+  send({ type: 'ocr', out: o.out, lang: o.lang, keep: o.keep, items, name: o.name || undefined, title: o.title || undefined });
+}
+function onOcr(m) {
+  ocrClear();
+  openChat();
+  if (!m || !m.ok) { addStamp(logAdd('err', (m && m.message) || 'Gagal membaca teks.')); return; }
+  const text = String(m.text || '');
+  irisBlock = null;
+  const d = document.createElement('div'); d.className = 'msg task'; d.dataset.noexport = '1';
+  const cap = document.createElement('div'); cap.className = 'cap';
+  const t = document.createElement('span');
+  t.textContent = 'Hasil OCR (' + (m.images || 1) + ' gambar, ' + (m.chars || text.length) + ' karakter, ' + (m.engine || 'OCR') + ')';
+  const b = document.createElement('button'); b.className = 'pill'; b.textContent = 'Salin';
+  b.addEventListener('click', () => copyText(text, b));
+  cap.append(t, b);
+  const body = document.createElement('div');
+  body.style.whiteSpace = 'pre-wrap';
+  const SHOW = 6000;
+  body.textContent = text.length > SHOW ? text.slice(0, SHOW) + '\n… (tampilan dipotong; Salin untuk teks lengkap)' : text;   // textContent: hasil OCR tidak pernah jadi HTML
+  d.append(cap, body);
+  if (Array.isArray(m.skipped) && m.skipped.length) {
+    const sk = document.createElement('div'); sk.textContent = 'Catatan: ' + m.skipped.join('; ');
+    d.appendChild(sk);
+  }
+  addStamp(d); logBody.appendChild(d); logScroll();
 }
 async function exportChat() {
   if (![...logBody.querySelectorAll('.msg')].some((m) => !m.dataset.noexport)) {
