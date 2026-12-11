@@ -435,7 +435,42 @@ function webNavInfo() {
 }
 // v133: tema panel /chrome. Warna aksen dan latar diambil dari tema aktif di renderer (variabel CSS --acc-rgb dan --panel), dipakai untuk
 // scrollbar halaman web (disuntik lewat insertCSS) dan latar panel (tanpa kedip putih sebelum halaman gelap muncul).
-let webTheme = { acc: '125, 160, 238', bg: '#181c2a' };
+let webTheme = { acc: '125, 160, 238', acc2: '230, 215, 154', pt: '34, 40, 60', pb: '20, 24, 38', bg: '#181c2a', bg2: '#242a3e', name: '' };
+// v199 (by: KangJiho): wallpaper tema ikut jadi latar halaman di panel /chrome (bsod -> bsod_wallpaper.jpg, bsodgelap -> bsod_dark_wallpaper.jpg).
+// Gambar diperkecil (lebar maks 1600 px, JPEG 80) lalu dikirim sebagai data URL; disimpan di cache per nama file supaya tidak dibaca ulang tiap halaman.
+// v202: bsod memakai bsod_web.jpg (potongan TAJAM dari gambar asli, sisi gadis tanpa tulisan BSOD) bila ada; cadangan bsod_wallpaper.jpg
+const WEB_WALL = { bsod: ['bsod_web.jpg', 'bsod_wallpaper.jpg'], bsodgelap: ['bsod_dark_web.jpg', 'bsod_dark_wallpaper.jpg'] };
+const webWallCache = new Map();
+function webWallpaper(name) {
+  const L = WEB_WALL[name]; if (!L) return '';
+  const f = L.find((x) => { try { return fs.existsSync(path.join(__dirname, 'assets', x)); } catch { return false; } }); if (!f) return '';
+  if (webWallCache.has(f)) return webWallCache.get(f);
+  let url = '';
+  try {
+    let img = nativeImage.createFromPath(path.join(__dirname, 'assets', f));
+    if (!img.isEmpty()) {
+      // v201: tidak lagi diperkecil ke 1600 px + JPEG 80 (gambar jadi lembek saat panel tinggi / layar berskala). File asli dipakai apa adanya;
+      // hanya gambar raksasa (> 3840 px atau > 6 MB) yang diperkecil, dengan kualitas JPEG 95.
+      const fp = path.join(__dirname, 'assets', f), sz = img.getSize(), bytes = fs.statSync(fp).size;
+      if (sz.width > 3840 || bytes > 6 * 1024 * 1024) { if (sz.width > 3840) img = img.resize({ width: 3840, quality: 'best' }); url = 'data:image/jpeg;base64,' + img.toJPEG(95).toString('base64'); }
+      else url = 'data:image/jpeg;base64,' + fs.readFileSync(fp).toString('base64');
+    }
+  } catch { url = ''; }   // file tidak ada / rusak: latar tetap warna tema
+  console.log('Chrome: wallpaper tema ' + name + ' = assets/' + f + (url ? ' (' + Math.round(url.length * 0.75 / 1024) + ' KB)' : ' (GAGAL dibaca)'));   // v202b: kelihatan di log launcher file mana yang benar-benar dipakai
+  webWallCache.set(f, url); return url;
+}
+// v200 (by: KangJiho): latar halaman /chrome mengikuti SEMUA tema, meniru latar panel chat (#log) di index.html:
+// bsod / bsodgelap = wallpaper + kerudung biru dari kiri (posisi gambar sama dengan panel chat), hud = kisi tipis + cahaya aksen,
+// tema lain = gradasi --pt -> --pb + cahaya aksen. Semua angka berasal dari variabel tema yang sudah divalidasi (pola r, g, b), bukan CSS mentah dari renderer.
+function webDecoCss(th) {
+  const A = th.acc, A2 = th.acc2, PT = th.pt, PB = th.pb, wp = webWallpaper(th.name);
+  const base = 'linear-gradient(180deg, rgb(' + PT + '), rgb(' + PB + ')) fixed';
+  if (wp && th.name === 'bsod') return 'linear-gradient(rgba(4,12,104,.32), rgba(4,12,104,.32)) fixed, url("' + wp + '") 35% 50% / cover no-repeat fixed, rgb(' + PB + ')';   // v202: gambar tajam, wajah di kiri: kerudung rata tipis (bukan gelap dari kiri)
+  if (wp && th.name === 'bsodgelap') return 'linear-gradient(rgba(2,5,22,.45), rgba(2,5,22,.45)) fixed, url("' + wp + '") 90% 50% / cover no-repeat fixed, rgb(' + PB + ')';
+  const glow = 'radial-gradient(120% 70% at 100% 0%, rgba(' + A + ', .16), transparent 60%) fixed, radial-gradient(90% 60% at 0% 100%, rgba(' + A2 + ', .08), transparent 65%) fixed, ';
+  if (th.name === 'hud') return 'linear-gradient(rgba(' + A + ', .05) 1px, transparent 1px) 0 0 / 22px 22px fixed, linear-gradient(90deg, rgba(' + A + ', .05) 1px, transparent 1px) 0 0 / 22px 22px fixed, ' + glow + base;
+  return glow + base;
+}
 function rgbToHex(s) {
   const n = String(s || '').match(/\d+(\.\d+)?/g);
   if (!n || n.length < 3) return null;
@@ -444,9 +479,12 @@ function rgbToHex(s) {
 async function refreshWebTheme() {
   try {
     if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return webTheme;
-    const t = await win.webContents.executeJavaScript("(() => { const s = getComputedStyle(document.documentElement); return { acc: s.getPropertyValue('--acc-rgb').trim(), panel: s.getPropertyValue('--panel').trim() }; })()");
+    const t = await win.webContents.executeJavaScript("(() => { const s = getComputedStyle(document.documentElement); return { acc: s.getPropertyValue('--acc-rgb').trim(), panel: s.getPropertyValue('--panel').trim(), panel2: s.getPropertyValue('--panel-2').trim(), theme: document.documentElement.dataset.theme || '', acc2: s.getPropertyValue('--acc2-rgb').trim(), pt: s.getPropertyValue('--pt').trim(), pb: s.getPropertyValue('--pb').trim() }; })()");
     if (t && /^\d{1,3},\s*\d{1,3},\s*\d{1,3}$/.test(t.acc || '')) webTheme.acc = t.acc;   // divalidasi: nilai ini masuk ke CSS halaman web
     const hex = rgbToHex(t && t.panel); if (hex) webTheme.bg = hex;
+    const hex2 = rgbToHex(t && t.panel2); if (hex2) webTheme.bg2 = hex2;
+    webTheme.name = /^[\w-]{1,20}$/.test((t && t.theme) || '') ? t.theme : '';   // v199: nama tema untuk memilih wallpaper
+    for (const k of ['acc2', 'pt', 'pb']) if (t && /^\d{1,3},\s*\d{1,3},\s*\d{1,3}$/.test(t[k] || '')) webTheme[k] = t[k];   // v200: divalidasi, masuk ke CSS halaman web
   } catch { /* pakai nilai terakhir */ }
   return webTheme;
 }
@@ -458,6 +496,275 @@ function webScrollCss(acc) {
     + '::-webkit-scrollbar-thumb { background: rgba(' + acc + ', 0.55) !important; border-radius: 8px !important; border: 1px solid transparent !important; background-clip: padding-box !important; min-height: 32px; }'
     + '::-webkit-scrollbar-thumb:hover { background: rgba(' + acc + ', 0.9) !important; background-clip: padding-box !important; }'
     + '::-webkit-scrollbar-corner { background: transparent !important; }';
+}
+// Tema latar halaman web: permukaan GELAP situs (latar, kartu, bilah samping) diganti warna tema aktif (--panel -> --panel-2 sesuai tingkat terangnya).
+// Halaman terang tidak disentuh (membalik teks / gambar akan merusak situs), gambar / video / canvas / iframe tidak diubah, dan warna jenuh (tombol, label) dibiarkan.
+// Cara kerja: elemen diberi atribut data-iris-bg=<id>, lalu satu <style> memetakan id -> warna tema; ganti tema = tulis ulang <style> saja (tanpa memindai ulang).
+let webThemeOn = true;
+const WEB_THEME_JS = String.raw`(() => {
+  const T = __TH__;
+  if (window.__irisTheme) { window.__irisTheme.set(T); return; }
+  // v203 (by: KangJiho): tema tetap menempel saat claude.ai pindah halaman / sedang menulis balasan, dan header + kotak balasan ikut menyatu.
+  //  - <style> yang dicabut situs (React / Next mengganti isi <head> saat pindah halaman) dipasang lagi otomatis
+  //  - "gelap" lengket: hanya dilepas kalau latar situs jelas TERANG, bukan saat latarnya sesaat tidak terbaca (transparan) di tengah perpindahan
+  //  - permukaan semi-transparan (alfa 0.25+), latar ::before / ::after, dan gradasi gelap (efek pudar di atas kotak balasan) ikut diwarnai
+  //  - lapisan yang membesar setelah dipindai (kolom chat saat balasan mengalir) diperiksa ulang tiap 1,5 dtk
+  const SK = 'data-iris-bg', SB = 'data-iris-bb', SA = 'data-iris-ba', SG = 'data-iris-bgi';
+  // v206: SC = wadah (header, kotak balasan, kolom). Warnanya TIDAK dilepas saat kursor di atasnya; dulu ":not(:hover)" berlaku untuk semua elemen,
+  // jadi header / kotak Reply kembali abu-abu begitu disentuh kursor. Efek hover asli hanya dibiarkan untuk tombol / tautan kecil (SK).
+  const SC = 'data-iris-bc';
+  const SS = 'data-iris-bs';   // v210: elemen hasil sapuan layar (sweep); proc() tidak menyentuhnya
+  const HOVERY = 'button, a, [role="button"], [role="menuitem"], [role="option"], [role="tab"], summary, label';
+  // v205: penambah kekhususan (3 id). Situs seperti Google memakai aturan #id ... !important yang mengalahkan [atribut] biasa, jadi header-nya tetap abu-abu.
+  const B = ':not(#__iris_x):not(#__iris_x):not(#__iris_x)';
+  const st = document.createElement('style'); st.id = '__iris_theme_css';
+  const sw = document.createElement('style'); sw.id = '__iris_theme_wall';   // v199: wallpaper dipisah: data URL besar tidak ikut ditulis ulang tiap rebuild()
+  function attach() {
+    const host = document.head || document.documentElement;
+    if (!st.isConnected) host.appendChild(st);
+    if (!sw.isConnected) host.appendChild(sw);
+  }
+  attach();
+  const cache = new Map(), byId = [];
+  let cur = T, dark = false, dirty = false, queue = [], qi = 0, timer = 0;
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  let cx = null;
+  function parse(s) {
+    let m = /^rgba?\(([^)]+)\)$/.exec(s);
+    if (m) { const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number); if (p.length >= 3 && p.every(Number.isFinite)) return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; }
+    try {   // oklch(), color(), lab(), dst: dinormalkan lewat canvas
+      if (!cx) { const c = document.createElement('canvas'); c.width = c.height = 1; cx = c.getContext('2d', { willReadFrequently: true }); }
+      cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#000'; cx.fillStyle = s; cx.fillRect(0, 0, 1, 1);
+      const d = cx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255];
+    } catch (e) { return null; }
+  }
+  function lum(c) { return (Math.max(c[0], c[1], c[2]) + Math.min(c[0], c[1], c[2])) / 510; }
+  function classify(s) {
+    const c = parse(s); if (!c || c[3] < 0.1) return { id: -1 };   // v206: lapisan tipis (alfa 0.1+) ikut
+    const L = lum(c), sat = (Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2])) / 255;
+    if (L >= 0.38 || sat > 0.3 || byId.length >= 400) return { id: -1, L };   // v206: abu-abu gelap-sedang (header / kotak input) ikut
+    const info = { id: byId.length, L, a: c[3] }; byId.push(info); dirty = true; return info;
+  }
+  function out(info) {
+    const t = clamp((info.L - 0.05) / 0.2, 0, 1), c = [0, 1, 2].map((i) => Math.round(cur.bg[i] + (cur.bg2[i] - cur.bg[i]) * t));
+    const a = info.a * (cur.deco ? (cur.wp ? 0.62 : 0.78) : 1);   // v199/v200: latar tema -> permukaan gelap jadi kaca
+    return a >= 0.995 ? 'rgb(' + c.join(',') + ')' : 'rgba(' + c.join(',') + ',' + a.toFixed(3) + ')';
+  }
+  function wall() {
+    attach();
+    sw.textContent = dark && cur.deco ? 'html' + B + '{background:' + cur.deco + ' !important}'
+      + 'body' + B + '{background:transparent !important}[' + SK + '="w"]' + B + ',[' + SK + '="w"]' + B + '::before,[' + SK + '="w"]' + B + '::after,[' + SB + '="w"]' + B + '::before,[' + SA + '="w"]' + B + '::after{background-color:transparent !important;background-image:none !important}[' + SK + '="w"]' + B + '{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;box-shadow:none !important}'
+      + '[' + SS + ']' + B + ',[' + SS + ']' + B + '::before,[' + SS + ']' + B + '::after{background-color:transparent !important;background-image:none !important;box-shadow:none !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important}'   // v210
+      + '[' + SG + ']' + B + '{background-image:none !important}'   // v203: gradasi gelap situs (pudar di atas kotak balasan, bayangan header) menutup wallpaper
+      + (cur.wp ? '*,*::before,*::after{backdrop-filter:none !important;-webkit-backdrop-filter:none !important}' : '') : '';   // v201: blur kaca bawaan situs
+  }
+  function rebuild() {
+    dirty = false; attach();
+    st.textContent = dark ? byId.map((n, i) => { const v = out(n); return '[' + SK + '="' + i + '"]' + B + ':not(:hover){background-color:' + v + ' !important}[' + SC + '="' + i + '"]' + B + '{background-color:' + v + ' !important}'
+      + '[' + SB + '="' + i + '"]' + B + '::before{background-color:' + v + ' !important}[' + SA + '="' + i + '"]' + B + '::after{background-color:' + v + ' !important}'; }).join('') : '';
+  }
+  function rootBg() {
+    // v206: semua style tema dimatikan sesaat supaya yang terbaca warna ASLI situs. Kalau body / html transparan (claude.ai di halaman chat
+    // memasang latar di div dalam, bukan body), warna dicari dari elemen di tengah dan atas layar, naik ke induknya sampai ketemu latar padat.
+    st.disabled = true; sw.disabled = true;
+    try {
+      for (const el of [document.body, document.documentElement]) {
+        if (!el) continue;
+        const c = parse(getComputedStyle(el).backgroundColor); if (c && c[3] > 0.9) return c;
+      }
+      for (const [x, y] of [[innerWidth / 2, innerHeight / 2], [innerWidth / 2, 70], [innerWidth / 2, innerHeight - 40]]) {
+        let el = document.elementFromPoint(x, y);
+        while (el && el.nodeType === 1) {
+          const tg = el.tagName;
+          if (tg !== 'IMG' && tg !== 'VIDEO' && tg !== 'CANVAS' && tg !== 'IFRAME') { const c = parse(getComputedStyle(el).backgroundColor); if (c && c[3] > 0.9) return c; }
+          el = el.parentElement;
+        }
+      }
+      return null;
+    } catch (e) { return null; } finally { st.disabled = false; sw.disabled = false; }
+  }
+  function checkDark() {
+    attach();
+    const c = rootBg();
+    const d = c ? lum(c) < 0.35 : dark;   // v203: latar tidak terbaca (transparan sesaat saat pindah halaman) = keadaan lama dipertahankan
+    if (d !== dark) { dark = d; if (d) { queue = []; qi = 0; queue.push(...document.querySelectorAll('*')); } rebuild(); wall(); }
+  }
+  // v204: lapisan besar, ATAU bilah lebar-pendek (header, strip "Claude is AI...", bayangan atas / bawah) yang tidak berisi kolom ketik = tembus.
+  // Kotak balasan (berisi textarea / contenteditable) tetap kaca supaya tulisan terbaca.
+  const isBig = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width * r.height > innerWidth * innerHeight * 0.3) return true;
+    return r.width >= innerWidth * 0.8 && r.height > 0 && r.height <= 96 && !el.querySelector('textarea, input, [contenteditable="true"], [contenteditable=""]') && !el.matches('textarea, input, [contenteditable]');
+  };
+  // v207: bilah atas / bawah yang menempel (sticky / fixed, atau tepat di tepi atas), lebar, pendek, tanpa kolom ketik.
+  // Dulu hanya dibuat tembus kalau warnanya lolos klasifikasi gelap; header claude.ai memakai warna campuran yang lolos dari situ dan tetap abu-abu.
+  function topBar(el, cs) {
+    const pos = cs.position; if (pos !== 'sticky' && pos !== 'fixed' && pos !== 'absolute') return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < innerWidth * 0.8 || r.height < 16 || r.height > 96) return false;
+    if (!(r.top <= 4 || r.bottom >= innerHeight - 4 || pos !== 'absolute')) return false;
+    if (cs.backgroundColor === 'rgba(0, 0, 0, 0)' && cs.backgroundImage === 'none') { const b = getComputedStyle(el, '::before'), a = getComputedStyle(el, '::after'); if (b.backgroundColor === 'rgba(0, 0, 0, 0)' && a.backgroundColor === 'rgba(0, 0, 0, 0)' && b.backgroundImage === 'none' && a.backgroundImage === 'none') return false; }
+    return !el.querySelector('textarea, input, [contenteditable="true"], [contenteditable=""]') && !el.matches('textarea, input, [contenteditable]');
+  }
+  // v208 (by: KangJiho): header halaman chat claude.ai (judul + Share) tetap abu-abu karena kadang bukan sticky / fixed di elemen itu sendiri, atau berisi kolom (judul bisa diganti nama)
+  // sehingga lolos dari topBar(). Pelengkap: dekat tepi atas, lebar (60%+), pendek, punya latar (warna / gradasi / ::before / ::after), dan dirinya atau induknya menempel = tembus.
+  // Tanpa syarat 'tidak berisi kolom ketik' (kotak balasan ada di bawah, bukan di zona ini).
+  function topStrip(el, cs) {
+    if (!topZone(el)) return false;
+    const vis = (c) => { const p = parse(c.backgroundColor); return (p && p[3] > 0.02) || (c.backgroundImage && c.backgroundImage !== 'none' && c.backgroundImage.indexOf('url(') < 0); };
+    if (vis(cs)) return true;
+    for (const w of ['::before', '::after']) { try { const g = getComputedStyle(el, w); if (g && g.content !== 'none' && g.content !== 'normal' && vis(g)) return true; } catch (e) { /* abaikan */ } }
+    return false;
+  }
+  // v209: geometri zona header: lebar 60%+, dekat tepi atas, dan dirinya / induknya menempel. Pudar gradasi di bawah header bisa setinggi 100+ px, jadi yang menyentuh tepi atas boleh sampai 240 px.
+  function topZone(el) {
+    const r = el.getBoundingClientRect();
+    const tall = r.top <= 12 ? 240 : 110;
+    if (r.width < innerWidth * 0.6 || r.height < 14 || r.height > tall || r.top > 130 || r.bottom < 10) return false;
+    const tg = el.tagName; if (tg === 'PRE' || tg === 'CODE' || tg === 'TABLE' || tg === 'TEXTAREA' || tg === 'INPUT') return false;
+    let n = el, hop = 0;
+    while (n && n.nodeType === 1 && hop++ < 8) { const ps = getComputedStyle(n).position; if (ps === 'fixed' || ps === 'sticky') return true; n = n.parentElement; }
+    return false;
+  }
+  // v210 (by: KangJiho): SAPUAN LAYAR. Tebakan lewat sifat CSS (sticky / fixed / ukuran) meleset untuk header halaman chat claude.ai, jadi sekarang dicari langsung
+  // elemen apa yang benar-benar MENUTUPI zona header di layar (elementsFromPoint di 35 titik). Elemen lebar (50%+), pendek (maks 260 px), dekat tepi atas, dan
+  // yang CAT-nya terlihat (warna gelap / gradasi / ::before / ::after) dibuat tembus lewat atribut tersendiri (SS). Tidak peduli posisi, isi, atau cara situs membuatnya.
+  function paints(el) {
+    const dk = (c) => { const p = parse(c.backgroundColor); if (p && p[3] > 0.02 && lum(p) < 0.5) return true; const bi = c.backgroundImage; return !!(bi && bi !== 'none' && bi.indexOf('url(') < 0); };
+    const cs = getComputedStyle(el); if (dk(cs)) return true;
+    for (const w of ['::before', '::after']) { try { const g = getComputedStyle(el, w); if (g && g.content !== 'none' && g.content !== 'normal' && dk(g)) return true; } catch (e) { /* abaikan */ } }
+    return false;
+  }
+  function sweep() {
+    if (!dark || !cur.deco || document.hidden) return;
+    const seen = new Set();
+    for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const y of [6, 22, 38, 54, 70, 90, 110]) {
+      let els; try { els = document.elementsFromPoint(innerWidth * fx, y); } catch (e) { return; }
+      for (const el of els) {
+        if (seen.has(el)) continue; seen.add(el);
+        if (el === document.documentElement || el === document.body || el === st || el === sw || el instanceof SVGElement || el.hasAttribute(SS)) continue;
+        const tg = el.tagName; if (tg === 'IMG' || tg === 'VIDEO' || tg === 'CANVAS' || tg === 'IFRAME' || tg === 'PRE' || tg === 'CODE' || tg === 'TABLE') continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < innerWidth * 0.5 || r.height < 14 || r.height > 260 || r.top > 150) continue;
+        if (el.querySelector('textarea')) continue;
+        if (paints(el)) el.setAttribute(SS, '');
+      }
+    }
+  }
+  // v211 (by: KangJiho): zona BAWAH. Saat mengetik / menunggu balasan, pembungkus kotak input + tulisan "Claude adalah AI..." menjadi blok hitam penuh.
+  // Pembungkus (elemen yang berisi kolom ketik DAN punya cat, tapi bukan kotak input itu sendiri) dibuat tembus; kotak input (cat terdekat di atas kolom ketik) tetap kaca supaya tulisan terbaca.
+  function sweepBottom() {
+    if (!dark || !cur.deco || document.hidden) return;
+    const H = innerHeight, seen = new Set();
+    for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const dy of [4, 16, 30, 45, 60, 80, 100, 125, 150, 190]) {
+      let els; try { els = document.elementsFromPoint(innerWidth * fx, H - dy); } catch (e) { return; }
+      for (const el of els) {
+        if (seen.has(el)) continue; seen.add(el);
+        if (el === document.documentElement || el === document.body || el === st || el === sw || el instanceof SVGElement || el.hasAttribute(SS)) continue;
+        const tg = el.tagName; if (tg === 'IMG' || tg === 'VIDEO' || tg === 'CANVAS' || tg === 'IFRAME' || tg === 'PRE' || tg === 'CODE' || tg === 'TABLE' || tg === 'TEXTAREA' || tg === 'INPUT') continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < innerWidth * 0.5 || r.height < 14 || r.height > 340 || r.bottom < H - 40) continue;
+        const ed = el.querySelector('textarea, input, [contenteditable="true"], [contenteditable=""]');
+        if (ed) { let b = ed; while (b && b !== el && !paints(b)) b = b.parentElement; if (!b || b === el) continue; }   // el sendiri = kotak input: tetap kaca
+        if (paints(el)) el.setAttribute(SS, '');
+      }
+    }
+  }
+  // v212 (by: KangJiho): elementsFromPoint TIDAK mengembalikan elemen ber-pointer-events:none, padahal lapisan peredup / pembungkus hitam di atas kotak input biasanya persis begitu.
+  // Selama sapuan (sinkron, tanpa sempat digambar) <style> pe menyalakan pointer-events:auto untuk semua elemen, lalu dikosongkan lagi.
+  const pe = document.createElement('style'); pe.id = '__iris_pe';
+  function sweepAll() {
+    if (!dark || !cur.deco || document.hidden) return;
+    try { if (!pe.isConnected) (document.head || document.documentElement).appendChild(pe); pe.textContent = '*{pointer-events:auto !important}'; sweep(); sweepBottom(); }
+    finally { pe.textContent = ''; }
+  }
+  setInterval(sweepAll, 400);
+  function pseudo(el, which, attr) {
+    if (el.hasAttribute(attr)) el.removeAttribute(attr);
+    let ps; try { ps = getComputedStyle(el, which); } catch (e) { return; }
+    if (!ps || ps.content === 'none' || ps.content === 'normal') return;
+    const bc = ps.backgroundColor; if (bc === 'rgba(0, 0, 0, 0)' || bc === 'transparent') return;
+    let info = cache.get(bc); if (!info) { info = classify(bc); cache.set(bc, info); }
+    if (info.id < 0) return;
+    if (cur.deco && (isBig(el) || topZone(el))) { el.setAttribute(attr, 'w'); return; }   // v207: ::before / ::after selebar halaman (lapisan peredup saat claude.ai menulis balasan) = tembus, bukan kaca berlapis
+    el.setAttribute(attr, info.id);
+  }
+  function grad(el, cs) {
+    if (el.hasAttribute(SG)) el.removeAttribute(SG);
+    if (!cur.deco) return;
+    const bi = cs.backgroundImage; if (!bi || bi === 'none' || bi.indexOf('gradient') < 0 || bi.indexOf('url(') >= 0) return;
+    const cols = bi.match(/(rgba?\([^)]+\)|oklch\([^)]+\)|color\([^)]+\)|lab\([^)]+\))/g) || [];
+    if (cols.some((s) => { const c = parse(s); return c && c[3] > 0.1 && lum(c) < 0.38; })) el.setAttribute(SG, '');
+  }
+  function proc(el) {
+    if (el.nodeType !== 1 || el instanceof SVGElement) return;
+    const tg = el.tagName; if (tg === 'IMG' || tg === 'VIDEO' || tg === 'CANVAS' || tg === 'IFRAME' || tg === 'SCRIPT' || tg === 'STYLE' || tg === 'LINK' || tg === 'META' || el === st || el === sw || el === document.body || el === document.documentElement) return;   // v206: html / body diatur langsung oleh wall()
+    if (el.hasAttribute(SK)) el.removeAttribute(SK);   // baca warna ASLI situs, bukan hasil timpaan kita
+    if (el.hasAttribute(SC)) el.removeAttribute(SC);
+    if (el.hasAttribute(SG)) el.removeAttribute(SG);
+    const cs = getComputedStyle(el);
+    if (cur.deco && topBar(el, cs)) { el.setAttribute(SK, 'w'); return; }   // v207: header menempel (claude.ai, dsb.) selalu tembus, apa pun warnanya
+    if (cur.deco && topStrip(el, cs)) { el.setAttribute(SK, 'w'); return; }   // v208: header chat claude.ai yang lolos dari topBar()
+    grad(el, cs);
+    pseudo(el, '::before', SB); pseudo(el, '::after', SA);
+    const bc = cs.backgroundColor;
+    if (bc === 'rgba(0, 0, 0, 0)' || bc === 'transparent') return;
+    let info = cache.get(bc); if (!info) { info = classify(bc); cache.set(bc, info); }
+    if (info.id < 0) return;
+    if (cur.deco && isBig(el)) { el.setAttribute(SK, 'w'); return; }   // v199: lapisan besar dibuat tembus supaya latar tema terlihat
+    if (el.matches(HOVERY)) el.setAttribute(SK, info.id); else el.setAttribute(SC, info.id);
+  }
+  function run() {
+    timer = 0; checkDark();
+    if (!dark) { queue = []; qi = 0; return; }
+    const t0 = performance.now();
+    while (qi < queue.length) { proc(queue[qi++]); if ((qi & 63) === 0 && performance.now() - t0 > 10) break; }
+    if (dirty) rebuild();
+    if (qi < queue.length) timer = setTimeout(run, 16); else { queue = []; qi = 0; }
+  }
+  function kick() { if (!timer) { run(); } }
+  const mo = new MutationObserver((recs) => {
+    let lost = false;
+    for (const r of recs) {
+      if (r.type === 'attributes') queue.push(r.target);
+      else {
+        for (const n of r.addedNodes) { if (n.nodeType === 1) { queue.push(n); if (n.firstElementChild) queue.push(...n.querySelectorAll('*')); } }
+        for (const n of r.removedNodes) if (n === st || n === sw || (n.nodeType === 1 && n.contains && (n.contains(st) || n.contains(sw)))) lost = true;
+      }
+    }
+    if (lost) { attach(); rebuild(); wall(); }
+    if (queue.length > 20000) { queue = queue.slice(-20000); qi = 0; }
+    kick();
+  });
+  mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style'] });
+  // v203: penjaga berkala: style hilang -> pasang lagi; lapisan berwarna yang sekarang sudah besar -> dijadikan tembus
+  setInterval(() => {
+    if (document.hidden) return;
+    if (!st.isConnected || !sw.isConnected) { attach(); rebuild(); wall(); }
+    checkDark();
+    if (!dark || !cur.deco) return;
+    for (const el of document.querySelectorAll('[' + SK + ']:not([' + SK + '="w"]), [' + SC + ']')) if (isBig(el)) { el.removeAttribute(SC); el.setAttribute(SK, 'w'); }
+  }, 1500);
+  window.__irisTheme = { set(t) { const re = (t.deco || '') !== (cur.deco || ''); cur = t; rebuild(); checkDark(); wall(); if (re) window.__irisTheme.scan(); }, off() { dark = false; st.textContent = ''; sw.textContent = ''; }, scan() { queue = [...document.querySelectorAll('*')]; qi = 0; kick(); } };
+  window.addEventListener('load', () => window.__irisTheme.scan(), { once: true });
+  checkDark(); if (dark) kick();
+})()`;
+function hexToRgb(h) { const n = parseInt(String(h).replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+async function injectWebTheme(wc) {
+  try {
+    if (!wc || wc.isDestroyed()) return;
+    if (!webThemeOn) { await wc.executeJavaScript('window.__irisTheme && window.__irisTheme.off()'); return; }
+    const th = await refreshWebTheme();
+    if (wc.isDestroyed()) return;
+    const T = JSON.stringify({ bg: hexToRgb(th.bg), bg2: hexToRgb(th.bg2), deco: webDecoCss(th), wp: !!webWallpaper(th.name) });   // hanya angka hasil olahan sendiri
+    await wc.executeJavaScript(WEB_THEME_JS.replace('__TH__', T));
+  } catch { /* halaman belum siap / sudah pindah: abaikan */ }
+}
+// Tema berganti di renderer: semua tab panel (aktif dan yang diparkir) ikut diwarnai ulang, latar view juga.
+async function applyThemeToWebViews() {
+  const th = await refreshWebTheme();
+  const views = [webPanel, ...[...webParked.values()].map((p) => p.view)].filter((v) => v && !v.__dead && !v.webContents.isDestroyed());
+  for (const v of views) { try { v.setBackgroundColor(th.bg); } catch { /* abaikan */ } injectWebTheme(v.webContents); }
 }
 async function injectWebCss(wc) {
   try {
@@ -580,7 +887,7 @@ function buildWebView(acct, target, switching, existing) {
   wc.on('will-navigate', guard('navigasi'));
   wc.on('will-redirect', guard('redirect'));
   wc.on('will-attach-webview', (e) => e.preventDefault());
-  wc.on('dom-ready', () => injectWebCss(wc));   // v133: scrollbar tipis berwarna tema di setiap halaman yang selesai dimuat
+  wc.on('dom-ready', () => { injectWebCss(wc); injectWebTheme(wc); });   // v133: scrollbar tipis berwarna tema di setiap halaman yang selesai dimuat
   wc.on('page-favicon-updated', (_e, favs) => { loadWebFavicon(view, ss, favs); });
   wc.on('did-navigate', () => { let o = ''; try { o = new URL(wc.getURL()).origin; } catch { /* abaikan */ } if (view.__iconOrigin !== o) { view.__iconOrigin = o; view.__icon = ''; view.__iconWant = ''; } });   // v133: pindah situs = favicon lama dibuang
   wc.on('before-input-event', (e, input) => {
@@ -1373,6 +1680,12 @@ function akunCommand(t, list) {
 function webPanelCommand(line) {
   const t = String(line || '').trim().split(/\s+/).filter(Boolean);
   const verb = (t.shift() || '').toLowerCase();
+  if (verb === 'chrome' && /^(tema|theme)$/i.test(t[0] || '')) {   // /chrome tema [nyala|mati]: latar halaman web ikut tema aplikasi
+    const a = (t[1] || '').toLowerCase();
+    if (/^(nyala|on|ya)$/.test(a)) webThemeOn = true; else if (/^(mati|off|tidak)$/.test(a)) webThemeOn = false; else webThemeOn = !webThemeOn;
+    applyThemeToWebViews().catch(() => {});
+    return { ok: true, msg: 'Latar halaman web ikut tema: ' + (webThemeOn ? 'nyala' : 'mati') + '.' };
+  }
   const L = loadAccounts();
   if (L.error) return { ok: false, msg: L.error };
   if (verb === 'akun') { const r = akunCommand(t, L.akun); if (webPanel) sendWebState(); return r; }
@@ -2707,6 +3020,8 @@ ipcMain.handle('web-panel', (e, line) => {
   try { return webPanelCommand(String(line || '').slice(0, 600)); } catch (err) { console.warn('Chrome: galat perintah:', err && err.message); return { ok: false, msg: 'Galat: ' + (err && err.message) }; }
 });
 
+// Renderer memberi tahu tema berganti (applyTheme). Tanpa data dari renderer: warna dibaca ulang dari variabel CSS tema.
+ipcMain.on('theme-changed', (e) => { if (!win || win.isDestroyed() || e.sender !== win.webContents) return; applyThemeToWebViews().catch(() => {}); });
 ipcMain.handle('web-state', (e) => {
   if (!win || win.isDestroyed() || e.sender !== win.webContents) return null;
   try { return webStateObj(); } catch { return null; }
@@ -2958,6 +3273,11 @@ ipcMain.handle('win-side', (e) => {
   if (!fromOverlay(e)) return { left: false };
   const b = win.getBounds(), wa = screen.getDisplayMatching(b).workArea;
   return { left: b.x - wa.x < DOCK_LEFT_PX, off: peek.out ? 0 : Math.max(0, Math.round(wa.x - b.x)) };   // v49: saat mengintip di tepi, jendela jauh di luar layar; jangan dipakai untuk menggeser bar
+});
+ipcMain.handle('win-vis', (e) => {   // palet Ctrl+K: bagian jendela yang benar-benar terlihat di area kerja layar (px jendela). screenX/screenY di renderer tidak bisa diandalkan untuk jendela transparan di layar berskala
+  if (!fromOverlay(e)) return null;
+  const b = win.getBounds(), wa = screen.getDisplayMatching(b).workArea;
+  return { left: Math.max(0, Math.round(wa.x - b.x)), top: Math.max(0, Math.round(wa.y - b.y)), right: Math.round(wa.x + wa.width - b.x), bottom: Math.round(wa.y + wa.height - b.y) };
 });
 ipcMain.on('chat-open', (e, open) => { if (fromOverlay(e)) setChatOpen(open); });
 ipcMain.handle('chat-big', (e, on) => fromOverlay(e) ? setChatBig(!!on) : 0);   // v32

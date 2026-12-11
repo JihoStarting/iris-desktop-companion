@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('companion', {
   setQuiet: (on) => ipcRenderer.send('set-quiet', !!on),
   // v47: jendela menempel di tepi kiri layar? -> {left}. Dipakai index.html untuk memindah menu / popover ke kanan karakter
   winSide: () => ipcRenderer.invoke('win-side'),
+  // palet Ctrl+K: bagian jendela yang terlihat di area kerja layar -> {left, top, right, bottom} (px jendela)
+  winVis: () => ipcRenderer.invoke('win-vis'),
   // v48: panel /chrome pindah ke kanan karakter ('right') atau kembali ke kiri ('left'); renderer mengunci / melepas lebar #root supaya karakter tidak melompat
   onWebSide: (cb) => listen('web-side', cb),
   // v32: kotak chat dipanjangkan / dipendekkan (tombol di kepala panel). Mengembalikan tambahan tinggi (px) yang berhasil dipakai; 0 = tidak ada ruang
@@ -49,6 +51,8 @@ contextBridge.exposeInMainWorld('companion', {
   // v99: path file yang diseret ke overlay (File.path sudah dihapus di Electron baru; webUtils.getPathForFile penggantinya). '' kalau tidak terbaca
   pathForFile: (f) => { try { if (webUtils && typeof webUtils.getPathForFile === 'function') return String(webUtils.getPathForFile(f) || ''); } catch { /* lanjut */ } return String((f && f.path) || ''); },
   onScreenshot: (cb) => listen('screenshot', cb),
+  // tema warna berganti: main.js mewarnai ulang latar halaman di panel /chrome
+  themeChanged: () => ipcRenderer.send('theme-changed'),
   // v6: isi clipboard (teks / gambar) dan aksi global ('clipboard', 'mute', 'menu') dari hotkey atau tray
   readClipboard: () => ipcRenderer.invoke('read-clipboard'),
   // v16: salin gambar ke clipboard lewat main.js

@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <!-- AI Companion overlay - by: KangJiho -->
+<!-- v204: bilah alat panel /chrome tema bsod / bsodgelap memakai wallpaper yang sama dengan halaman web (CSS saja) -->
 <!-- v146: Live Header, batang pemindai di kepala panel chat saat agen bekerja (CSS saja) -->
 <!-- v145: Halo Core, cincin hologram reaktif di belakang karakter + sapuan kilau bubble (CSS + satu elemen #halo)-->
 <!-- v144: Aurora Edge, kaca berlapis + garis tepi bergradasi di bubble, panel chat, pesan, kartu, pil, scrollbar (CSS saja) -->
@@ -10,6 +11,27 @@
 <!-- v142: Hard Frame II, slider berpenggaris tick, kotak angka tegas, bubble bersudut tegas (CSS saja) -->
 <!-- v141: Hard Frame, panel chat bersudut potong miring, bar tidak lagi kapsul, pesan dan saklar bersudut tegas (CSS saja) -->
 <!-- v140: Neon Edge III, panel /chrome, pil akun / timer, daftar slash, pratinjau gambar, panel animasi, tombol (CSS saja; digabung dengan v139 Launcher Ring) -->
+<!-- v197: kartu widget HUD tema bsod / bsodgelap memakai gambar latar utuh yang membentang di seluruh tumpukan kartu (assets/bsod_chip.jpg, assets/bsod_dark_chip.jpg; railBg() di ctx.js) -->
+<!-- v180: kartu menu radial tema bsod / bsodgelap = panel chat mini (wallpaper, kisi titik, kurung sudut 2px, lencana kotak) menggantikan v179 (CSS saja) -->
+<!-- v179 (diganti v180): kartu menu radial tema bsod / bsodgelap memakai bahasa visual bar + chip konteks (potongan kanan-atas / kiri-bawah, garis magenta-cyan, kurung sudut, wallpaper) (CSS saja) -->
+<!-- v178: menu radial satu palet tema (kode warna per kelompok dilepas), tombol Panel bersudut potong (CSS saja) -->
+<!-- v177: menu radial (peta pikiran) tema bsod / bsodgelap: kartu kaca navy bersih -->
+<!-- v174: tema bsodgelap (Layar Biru Gelap): pasangan gelap tema bsod, wallpaper assets/bsod_dark_wallpaper.jpg -->
+<!-- v169: efek tema bsod, gelembung air naik + serpihan glitch magenta/cyan di sekitar karakter (CSS + SEASON_FX.bsod di app.js) -->
+<!-- v166: Voice Band, spektrum suara 9 batang di label bubble mengikuti audio VOICEVOX (CSS + blok kecil di app.js) -->
+<!-- v165: menu Panel + popover tema bsod menyatu dengan wallpaper -->
+<!-- v164: bar input + pil FPS tema bsod menyatu dengan wallpaper -->
+<!-- v163: wallpaper tema bsod (assets/bsod_wallpaper.jpg) -->
+<!-- v162: tema bsod (Layar Biru: biru listrik, putih, cyan, serpihan glitch magenta) -->
+<!-- v161: Holo Floor, lantai kisi berperspektif + sinar pindai di panel chat (CSS + elemen .q-fx dari app.js) -->
+<!-- v160: Grid Deck, latar panel chat bergaya HUD (kisi titik + garis, pendar dasar, kurung sudut) (CSS saja) -->
+<!-- v159: Standby Console, chat kosong jadi dua pelat bersudut potong (status + perintah) (CSS saja) -->
+<!-- v158: garis sapuan bar tidak lagi menembus keluar, chat kosong muat di panel pendek (CSS saja) -->
+<!-- v157: Deck Motion, efek mengetik balasan, kartu menu terbuka bertahap, garis saraf menyala saat kartu disorot (CSS + blok kecil di app.js) -->
+<!-- v156: Scan Line, garis terang menyapu tepi atas bar saat fokus (CSS saja) -->
+<!-- v155: Clean Focus, kotak ketik tanpa cincin ganda, chat kosong rata kiri (CSS saja) -->
+<!-- v154: Deck Telemetry, tombol bar bereaksi, kepala panel berpendar, contoh perintah di chat kosong, kode bergaya terminal (CSS saja) -->
+<!-- v153: Quantum Rim, tepi bercahaya bar + kartu menu, pil FPS bersudut potong, keadaan kosong chat (CSS saja) -->
 <!-- v138: Neon Edge II, popover, kartu menu radial, HUD /sistem, pil status tugas (CSS saja) -->
 <!-- v137: Neon Edge, kontras setara Iris Launcher (fill gelap, tepi neon, kurung sudut dua warna), CSS saja -->
 <!-- v136: Standby Core, bubble ucapan, kotak chat kosong, pil status (CSS saja) -->
@@ -971,7 +993,9 @@
   /* v101b: bubble chat Iris menempel ke kolom kanan kartu dan menutupi / berdesakan dengan kartu: saat peta pikiran terbuka bubble dipudarkan dan tidak menangkap klik (menu menutup sendiri setelah 7 dtk, bubble kembali jelas) */
   #bubble { transition: opacity .2s; }
   /* v101c: bubble tidak lagi dipudarkan (teks jadi tidak terbaca). placeBubble menaikkan bubble ke atas deretan kartu; hanya kalau tidak ada ruang sama sekali (.mindfade) bubble dipudarkan */
-  #root:has(#menu.mind.open) #bubble.mindfade { opacity: 0.3; pointer-events: none; }
+  /* v179: tidak ada ruang di atas kartu: bubble dinaikkan DI ATAS kartu dan tetap jelas (dulu dipudarkan 30% sehingga teks tak terbaca); menu menutup sendiri setelah 7 dtk */
+  #root:has(#menu.mind.open) #bubble.mindfade { opacity: 1; z-index: 12; pointer-events: auto; }
+  #root #bubble.mindcompact .jp, #root #bubble.mindcompact .th { display: none !important; }   /* v185: bubble ringkas saat harus muat di celah antar kartu peta pikiran */
   /* ===== v102: "Neural HUD". Upgrade visual peta pikiran + panel + bubble. Murni tambahan CSS (di bawah v101) + sedikit SVG di placeMind.
      Warna tetap ikut tema (--acc-rgb / --acc2-rgb). Mode hemat (#root.lite) dan prefers-reduced-motion mematikan semua animasi baru. ===== */
   @property --ang { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
@@ -1386,8 +1410,8 @@
   @container pal (max-width: 380px) {
     #palTop { padding: 0 12px; gap: 8px; }
     #palIn { font-size: 14px; padding: 12px 0; }
-    #palTabs { gap: 4px; padding: 8px 10px 4px; }
-    #palTabs button { font-size: 12px; padding: 5px 10px; min-height: 26px; }
+    #palTabs { gap: 4px; padding: 8px 10px 4px; flex-wrap: wrap; }   /* v184: tab tidak terpotong di palet sempit */
+    #palTabs button { font-size: 12px; padding: 5px 9px; min-height: 26px; flex: 0 1 auto; min-width: 0; }
     #palCount { display: none; }
     .pi { gap: 9px; padding: 6px 8px; }
     .pi .ic { width: 26px; height: 26px; }
@@ -2134,7 +2158,999 @@
   @keyframes auLoad { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
   #root.lite #logHead::before { animation: none !important; opacity: 0 !important; }
   @media (prefers-reduced-motion: reduce) { #logHead::before { animation: none !important; opacity: 0 !important; } }
-</style>
+
+  /* ===== v147: "Unified Frame". Satu bahasa bentuk untuk semua permukaan overlay: sudut kanan-atas + kiri-bawah dipotong miring (sama dengan panel chat v141),
+     garis tepi 1px dari token tema, dan kurung sudut kecil di bubble. Menyentuh: kartu menu mode Panel (dulu bulat 16px, satu-satunya yang masih "kaca bulat"),
+     baris palet Ctrl+K + lencana ikonnya (segi enam seperti kartu radial v111), pil / chip di popover, kepala panel chat (label "Mode jelaskan" tidak lagi turun baris,
+     tombol Hapus dan ikon sejajar), dan bubble ucapan (kurung sudut + garis telemetri). Murni CSS, STATIS (tanpa animasi, filter, atau backdrop-filter baru, sesuai v108f / v139),
+     DOM / id / JS tidak diubah. Warna ikut tema lewat --acc-rgb / --acc2-rgb. Awalan html:root supaya menang atas v91-v146 tanpa !important. ===== */
+  html:root {
+    --fr-cut: 7px;                         /* potongan sudut permukaan kecil (kartu, baris, chip) */
+    --fr-ln: rgba(var(--acc-rgb), .55);    /* garis tepi biasa */
+    --fr-ln-hi: rgb(var(--acc2-rgb));      /* garis tepi sorot / aktif */
+    --fr-poly: polygon(0 0, calc(100% - var(--fr-cut)) 0, 100% var(--fr-cut), 100% 100%, var(--fr-cut) 100%, 0 calc(100% - var(--fr-cut)));
+    --fr-hex: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
+  }
+
+  /* --- kartu menu mode Panel: potong miring + garis diagonal di dua sudut, tepi lewat inset (border dilepas karena akan terpotong clip-path) --- */
+  html:root #menu:not(.mind) .mi:not(.mmode) {
+    --ln: var(--fr-ln); border: 0; border-radius: 0; clip-path: var(--fr-poly);
+    background:
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right top / var(--fr-cut) var(--fr-cut) no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left bottom / var(--fr-cut) var(--fr-cut) no-repeat,
+      linear-gradient(var(--ln), var(--ln)) left 0 top 0 / 9px 1px no-repeat,
+      radial-gradient(90% 80% at 0% 0%, rgba(var(--acc-rgb), .22), transparent 70%),
+      linear-gradient(180deg, color-mix(in srgb, rgb(var(--pt)) 55%, #02050b), color-mix(in srgb, rgb(var(--pb)) 45%, #02050b));
+    box-shadow: inset 0 0 0 1px var(--ln), inset 0 1px 0 rgba(255, 255, 255, .1);
+  }
+  html:root #menu:not(.mind) .mi:not(.mmode):hover { --ln: var(--fr-ln-hi); transform: translateY(-2px); border: 0;
+    box-shadow: inset 0 0 0 1px var(--ln), inset 0 -16px 18px -14px rgba(var(--acc-rgb), .7), inset 0 1px 0 rgba(255, 255, 255, .14); }
+  html:root #menu:not(.mind) .mi:not(.mmode).on { --ln: var(--fr-ln-hi); border: 0;
+    box-shadow: inset 0 0 0 1px var(--ln), inset 0 0 14px rgba(var(--acc-rgb), .35); }
+  html:root #menu:not(.mind) .mi .e { filter: none; }
+  html:root #menu:not(.mind) .mi[data-act="set"] { font-size: 8.6px; letter-spacing: -.02em; }   /* "Pengaturan" muat satu baris di kolom 3 */
+
+  /* --- palet Ctrl+K: baris bersudut potong, lencana ikon segi enam, penanda pilih = batang aksen tebal + kurung kecil --- */
+  html:root .pi { border-radius: 0; clip-path: var(--fr-poly); --fr-cut: 6px; }
+  html:root .pi .ic { border: 0; border-radius: 0; clip-path: var(--fr-hex); background: rgba(var(--acc-rgb), .2); }
+  html:root .pi .a { border-radius: 2px; background: rgba(var(--acc-rgb), .1); box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .3); font-family: var(--au-font); }
+  html:root .pi.sel { box-shadow: inset 3px 0 0 var(--fr-ln-hi), inset 0 0 0 1px rgba(var(--acc-rgb), .4);
+    background: linear-gradient(90deg, rgba(var(--acc-rgb), .26), rgba(var(--acc-rgb), .04) 80%); }
+  html:root .pi.sel .ic { background: rgba(var(--acc2-rgb), .28); box-shadow: none; }
+  html:root .pi.sel .go { color: rgb(var(--acc2-rgb)); }
+
+  /* --- chip dan pil di popover / panel: bentuk potong kecil, bukan kapsul --- */
+  html:root .pop .pill, html:root #logHead .pill, html:root #imgView .pill, html:root #linkPop .pill { --fr-cut: 5px; border-radius: 0; clip-path: var(--fr-poly);
+    box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .5); background: linear-gradient(180deg, rgba(var(--acc-rgb), .2), rgba(var(--acc-rgb), .06)); }
+  html:root .pop .pill:hover, html:root #logHead .pill:hover, html:root #imgView .pill:hover { box-shadow: inset 0 0 0 1px var(--fr-ln-hi); color: var(--ink); }
+
+  /* --- kepala panel chat: satu baris, rapi --- */
+  html:root #logHead { gap: 6px; }
+  html:root #logHead .sw { white-space: nowrap; flex: none; font-size: 10.5px; letter-spacing: .04em; padding: 3px 7px; border-radius: 2px;
+    background: rgba(var(--acc-rgb), .08); box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .28); }
+  html:root #logHead .title { margin-right: auto; }
+  html:root #logHead .pill { padding: 3px 9px; font-size: 10.5px; letter-spacing: .05em; }
+
+  /* --- bubble ucapan: kurung sudut amber di kanan-atas dan kiri-bawah, selaras dengan potongan panel chat --- */
+  html:root #bubble:not(.error) {
+    background:
+      linear-gradient(rgb(var(--acc2-rgb)), rgb(var(--acc2-rgb))) right 4px top 4px / 10px 1px no-repeat,
+      linear-gradient(rgb(var(--acc2-rgb)), rgb(var(--acc2-rgb))) right 4px top 4px / 1px 10px no-repeat,
+      linear-gradient(rgb(var(--acc-rgb)), rgb(var(--acc-rgb))) left 7px bottom 4px / 10px 1px no-repeat,
+      linear-gradient(rgb(var(--acc-rgb)), rgb(var(--acc-rgb))) left 7px bottom 4px / 1px 10px no-repeat,
+      linear-gradient(90deg, transparent, rgb(var(--acc-rgb)) 16%, rgb(var(--acc2-rgb)) 84%, transparent) top left / 100% 1px no-repeat,
+      linear-gradient(rgba(var(--acc-rgb), .05) 1px, transparent 1px) 0 0 / 100% 4px,
+      radial-gradient(120% 90% at 0% 0%, rgba(var(--acc-rgb), .18), transparent 62%),
+      linear-gradient(160deg, var(--au-a), var(--au-b));
+    border-radius: 3px; }
+
+  html:root #root.lite .pi, html:root #root.lite #menu .mi { transition: none; }
+
+  /* --- sisa kapsul di menu mode Panel: pilihan bahasa terjemah dan tombol Peta pikiran --- */
+  html:root #menu:not(.mind) .tlp { --fr-cut: 4px; border-radius: 0; clip-path: var(--fr-poly); box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .4); border: 0; }
+  html:root #menu:not(.mind) .tlp.on { box-shadow: inset 0 0 0 1px var(--fr-ln-hi); }
+  html:root #menu:not(.mind) .mi.mmode { --fr-cut: 7px; border-radius: 0; clip-path: var(--fr-poly); border: 0; box-shadow: inset 0 0 0 1px var(--fr-ln); }
+  html:root .pi .a:empty { display: none; }
+
+
+  /* ===== v148: "Unified Frame II". Lanjutan v147 ke permukaan kecil yang masih bergaya lama: pil status tugas dan kapsul timer (bersudut potong + garis diagonal),
+     kontrol panel Cek animasi (kolom cari, pilihan, tombol, kotak centang), dan ✕ di kepala panel chat yang dulu mepet potongan sudut kanan-atas.
+     Murni CSS, statis, tanpa animasi / filter baru. Warna ikut tema. Spinner #status .ic dan semua JS / id tidak diubah. ===== */
+  html:root #logHead { padding-right: 16px; }
+  html:root #logHead #logClose { margin-right: 8px; }
+
+  /* --- pil status tugas + kapsul timer: resep sama dengan kartu menu v147 (tepi lewat inset, diagonal digambar sebagai latar) --- */
+  html:root :is(#status, #timerPill) {
+    --fr-cut: 7px; --ln: rgba(var(--acc-rgb), .7); border: 0; border-radius: 0; clip-path: var(--fr-poly);
+    background:
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right top / var(--fr-cut) var(--fr-cut) no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left bottom / var(--fr-cut) var(--fr-cut) no-repeat,
+      radial-gradient(90% 160% at 0% 0%, rgba(var(--acc-rgb), .22), transparent 70%),
+      linear-gradient(180deg, color-mix(in srgb, rgb(var(--pt)) 55%, #02050b), color-mix(in srgb, rgb(var(--pb)) 45%, #02050b));
+    box-shadow: inset 0 0 0 1px var(--ln), inset 0 1px 0 rgba(255, 255, 255, .1); }
+  html:root #status .s { border-radius: 2px; }
+  html:root #timerPill #tTxt { font-family: var(--au-font); letter-spacing: .08em; }
+
+  /* --- panel Cek animasi (/animasi): kontrol disamakan dengan popover --- */
+  html:root #animQ { border: 0; border-radius: 2px; background: rgba(2, 5, 11, .45); box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .35); font-family: var(--au-font); letter-spacing: .02em; caret-color: rgb(var(--acc2-rgb)); }
+  html:root #animQ:focus { box-shadow: inset 0 0 0 1px rgb(var(--acc-rgb)), inset 3px 0 0 rgb(var(--acc2-rgb)); outline: none; }
+  html:root #animPanel .ac select { border: 0; border-radius: 2px; background: rgba(2, 5, 11, .45); box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .35); font-family: var(--au-font); }
+  html:root #animPanel button.ab { --fr-cut: 5px; border: 0; border-radius: 0; clip-path: var(--fr-poly); font-family: var(--au-font); letter-spacing: .04em;
+    background: linear-gradient(180deg, rgba(var(--acc-rgb), .22), rgba(var(--acc-rgb), .06)); box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .5); }
+  html:root #animPanel button.ab:hover { box-shadow: inset 0 0 0 1px var(--fr-ln-hi); background: linear-gradient(180deg, rgba(var(--acc-rgb), .32), rgba(var(--acc-rgb), .1)); }
+  html:root #animPanel .ac input[type=checkbox] { appearance: none; -webkit-appearance: none; width: 11px; height: 11px; margin: 0; border-radius: 1px;
+    background: rgba(2, 5, 11, .45); box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .6); cursor: pointer; }
+  html:root #animPanel .ac input[type=checkbox]:checked { background: rgb(var(--acc2-rgb)); box-shadow: inset 0 0 0 1px rgb(var(--acc2-rgb)), inset 0 0 0 3px rgba(2, 5, 11, .8); }
+
+
+  /* ===== v149: "Panel Boot". Satu gerakan saat panel chat DIBUKA (jawaban atas aksi pengguna, bukan animasi yang berjalan terus): panel naik 10 px dengan fade,
+     lalu judul "IRIS" merapat dari renggang ke jarak akhir dan bintang ✦ menyala sekali. Hanya opacity / translate / letter-spacing sekali jalan (tanpa filter, tanpa
+     animasi berulang). Mati di mode hemat (#root.lite), mode fokus, dan prefers-reduced-motion. ===== */
+  @keyframes frOpen { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }
+  @keyframes frTrack { from { letter-spacing: .62em; opacity: .2; } to { letter-spacing: .3em; opacity: 1; } }
+  @keyframes frStar { 0% { text-shadow: 0 0 0 rgba(var(--acc2-rgb), 0); } 35% { text-shadow: 0 0 16px rgb(var(--acc2-rgb)), 0 0 4px rgb(var(--acc2-rgb)); } 100% { text-shadow: 0 0 10px rgba(var(--acc2-rgb), .75); } }
+  html:root #log.open { animation: frOpen .34s cubic-bezier(.2, .9, .3, 1) both; }
+  html:root #log.open #logHead .title { animation: frTrack .5s cubic-bezier(.2, .9, .3, 1) both; }
+  html:root #log.open #logHead .title b { animation: frStar .7s ease-out .1s both; }
+  html:root #root.lite #log.open, html:root #root.lite #log.open #logHead .title, html:root #root.lite #log.open #logHead .title b,
+  html:root #root.quiet #log.open, html:root #root.quiet #log.open #logHead .title, html:root #root.quiet #log.open #logHead .title b { animation: none; }
+  @media (prefers-reduced-motion: reduce) {
+    html:root #log.open, html:root #log.open #logHead .title, html:root #log.open #logHead .title b { animation: none; }
+  }
+
+
+  /* ===== v150: "Message Deck". Dibuat dari tangkapan layar overlay asli: teks balasan Iris terlalu tebal (Bahnschrift jatuh ke bobot semi-tebal), semua pesan sama terang sehingga yang terbaru
+     tidak menonjol, dan baris aksi (salin / suara / jempol / jam) melayang tanpa batas dari isi pesan. Isi: teks dinormalkan ke bobot 400 + jarak baris lega, pesan lama sedikit redup
+     (pulih saat disorot), pesan Iris TERBARU bertepi amber dengan cahaya dalam tipis, baris aksi dipisah garis putus-putus dan tombolnya persegi bercincin saat disorot, jam bermonospasi.
+     Murni CSS statis (hanya opacity yang bertransisi), tanpa animasi / filter baru. Warna ikut tema. ===== */
+  html:root .msg.iris, html:root .msg.user { font-weight: 400; line-height: 1.6; }
+  html:root .msg.iris b, html:root .msg.iris strong { font-weight: 700; color: rgb(var(--acc2-rgb)); }
+
+  /* fokus ke pesan terbaru: yang lama redup sedikit, kembali penuh saat kursor di atasnya */
+  html:root #logBody > .msg:not(:last-child) { opacity: .8; transition: opacity .15s; }
+  html:root #logBody > .msg:not(:last-child):hover { opacity: 1; }
+  html:root #logBody > .msg.iris:last-child { border-left-color: rgb(var(--acc2-rgb));
+    box-shadow: inset 0 1px 0 var(--au-hi), inset 14px 0 18px -14px rgba(var(--acc2-rgb), .45), 0 4px 14px rgba(0, 0, 0, .35); }
+
+  /* baris aksi: pemisah putus-putus, tombol persegi, jam monospasi di kanan */
+  html:root .msg .foot { margin-top: 6px; padding-top: 4px; border-top: 1px dashed rgba(var(--acc-rgb), .22); }
+  html:root .msg .act { width: 26px; height: 22px; border-radius: 2px; }
+  html:root .msg .act:hover { transform: none; background: rgba(var(--acc-rgb), .14); box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .5); }
+  html:root .msg .act.on { box-shadow: inset 0 0 0 1px rgba(var(--acc2-rgb), .6); color: rgb(var(--acc2-rgb)); }
+  html:root .msg .ts { font-family: "Cascadia Mono", Consolas, monospace; font-size: 9.5px; letter-spacing: .1em; color: rgb(var(--acc-rgb)); opacity: .7; }
+
+
+  /* ===== v151: "Live Stream". Dua penanda "Iris sedang bekerja" di dalam panel chat, hanya aktif selama #barWrap.busy (jadi tidak ada animasi saat diam):
+     (1) pesan terakhir adalah pesanmu dan balasan belum datang -> batang pindai tipis di bawah pesan (pengganti ruang kosong yang membingungkan);
+     (2) balasan Iris sedang tiba -> kursor blok amber berkedip di ujung paragraf terakhir, seperti terminal. Hanya opacity / background-position, langkah diskret.
+     Mati di mode hemat (#root.lite), mode fokus, dan prefers-reduced-motion (kursor tetap tampil statis). DOM / JS tidak diubah. ===== */
+  @keyframes frCaret { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+  @keyframes frScan { from { background-position: -60px 0, 0 0; } to { background-position: calc(100% + 60px) 0, 0 0; } }
+
+  html:root #root:has(#barWrap.busy) #logBody > .msg.iris:last-child > p:last-of-type::after {
+    content: ""; display: inline-block; width: .5em; height: 1.05em; margin-left: 3px; vertical-align: -.16em; background: rgb(var(--acc2-rgb));
+    box-shadow: 0 0 8px rgba(var(--acc2-rgb), .8); animation: frCaret 1s steps(1, end) infinite; }
+
+  html:root #root:has(#barWrap.busy) #logBody:has(> .msg.user:last-child)::after {
+    content: ""; display: block; height: 3px; margin: 6px 4px 2px 14px; opacity: .9;
+    background: linear-gradient(90deg, transparent, rgb(var(--acc2-rgb)), transparent) -60px 0 / 60px 100% no-repeat, rgba(var(--acc-rgb), .18);
+    animation: frScan 1.1s linear infinite; }
+
+  html:root #root.lite #logBody::after, html:root #root.quiet #logBody::after { animation: none; display: none; }
+  html:root #root.lite #logBody > .msg.iris:last-child > p:last-of-type::after, html:root #root.quiet #logBody > .msg.iris:last-child > p:last-of-type::after { animation: none; }
+  @media (prefers-reduced-motion: reduce) {
+    html:root #logBody::after { animation: none !important; display: none !important; }
+    html:root #logBody > .msg.iris:last-child > p:last-of-type::after { animation: none !important; }
+  }
+
+
+  /* ===== v152: "Agent Console". Kartu hasil tugas, konfirmasi /agen, dan izin Hermes disamakan dengan bahasa panel: perintah tampil sebagai blok terminal (prefiks "$", latar gelap,
+     batang bahaya di kiri), tombol yang belum aktif (armButtons menahannya 1,4 dtk) terlihat jelas redup bergaris miring, hasil tindakan berpenanda LED belah ketupat yang mengikuti warna
+     hasilnya (hijau = dijalankan, redup = batal / kedaluwarsa), dan kartu hasil tugas bersudut potong dengan judul berpenggaris. Murni CSS statis; teks, urutan DOM, dan dua-klik twoStep tidak berubah. ===== */
+  html:root .msg.confirm .cap { font-family: var(--au-font); font-size: 10.5px; letter-spacing: .1em; line-height: 1.35; }
+  html:root .msg.confirm .what { position: relative; margin: 6px 0 2px; padding: 7px 9px 7px 24px; border-radius: 2px; color: #ffe9c2;
+    font: 12px/1.5 "Cascadia Mono", Consolas, monospace; background: rgba(2, 5, 11, .55); box-shadow: inset 0 0 0 1px rgba(255, 196, 92, .22); }
+  html:root .msg.confirm .what::before { content: "$"; position: absolute; left: 9px; top: 7px; color: #ffc45c; font-weight: 700; }
+  html:root .msg.confirm .why { font-family: var(--au-font); letter-spacing: .02em; }
+  html:root .msg.confirm .flag { padding-left: 9px; box-shadow: inset 2px 0 0 #ff9d8a; }
+
+  /* tombol belum aktif (disabled saat ARM_MS atau jeda dua-klik): redup + garis miring, kursor dilarang */
+  html:root .msg.confirm .pill:disabled { cursor: not-allowed; opacity: .55; color: var(--ink-dim);
+    background: repeating-linear-gradient(135deg, rgba(255, 255, 255, .07) 0 4px, transparent 4px 8px), rgba(2, 5, 11, .4); }
+
+  /* penanda hasil: belah ketupat mengikuti warna teks hasil (inline style dari app.js) */
+  html:root .msg.confirm .res:not(:empty) { display: flex; align-items: center; gap: 7px; font-family: var(--au-font); letter-spacing: .04em; opacity: .9; }
+  html:root .msg.confirm .res:not(:empty)::before { content: ""; flex: none; width: 6px; height: 6px; background: currentColor; rotate: 45deg; }
+  html:root .msg.confirm.closed { opacity: .75; }
+
+  /* kartu hasil tugas: bersudut potong, judul bergaris, isi monospasi */
+  html:root .msg.task { border-radius: 0; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+    border: 0; box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .4), inset 3px 0 0 rgb(var(--acc-rgb)); background: linear-gradient(100deg, rgba(var(--acc-rgb), .12), transparent 60%), rgba(2, 5, 11, .5); }
+  html:root .msg.task .cap { font-family: var(--au-font); font-size: 10.5px; letter-spacing: .14em; padding-bottom: 5px; margin-bottom: 6px; border-bottom: 1px dashed rgba(var(--acc-rgb), .28); }
+  html:root .msg.task .cap > span::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; vertical-align: 1px; background: rgb(var(--acc2-rgb)); rotate: 45deg; }
+  html:root .msg.task > div:not(.cap) { font: 12px/1.55 "Cascadia Mono", Consolas, monospace; color: color-mix(in srgb, var(--ink) 88%, rgb(var(--acc-rgb))); }
+
+
+  /* ===== v153: "Quantum Rim". Lapisan penyempurna di atas v152, murni CSS statis (tanpa filter / backdrop-filter baru, sesuai v108f / v139; DOM, id, dan JS tidak diubah).
+     Kartu menu: ikon bergaris lebih tegas, label bercahaya saat disorot, kartu aktif berpenanda batang aksen di bawah. Bar input: tepi bercahaya dua lapis, garis energi di dasar yang menyala
+     saat bar difokuskan. Pil FPS / HUD: bersudut potong dengan angka tabular. Panel chat: keadaan kosong berisi petunjuk, jam pesan bergaya telemetri, scrollbar tipis berwarna aksen,
+     cincin fokus keyboard yang jelas. Warna ikut tema lewat --acc-rgb / --acc2-rgb. ===== */
+
+  /* --- kartu menu radial: ikon lebih tegas, label menyala saat disorot, batang aksen di dasar kartu aktif --- */
+  html:root #menu.mind .mi .e svg { stroke-width: 1.9; color: color-mix(in srgb, #fff 82%, rgb(var(--acc-rgb))); }
+  html:root #menu.mind .mi:hover { text-shadow: 0 0 8px rgba(var(--acc2-rgb), .85); color: #fff; }
+  html:root #menu.mind .mi:hover .e svg { color: rgb(var(--acc2-rgb)); }
+  html:root #menu.mind .mi.on { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -3px 0 rgb(var(--acc2-rgb)), inset 0 -22px 20px -16px rgba(var(--acc-rgb), .8); }
+
+  /* --- bar input: tepi dua lapis + garis energi di dasar; menyala penuh saat fokus --- */
+  html:root #bar { box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .55), inset 0 0 0 3px rgba(2, 5, 11, .55), inset 0 0 0 4px rgba(var(--acc-rgb), .16),
+    inset 0 -2px 0 -1px rgba(var(--acc-rgb), .75), inset 0 0 30px -14px rgba(var(--acc-rgb), .6); }
+  html:root #bar:focus-within { box-shadow: inset 0 0 0 1px rgb(var(--acc2-rgb)), inset 0 0 0 3px rgba(2, 5, 11, .55), inset 0 0 0 4px rgba(var(--acc2-rgb), .3),
+    inset 0 -2px 0 -1px rgb(var(--acc2-rgb)), inset 0 0 34px -10px rgba(var(--acc-rgb), .85); }
+  html:root #input::placeholder { letter-spacing: .04em; opacity: .7; }
+  html:root #bar .send:hover { box-shadow: inset 0 0 0 1px rgb(var(--acc2-rgb)), inset 0 0 14px rgba(var(--acc2-rgb), .45); }
+
+  /* --- pil FPS / HUD sistem: bersudut potong, angka tabular, tepi lewat inset --- */
+  html:root #sysHud { border: 0; border-radius: 0; font-family: var(--au-font); font-variant-numeric: tabular-nums;
+    clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+    box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .55), inset 0 -14px 16px -14px rgba(var(--acc-rgb), .55), inset 0 1px 0 rgba(255, 255, 255, .1); }
+  html:root #sysHud b { color: rgb(var(--acc2-rgb)); letter-spacing: .02em; }
+
+  /* --- panel chat: keadaan kosong, jam pesan, scrollbar, fokus keyboard --- */
+  html:root #logBody:empty::before { content: "// menunggu perintah. Ketik / untuk daftar perintah."; display: block; margin: 26px 14px; padding: 10px 12px;
+    font: 11px/1.6 var(--au-font); letter-spacing: .08em; color: var(--ink-dim); box-shadow: inset 2px 0 0 rgba(var(--acc2-rgb), .8); background: linear-gradient(90deg, rgba(var(--acc-rgb), .12), transparent 70%); }
+  html:root .msg .ts, html:root .msg time { font-family: "Cascadia Mono", Consolas, monospace; font-variant-numeric: tabular-nums; letter-spacing: .06em; font-size: 10px; }
+  html:root #logBody { scrollbar-width: thin; scrollbar-color: rgba(var(--acc-rgb), .5) transparent; }
+  html:root :is(button, .mi, .pill, #input):focus-visible { outline: 1px solid rgb(var(--acc2-rgb)); outline-offset: 2px; }
+
+
+  /* ===== v154: "Deck Telemetry". Lanjutan v153 untuk bar input dan panel chat (yang paling sering dilihat). Murni CSS statis, tanpa filter / backdrop-filter baru; DOM, id, JS tidak diubah.
+     Tombol bar (lampiran, mic, kamera, chat, stop) bereaksi saat disorot dengan tepi dan warna aksen kedua; kepala panel berpendar tipis di bawah garisnya; keadaan kosong menampilkan
+     contoh perintah; isi chat memudar halus di tepi atas / bawah saat digulir; kode inline dan blok kode tampil seperti terminal bersudut potong; seleksi teks berwarna aksen. ===== */
+
+  /* --- tombol di bar input --- */
+  html:root :is(#attachBtn, #micBtn, #shotBtn, #chatBtn, #stop) { border-radius: 3px; transition: color .15s, background-color .15s, box-shadow .15s; }
+  html:root :is(#attachBtn, #micBtn, #shotBtn, #chatBtn, #stop):hover { color: rgb(var(--acc2-rgb)); background-color: rgba(var(--acc-rgb), .16); box-shadow: inset 0 0 0 1px rgba(var(--acc2-rgb), .55); }
+  html:root :is(#attachBtn, #micBtn, #shotBtn, #chatBtn, #stop):active { background-color: rgba(var(--acc2-rgb), .24); }
+
+  /* --- kepala panel chat: pendar tipis di bawah garis, judul lebih tegas --- */
+  html:root #logHead { box-shadow: inset 0 -1px 0 rgba(var(--acc-rgb), .55), inset 0 -20px 20px -20px rgba(var(--acc-rgb), .55); }
+  html:root #logHead .title { text-shadow: 0 0 10px rgba(var(--acc-rgb), .55); }
+
+  /* --- keadaan kosong: judul + contoh perintah --- */
+  html:root #logBody:empty::before { content: "// menunggu perintah\A Ketik / untuk daftar lengkap\A\A /sistem    /chrome    /pdf    /docx    /pantau";
+    white-space: pre-line; padding: 12px 14px; line-height: 1.7; box-shadow: inset 2px 0 0 rgb(var(--acc2-rgb)), inset 0 0 0 1px rgba(var(--acc-rgb), .18); }
+
+  /* --- isi chat: memudar halus di tepi supaya pesan tidak terpotong keras --- */
+  html:root #logBody { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%); }
+
+  /* --- kode: inline = pelat tipis, blok = terminal bersudut potong --- */
+  html:root .msg code { font-family: "Cascadia Mono", Consolas, monospace; font-size: .92em; padding: 1px 5px; border-radius: 2px; background: rgba(2, 5, 11, .55); box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .3); }
+  html:root .msg pre { position: relative; padding: 9px 11px 9px 14px; border-radius: 0; background: rgba(2, 5, 11, .62); box-shadow: inset 2px 0 0 rgb(var(--acc2-rgb)), inset 0 0 0 1px rgba(var(--acc-rgb), .25);
+    clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px)); overflow-x: auto; scrollbar-width: thin; }
+  html:root .msg pre code { padding: 0; background: none; box-shadow: none; }
+  html:root ::selection { background: rgba(var(--acc-rgb), .45); color: #fff; }
+
+
+  /* ===== v155: "Clean Focus". Perbaikan dari v154 setelah dilihat di aplikasi: (1) cincin fokus v153 ikut membingkai kotak ketik (#input) sehingga ada kotak di dalam bar, kini dicabut dan
+     fokus bar cukup lewat tepi menyala v153; (2) teks keadaan kosong tidak ikut rata tengah dan tidak lagi bergaris ganda; perintah contoh lebih terang. CSS saja. ===== */
+  html:root #input:focus, html:root #input:focus-visible { outline: none; box-shadow: none; }
+  html:root #logBody:empty::before { text-align: left; box-shadow: inset 2px 0 0 rgb(var(--acc2-rgb)); color: color-mix(in srgb, var(--ink) 70%, rgb(var(--acc-rgb))); letter-spacing: .06em; }
+
+
+  /* ===== v156: "Scan Line". Satu gerak saja: saat bar input difokuskan (siap mengetik), garis terang menyapu tepi atas bar dari kiri ke kanan, berulang pelan. Hanya transform + opacity pada ::after
+     yang sudah ada (garis sorot atas v110); saat agen sibuk, aturan #barWrap.busy lama tetap menang. Mati di mode hemat (#root.lite) dan prefers-reduced-motion. Ditambah sorot pada pegangan geser (#grip). ===== */
+  html:root #bar:focus-within::after { left: 0; right: auto; width: 32%; top: 0; height: 1px; opacity: 1; border-radius: 0;
+    background: linear-gradient(90deg, transparent, rgb(var(--acc2-rgb)) 55%, #fff, transparent); animation: qScan 2.6s cubic-bezier(.4, 0, .2, 1) infinite; }
+  @keyframes qScan { 0% { transform: translateX(0); opacity: 0; } 15%, 85% { opacity: 1; } 100% { transform: translateX(212%); opacity: 0; } }   /* v158: 212% x lebar 32% = 68%, jadi garis berhenti tepat di tepi kanan bar, tidak menembus keluar */
+  html:root #root.lite #bar:focus-within::after { animation: none !important; left: 22%; right: 22%; width: auto; }
+  @media (prefers-reduced-motion: reduce) { html:root #bar:focus-within::after { animation: none !important; left: 22%; right: 22%; width: auto; } }
+  html:root #grip { transition: color .15s, background-color .15s; }
+  html:root #grip:hover { color: rgb(var(--acc2-rgb)); background-color: rgba(var(--acc-rgb), .16); }
+
+
+  /* ===== v157: "Deck Motion". Pasangan gaya untuk app.js v157. (1) Efek mengetik: teks yang belum muncul transparan (ruangnya tetap), kursor kotak aksen kedua berkedip, kursor sibuk lama disembunyikan selama
+     mengetik. (2) Kartu menu mode peta pikiran membuka seperti dilipat dari garis tengah (clip-path, bergantian sesuai jeda kartu yang sudah ada), mati di mode hemat dan prefers-reduced-motion.
+     (3) Kartu yang disorot menyalakan garis saraf dan titik ujungnya (stroke / transform saja, tanpa filter baru). ===== */
+  .tw-hid { color: transparent !important; text-shadow: none !important; }
+  .tw-c { display: inline-block; position: relative; width: 0; height: 1em; vertical-align: text-bottom; }
+  .tw-c::before { content: ""; position: absolute; left: 1px; top: .12em; width: .55em; height: 1em; background: rgb(var(--acc2-rgb)); animation: twBlink .7s steps(1) infinite; }
+  @keyframes twBlink { 50% { opacity: 0; } }
+  html:root #logBody > .msg.iris > p:has(.tw-c)::after { display: none !important; }
+
+  @keyframes qUnfold { from { clip-path: polygon(var(--cut) 50%, 100% 50%, 100% 50%, calc(100% - var(--cut)) 50%, 0 50%, 0 50%); } }
+  html:root #menu.mind.open > .mi:not(.mmode), html:root #menu.mind.open > .tlgrp > .mi {
+    animation: mindPop .55s cubic-bezier(.2, 1.1, .3, 1.2) backwards, qUnfold .45s cubic-bezier(.2, .9, .3, 1) backwards; animation-delay: 0s, 0s; }
+  html:root #menu.mind.open > .mi:nth-child(2) { animation-delay: .05s, .05s; } html:root #menu.mind.open > .mi:nth-child(3) { animation-delay: .10s, .10s; }
+  html:root #menu.mind.open > .mi:nth-child(4) { animation-delay: .15s, .15s; } html:root #menu.mind.open > .mi:nth-child(5) { animation-delay: .20s, .20s; }
+  html:root #menu.mind.open > .mi:nth-child(6) { animation-delay: .25s, .25s; } html:root #menu.mind.open > .mi:nth-child(7) { animation-delay: .30s, .30s; }
+  html:root #menu.mind.open > .mi:nth-child(8) { animation-delay: .35s, .35s; } html:root #menu.mind.open > .mi:nth-child(9) { animation-delay: .40s, .40s; }
+  html:root #menu.mind.open > .mi:nth-child(10) { animation-delay: .45s, .45s; }
+  html:root #root.lite #menu.mind.open > .mi:not(.mmode), html:root #root.lite #menu.mind.open > .tlgrp > .mi { animation-name: mindPop; }
+  @media (prefers-reduced-motion: reduce) {
+    html:root #menu.mind.open > .mi:not(.mmode), html:root #menu.mind.open > .tlgrp > .mi { animation: none; }
+    .tw-c::before { animation: none; }
+  }
+
+  #menu.mind .mlines .nl.hot { stroke: rgb(var(--acc2-rgb)) !important; stroke-width: 2.2; stroke-dasharray: 8 4; animation-duration: .45s; opacity: 1; }
+  #menu.mind .mlines .nl-base.hot { stroke: rgba(var(--acc2-rgb), .38); stroke-width: 6; }
+  #menu.mind .mlines .ring.hot { stroke: rgb(var(--acc2-rgb)); stroke-width: 2; }
+  #menu.mind .mlines .core.hot { transform-box: fill-box; transform-origin: center; transform: scale(1.9); }
+  #menu.mind .mlines .pkt.hot { r: 3.4px; }
+
+
+  /* ===== v158: perbaikan dari v156 / v154. (1) Garis sapuan bar menembus keluar tepi bar (terlihat di kiri dan kanan bar): kini bergerak hanya di dalam bar (lihat qScan) dan memudar di ujung.
+     (2) Keadaan kosong panel chat terlalu tinggi untuk panel pendek sehingga baris atasnya tertutup kepala panel dan muncul scrollbar: margin dan baris kosong dikurangi supaya muat. CSS saja. ===== */
+  html:root #logBody:empty::before { content: "// menunggu perintah\A Ketik / untuk daftar lengkap\A /sistem    /chrome    /pdf    /docx    /pantau"; margin: 10px 14px; padding: 8px 12px; line-height: 1.6; }
+
+  /* ===== v159: "Standby Console". Keadaan kosong panel chat dirancang ulang jadi dua pelat bersudut potong di atas retikel yang sudah ada: pelat status (LED bercincin + "iris siap" + petunjuk) dan baris perintah
+     bergaya terminal. Tepi pelat memakai resep v147 (inset + garis diagonal di dua sudut). Scrollbar dimatikan saat kosong (tidak ada yang perlu digulir). Mode hemat / tenang tetap menampilkan keduanya.
+     CSS saja, statis. Menggantikan teks keadaan kosong v153-v158. ===== */
+  html:root #logBody:empty { overflow: hidden; }
+  html:root #logBody:empty::before, html:root #logBody:empty::after { display: block; text-align: left; border: 0; border-radius: 0; white-space: pre; animation: none;
+    --ln: rgba(var(--acc-rgb), .6); clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px)); }
+  html:root #logBody:empty::before { content: "iris siap\A ketik / untuk daftar perintah"; margin: auto 14px 6px; padding: 10px 14px 10px 40px; font: 600 11.5px/1.6 var(--au-font); letter-spacing: .1em; color: var(--ink);
+    background:
+      radial-gradient(circle at 20px 50%, rgb(var(--acc2-rgb)) 0 3px, transparent 3.5px 6px, rgba(var(--acc2-rgb), .55) 6.5px 7.5px, transparent 8px),
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right top / 9px 9px no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left bottom / 9px 9px no-repeat,
+      repeating-linear-gradient(0deg, rgba(var(--acc-rgb), .06) 0 1px, transparent 1px 3px),
+      linear-gradient(90deg, rgba(var(--acc-rgb), .24), rgba(2, 5, 11, .5) 80%);
+    box-shadow: inset 0 0 0 1px var(--ln), inset 3px 0 0 rgb(var(--acc2-rgb)); }
+  html:root #logBody:empty::after { content: "> /sistem   /chrome   /pdf   /docx   /pantau"; margin: 0 14px auto; padding: 8px 14px; font: 11.5px/1.5 "Cascadia Mono", Consolas, monospace; letter-spacing: .03em; color: rgb(var(--acc2-rgb));
+    background:
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right top / 9px 9px no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left bottom / 9px 9px no-repeat,
+      rgba(2, 5, 11, .62);
+    box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .3); }
+  html:root #root.lite #logBody:empty::after, html:root #root.quiet #logBody:empty::after { display: block; animation: none; }
+
+
+  /* ===== v160: "Grid Deck". Latar isi panel chat (#logBody) dibuat bergaya HUD: titik-titik kisi halus, garis kisi besar tiap 56px, kilau diagonal tipis, pendar aksen dari dasar panel, bayangan gelap di atas,
+     dan kurung sudut kecil di empat pojok. Latar menempel pada kotak panel (tidak ikut tergulir) dan berada di bawah pesan, jadi keterbacaan teks tidak berubah. Saat chat kosong, retikel lama (v110)
+     tetap tampil di bawah lapisan ini. CSS saja, statis. ===== */
+  html:root {
+    --q-ln: rgba(var(--acc2-rgb), .75);
+    --q-bg:
+      linear-gradient(var(--q-ln), var(--q-ln)) 7px 7px / 11px 1px no-repeat, linear-gradient(var(--q-ln), var(--q-ln)) 7px 7px / 1px 11px no-repeat,
+      linear-gradient(var(--q-ln), var(--q-ln)) right 7px top 7px / 11px 1px no-repeat, linear-gradient(var(--q-ln), var(--q-ln)) right 7px top 7px / 1px 11px no-repeat,
+      linear-gradient(var(--q-ln), var(--q-ln)) left 7px bottom 7px / 11px 1px no-repeat, linear-gradient(var(--q-ln), var(--q-ln)) left 7px bottom 7px / 1px 11px no-repeat,
+      linear-gradient(var(--q-ln), var(--q-ln)) right 7px bottom 7px / 11px 1px no-repeat, linear-gradient(var(--q-ln), var(--q-ln)) right 7px bottom 7px / 1px 11px no-repeat,
+      linear-gradient(rgba(2, 5, 11, .5), transparent 44px),
+      radial-gradient(90% 70% at 50% 118%, rgba(var(--acc-rgb), .3), transparent 70%),
+      linear-gradient(115deg, transparent 38%, rgba(var(--acc2-rgb), .06) 50%, transparent 62%),
+      radial-gradient(circle at 1px 1px, rgba(var(--acc-rgb), .24) 1px, transparent 1.7px) 0 0 / 14px 14px,
+      linear-gradient(rgba(var(--acc-rgb), .07) 1px, transparent 1px) 0 0 / 56px 56px,
+      linear-gradient(90deg, rgba(var(--acc-rgb), .07) 1px, transparent 1px) 0 0 / 56px 56px;
+  }
+  html:root #logBody { background: var(--q-bg); background-origin: padding-box; }
+  html:root #logBody:empty { background:
+      linear-gradient(rgba(var(--acc-rgb), .09), rgba(var(--acc-rgb), .09)) 50% 50% / 1px 62% no-repeat,
+      linear-gradient(rgba(var(--acc-rgb), .09), rgba(var(--acc-rgb), .09)) 50% 50% / 62% 1px no-repeat,
+      radial-gradient(circle at 50% 50%, transparent 0 52px, rgba(var(--acc-rgb), .14) 52px 53px, transparent 53px 84px, rgba(var(--acc2-rgb), .08) 84px 85px, transparent 85px 120px, rgba(var(--acc-rgb), .05) 120px 121px, transparent 121px),
+      var(--q-bg); }
+
+
+  /* ===== v161: "Holo Floor". Pasangan gaya untuk elemen .q-fx yang dibuat app.js v161. Lantai kisi berperspektif (bidang miring, kisi 28px mengalir ke arah pengguna lewat transform saja) memudar ke arah
+     cakrawala, pendar aksen di dasar panel, dan sinar pindai tipis yang menyapu isi panel dari atas ke bawah tiap 7 detik. Semua di BAWAH pesan (kepala dan isi panel diberi z-index di atasnya).
+     Mati total di mode hemat, mode tenang (fokus), dan tanpa gerak saat prefers-reduced-motion (kisi tetap tampil diam). ===== */
+  html:root #log > #logHead { position: relative; z-index: 2; }
+  html:root #log > #logBody { position: relative; z-index: 1; }
+  .q-fx { position: absolute; left: 0; right: 0; bottom: 0; top: 54px; z-index: 0; overflow: hidden; pointer-events: none; contain: paint; }
+  .q-fx::after { content: ""; position: absolute; inset: 0; background: radial-gradient(85% 70% at 50% 108%, rgba(var(--acc-rgb), .38), transparent 70%); }
+  .q-plane { position: absolute; left: -60%; right: -60%; bottom: 0; height: 74%; overflow: hidden; transform-origin: 50% 100%; transform: perspective(210px) rotateX(58deg);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 60%); mask-image: linear-gradient(to bottom, transparent 0, #000 60%); }
+  .q-plane i { position: absolute; left: 0; right: 0; top: 0; bottom: -28px; animation: qFloor 1.8s linear infinite;
+    background: linear-gradient(rgba(var(--acc-rgb), .75) 1.5px, transparent 1.5px) 0 0 / 28px 28px, linear-gradient(90deg, rgba(var(--acc-rgb), .75) 1.5px, transparent 1.5px) 0 0 / 28px 28px; }
+  @keyframes qFloor { to { transform: translateY(28px); } }
+  .q-beam { position: absolute; left: 0; right: 0; top: 0; height: 100%; display: block; animation: qBeam 7s ease-in-out infinite;
+    background: linear-gradient(to bottom, transparent 72%, rgba(var(--acc-rgb), .1) 93%, rgba(var(--acc2-rgb), .55) 99.4%, transparent 100%); }
+  @keyframes qBeam { 0% { transform: translateY(-100%); opacity: 0; } 12%, 88% { opacity: 1; } 100% { transform: translateY(0); opacity: 0; } }
+  html:root #root.lite .q-fx, html:root #root.quiet .q-fx { display: none; }
+  @media (prefers-reduced-motion: reduce) { .q-plane i, .q-beam { animation: none; } .q-beam { display: none; } }
+
+
+  /* ===== v162: tema "bsod" (Layar Biru). Dari gambar acuan: biru listrik jenuh, putih bersih untuk teks, cyan terang untuk garis, magenta untuk serpihan glitch, huruf Segoe UI seperti layar BSOD Windows.
+     Token: acc = cyan, acc2 = putih, kelompok kartu 2 = magenta. Bagian khas: serpihan glitch (garis magenta / cyan + kotak putih) di latar panel chat yang bergeser sebentar tiap 6 detik (lewat .q-fx dari app.js v161,
+     jadi mati di mode hemat / tenang / reduced-motion), kotak putih sebagai LED di keadaan kosong, dan teks keadaan kosong bergaya layar BSOD. Dipilih lewat Pengaturan > Tema, /tema, atau tombol Ubah tema. ===== */
+  html[data-theme="bsod"] {
+    --ink: #f4f8ff; --ink-dim: #a9c0ff; --line: rgba(61, 220, 255, 0.45);
+    --acc: #3ddcff; --acc-2: #ffffff; --danger: #ff5c8a; --glow: rgba(61, 220, 255, 0.6);
+    --acc-rgb: 61, 220, 255; --acc2-rgb: 255, 255, 255; --pt: 10, 30, 176; --pb: 4, 12, 104;
+    --panel: rgba(4, 12, 104, 1); --panel-2: rgba(10, 30, 176, 1); --rad: 4px;
+    --bub1: #1f5bff; --bub2: #0a2fd0; --bubsh: rgba(31, 91, 255, 0.5);
+    --mag-rgb: 255, 70, 214; --q-ln: rgba(255, 255, 255, .85);
+    --au-font: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+  html[data-theme="bsod"] #bubble:not(.error) { background: linear-gradient(160deg, #0b2bd8, #050f6e); }
+  html[data-theme="bsod"] #bubble:not(.error)::after { background: #050f6e; }
+  html[data-theme="bsod"] #bar .send:hover { background: linear-gradient(135deg, #3ddcff, #ff46d6); color: #02052a; }
+  html[data-theme="bsod"] #input::placeholder { color: #8fb0ff; }
+  html[data-theme="bsod"] #logBody::-webkit-scrollbar-thumb, html[data-theme="bsod"] #bubble .btext::-webkit-scrollbar-thumb, html[data-theme="bsod"] .pop::-webkit-scrollbar-thumb { background: rgba(61, 220, 255, 0.45); }
+  html[data-theme="bsod"] :is(#menu.open, #bubble .btext, .pop, #logBody) { scrollbar-color: rgba(61, 220, 255, 0.5) transparent; }
+  html[data-theme="bsod"] #char canvas { filter: drop-shadow(var(--sh-x) var(--sh-y) var(--sh-b) rgba(0, 8, 70, var(--sh-a))); }
+  html[data-theme="bsod"] #logHead .title { text-shadow: 0 0 12px rgba(61, 220, 255, .85); }
+
+  /* serpihan glitch di latar panel chat (di atas lantai kisi, di bawah pesan) */
+  html[data-theme="bsod"] .q-fx::before { content: ""; position: absolute; inset: 0; z-index: 1; animation: qGlitch 6s steps(1) infinite;
+    background:
+      linear-gradient(90deg, #ff46d6, rgba(255, 70, 214, 0)) 0 22% / 34% 2px no-repeat,
+      linear-gradient(90deg, rgba(61, 220, 255, 0), #3ddcff) right 0 top 61% / 28% 2px no-repeat,
+      linear-gradient(90deg, #3ddcff, rgba(61, 220, 255, 0)) 0 84% / 20% 1px no-repeat,
+      linear-gradient(#fff, #fff) 10px calc(100% - 12px) / 9px 9px no-repeat; }
+  @keyframes qGlitch { 0%, 91%, 100% { transform: none; opacity: 1; } 92% { transform: translateX(7px); opacity: .7; } 94% { transform: translateX(-10px); opacity: 1; } 96% { transform: translateX(3px); } }
+  @media (prefers-reduced-motion: reduce) { html[data-theme="bsod"] .q-fx::before { animation: none; } }
+
+  /* keadaan kosong ala layar BSOD: kotak putih sebagai LED, baris "NEXT:" untuk perintah */
+  html[data-theme="bsod"] #logBody:empty::before { content: "Iris siap.\A ketik / untuk daftar perintah\A stop code: IRIS_STANDBY"; padding-left: 40px; font-weight: 500; letter-spacing: .04em;
+    background:
+      linear-gradient(#fff, #fff) 15px 50% / 10px 10px no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right top / 9px 9px no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left bottom / 9px 9px no-repeat,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .05) 0 1px, transparent 1px 3px),
+      linear-gradient(90deg, rgba(31, 91, 255, .6), rgba(4, 12, 104, .7) 85%); }
+  html[data-theme="bsod"] #logBody:empty::after { content: "NEXT: /SISTEM  •  /CHROME  •  /PDF  •  /DOCX  •  /PANTAU"; font-family: var(--au-font); font-size: 11px; letter-spacing: .06em; color: #fff; }
+
+  /* ===== v163: wallpaper tema bsod. Gambar acuan dipakai sebagai latar seluruh panel chat (assets/bsod_wallpaper.jpg, versi yang area tulisannya sudah dikaburkan supaya tidak bertabrakan dengan teks chat).
+     Gadis di bawah air ada di sisi kanan panel (posisi 72%), sisi kiri berupa kabut biru; di atasnya selembar kerudung biru tipis dari kiri dan bayangan di bawah kepala panel menjaga keterbacaan pesan.
+     Kalau file gambar tidak ada, panel tetap tampil memakai warna biru tema. Lantai kisi dibuat lebih redup di tema ini supaya wallpaper tetap jadi yang utama. ===== */
+  html:root[data-theme="bsod"] #log { background:
+      linear-gradient(90deg, rgba(4, 12, 104, .5), rgba(4, 12, 104, .1) 62%, transparent),
+      linear-gradient(rgba(2, 6, 60, .6), transparent 84px),
+      url("/assets/bsod_wallpaper.jpg") 72% 50% / cover no-repeat,
+      rgb(var(--pb)); }
+  html[data-theme="bsod"] .q-plane { opacity: .5; }
+
+  /* ===== v164: bar input + pil FPS tema bsod disatukan dengan wallpaper. Bar tidak lagi hitam-navy: latarnya potongan wallpaper (air dan cahaya di dasar gambar) di bawah kerudung biru dari kiri, kurung sudut dan
+     penggaris tick putih / cyan, serpihan glitch magenta dan cyan di tepi atas dan bawah, teks ketik putih. Pil FPS ikut biru layar. CSS saja, hanya aktif di tema bsod. ===== */
+  html:root[data-theme="bsod"] #bar { --c: rgba(255, 255, 255, .9);
+    background:
+      linear-gradient(90deg, #ff46d6, rgba(255, 70, 214, 0)) left 0 top 0 / 30% 1px no-repeat,
+      linear-gradient(90deg, rgba(61, 220, 255, 0), #3ddcff) right 0 bottom 0 / 24% 1px no-repeat,
+      linear-gradient(var(--c), var(--c)) left 5px top 5px / 10px 1px no-repeat, linear-gradient(var(--c), var(--c)) left 5px top 5px / 1px 10px no-repeat,
+      linear-gradient(var(--c), var(--c)) right 5px top 5px / 10px 1px no-repeat, linear-gradient(var(--c), var(--c)) right 5px top 5px / 1px 10px no-repeat,
+      linear-gradient(var(--c), var(--c)) left 5px bottom 5px / 10px 1px no-repeat, linear-gradient(var(--c), var(--c)) left 5px bottom 5px / 1px 10px no-repeat,
+      linear-gradient(var(--c), var(--c)) right 5px bottom 5px / 10px 1px no-repeat, linear-gradient(var(--c), var(--c)) right 5px bottom 5px / 1px 10px no-repeat,
+      repeating-linear-gradient(90deg, rgba(61, 220, 255, .75) 0 1px, transparent 1px 6px) left 30px bottom 1px / 26% 3px no-repeat,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .05) 0 1px, transparent 1px 3px),
+      radial-gradient(70% 160% at 0% 0%, rgba(61, 220, 255, .32), transparent 70%),
+      linear-gradient(90deg, rgba(10, 40, 200, .62), rgba(31, 91, 255, .2) 66%, rgba(4, 12, 104, .42)),
+      url("/assets/bsod_wallpaper.jpg") 80% 97% / 150% auto no-repeat,
+      rgb(var(--pb)); }
+  html[data-theme="bsod"] #input { color: #fff; }
+  /* ===== v171: bar input + kartu widget HUD (chip + popover) tema bsod disamakan dengan kartu menu v165: kaca biru listrik (bukan navy hampir hitam), tepi putih, garis diagonal putih di sudut potong,
+     garis magenta di kiri-atas dan cyan di kanan-bawah (serpihan glitch), huruf Segoe UI. Awalan "html:root ... #root" menaikkan kekhususan di atas v135 / v137 / v138 dan CSS yang disuntik ctx.js. CSS saja. ===== */
+  html:root[data-theme="bsod"] #root #bar { border-color: rgba(255, 255, 255, .6); box-shadow: 0 0 16px -4px rgba(31, 91, 255, .9), inset 0 0 0 1px rgba(61, 220, 255, .25); }
+  html:root[data-theme="bsod"] #root #input { font-family: var(--au-font); letter-spacing: .02em; }
+  html:root[data-theme="bsod"] #root #cxRail .cxChip { --ln: rgba(255, 255, 255, .7); --c: rgba(255, 255, 255, .9); border-color: rgba(61, 220, 255, .75); font-family: var(--au-font); letter-spacing: .02em;
+    box-shadow: 0 0 12px -2px rgba(61, 220, 255, .5), 0 4px 12px rgba(0, 0, 8, .35);
+    background:
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right top / 9px 9px no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left bottom / 9px 9px no-repeat,
+      linear-gradient(90deg, #ff46d6, rgba(255, 70, 214, 0)) left 0 top 0 / 46% 1px no-repeat,
+      linear-gradient(90deg, rgba(61, 220, 255, 0), #3ddcff) right 0 bottom 0 / 40% 1px no-repeat,
+      linear-gradient(var(--c), var(--c)) left 4px top 4px / 7px 1px no-repeat, linear-gradient(var(--c), var(--c)) left 4px top 4px / 1px 7px no-repeat,
+      linear-gradient(var(--c), var(--c)) right 4px bottom 4px / 7px 1px no-repeat, linear-gradient(var(--c), var(--c)) right 4px bottom 4px / 1px 7px no-repeat,
+      repeating-linear-gradient(90deg, rgba(61, 220, 255, .75) 0 1px, transparent 1px 5px) left 14px bottom 2px / 38% 3px no-repeat,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .05) 0 1px, transparent 1px 3px),
+      linear-gradient(90deg, rgba(10, 40, 200, .6), rgba(4, 12, 104, .5)),
+      url("/assets/bsod_wallpaper.jpg") 82% 92% / 440px auto no-repeat,
+      rgb(var(--pb)); }
+  /* chip ikut "bergeser" sesaat seperti latar panel chat (qGlitch 6 dtk), tiap chip dengan jeda sendiri; hanya properti translate (tidak bentrok dengan hover) */
+  html:root[data-theme="bsod"] #root:not(.lite):not(.nofx) #cxRail .cxChip:not(.ping):not(:hover) { animation: bsChip 7s steps(1) infinite; }
+  html:root[data-theme="bsod"] #cxRail .cxChip:nth-child(2) { animation-delay: -2.3s !important; }
+  html:root[data-theme="bsod"] #cxRail .cxChip:nth-child(3) { animation-delay: -4.1s !important; }
+  html:root[data-theme="bsod"] #cxRail .cxChip:nth-child(4) { animation-delay: -5.6s !important; }
+  @keyframes bsChip { 0%, 94%, 100% { translate: 0 0; } 95% { translate: 5px 0; } 96% { translate: -4px 0; } 97% { translate: 2px 0; } }
+  @media (prefers-reduced-motion: reduce) { html:root[data-theme="bsod"] #root #cxRail .cxChip { animation: none !important; } }
+  html:root[data-theme="bsod"] #root #cxRail .cxChip::before { background: #fff; opacity: .9; }
+  html:root[data-theme="bsod"] #root #cxRail .cxChip .a .r { color: #fff; }
+  html:root[data-theme="bsod"] #root #cxRail .cxChip .b { color: #cfe0ff; }
+  html:root[data-theme="bsod"] #root #cxRail .cxChip:hover { --ln: #fff; border-color: #fff; }
+  html:root[data-theme="bsod"] #root #cxPop { border-color: rgba(255, 255, 255, .6); font-family: var(--au-font);
+    box-shadow: 0 0 22px -4px rgba(31, 91, 255, .9), 0 14px 32px rgba(0, 0, 8, .5);
+    background:
+      linear-gradient(90deg, #ff46d6, rgba(255, 70, 214, 0)) left 0 top 0 / 40% 1px no-repeat,
+      linear-gradient(90deg, rgba(61, 220, 255, 0), #3ddcff) right 0 bottom 0 / 34% 1px no-repeat,
+      linear-gradient(180deg, rgba(4, 12, 104, .5), rgba(4, 12, 104, .88)),
+      url("/assets/bsod_wallpaper.jpg") 86% 40% / cover no-repeat,
+      rgb(var(--pb)); }
+  html:root[data-theme="bsod"] #root #cxPop .cxh b { color: #fff; }
+  html:root[data-theme="bsod"] #root #cxPop .cxh { background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .55) 0 1px, transparent 1px 6px) left 0 bottom 1px / 100% 3px no-repeat; }
+  html[data-theme="bsod"] #input::placeholder { color: #cfe0ff; opacity: .85; }
+  html:root[data-theme="bsod"] #sysHud { background: linear-gradient(90deg, rgba(4, 12, 104, .96), rgba(10, 30, 176, .88)); box-shadow: inset 0 0 0 1px rgba(61, 220, 255, .6), inset 0 -14px 16px -14px rgba(61, 220, 255, .6); }
+
+  /* ===== v165: menu mode Panel dan popover (Timer, Ganti baju, Pengaturan, Clipboard) tema bsod disatukan dengan wallpaper. Latar panel = potongan wallpaper (sisi gadis, posisi 86%) di bawah kerudung biru
+     bertingkat; kartu jadi kaca biru-cyan dengan tepi dan garis diagonal putih (resep v147 dipertahankan, hanya warnanya); pil bahasa dan tombol Peta pikiran ikut biru layar. Awalan #root menaikkan
+     kekhususan supaya menang atas v147 / v112 tanpa !important. CSS saja, hanya aktif di tema bsod. ===== */
+  html:root[data-theme="bsod"] #root :is(#menu:not(.mind), .pop) { background:
+      linear-gradient(180deg, rgba(4, 12, 104, .5), rgba(4, 12, 104, .86)),
+      url("/assets/bsod_wallpaper.jpg") 86% 40% / cover no-repeat,
+      rgb(var(--pb)); }
+  html:root[data-theme="bsod"] #root #menu:not(.mind) .mi:not(.mmode) { --ln: rgba(255, 255, 255, .6); background:
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right top / var(--fr-cut) var(--fr-cut) no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left bottom / var(--fr-cut) var(--fr-cut) no-repeat,
+      linear-gradient(var(--ln), var(--ln)) left 0 top 0 / 9px 1px no-repeat,
+      radial-gradient(90% 80% at 0% 0%, rgba(61, 220, 255, .3), transparent 70%),
+      linear-gradient(180deg, rgba(31, 91, 255, .45), rgba(4, 12, 104, .75)); }
+  html:root[data-theme="bsod"] #root #menu:not(.mind) .mi:not(.mmode):hover { --ln: #fff; background-color: rgba(61, 220, 255, .12); }
+  html:root[data-theme="bsod"] #root #menu:not(.mind) .mi:not(.mmode).on { --ln: #fff; }
+  html:root[data-theme="bsod"] #root #menu .tlp { border-color: rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .08); color: #e6efff; }
+  html:root[data-theme="bsod"] #root #menu .tlp.on { border-color: #fff; background: rgba(61, 220, 255, .3); color: #fff; box-shadow: 0 0 10px rgba(61, 220, 255, .55); }
+  html:root[data-theme="bsod"] #root #menu .mi.mmode { background: linear-gradient(90deg, rgba(31, 91, 255, .75), rgba(61, 220, 255, .28)); border: 1px solid rgba(255, 255, 255, .4); color: #fff; }
+  /* ===== v166: "Voice Band". Spektrum suara di label bubble: 9 batang tipis warna emosi (--emo) di antara "IRIS" dan penggaris tick, digerakkan app.js
+     dari analyser lip-sync (frekuensi suara nyata, bukan animasi pura-pura). Diam = batang rata redup; bicara = menyala. Hanya transform, tanpa filter baru. ===== */
+  #bubble .who .vband { display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; margin-left: 4px; flex: none;
+    opacity: .38; transition: opacity .3s ease; }
+  #bubble .who .vband b { display: block; width: 2px; height: 100%; background: var(--emo); transform: scaleY(.12); transform-origin: 50% 100%;
+    will-change: transform; }
+  #bubble .who .vband.on { opacity: 1; }
+  #bubble .who .vband.on b { box-shadow: 0 0 5px color-mix(in srgb, var(--emo) 70%, transparent); }
+  #bubble .who .vband b:nth-child(odd) { background: color-mix(in srgb, var(--emo) 80%, #fff); }
+  #root.lite #bubble .who .vband { display: none; }
+  @media (prefers-reduced-motion: reduce) { #bubble .who .vband { display: none; } }
+  /* ===== v169: efek partikel tema bsod (lapisan #season yang sama dengan sakura / salju / bintang ungu, ikut saklar "Efek musim", mati saat fokus / mengintip / hemat).
+     Gelembung (.bb): berpendar cyan, bergoyang kiri-kanan pelan lewat properti translate (terpisah dari transform naik srise). Serpihan glitch (.gl): pendar magenta,
+     meloncat ke samping dan berkedip bertahap (steps) seperti piksel rusak di layar biru. ===== */
+  /* v170: glitch ala Cyberpunk Edgerunners, WAKTU DAN BENTUKNYA ACAK (digerakkan JS: bsodGlitchLoop di app.js, bukan keyframes tetap). Di sini hanya gaya batang glitch yang dibuat sesaat oleh JS. */
+  html[data-theme="bsod"] #season .glb { position: absolute; pointer-events: none; mix-blend-mode: screen; box-shadow: 3px 0 0 rgba(0, 240, 255, .8), -3px 0 0 rgba(255, 43, 214, .8); }
+  html[data-theme="bsod"] #season .glt { position: absolute; pointer-events: none; padding: 1px 5px; background: #fcee0a; color: #0a0a0a; font: 700 10px/1.2 "Bahnschrift", "Consolas", monospace; letter-spacing: .08em; white-space: nowrap; box-shadow: 3px 0 0 rgba(0, 240, 255, .8), -3px 0 0 rgba(255, 43, 214, .8); }
+
+  /* ===== v172: palet perintah Ctrl+K tema bsod disatukan dengan menu / kartu widget (v165 / v171): kaca biru listrik di atas wallpaper (bukan navy hampir hitam), tepi putih dengan garis diagonal
+     di dua sudut potong, serpihan glitch magenta / cyan di tepi atas dan bawah, tab dan kunci (kbd) putih-cyan, baris terpilih bergaris putih. CSS saja, hanya aktif di tema bsod; awalan html:root #palette
+     menaikkan kekhususan di atas v104 / v135 tanpa !important. ===== */
+  html:root[data-theme="bsod"] #palette #palBox { font-family: var(--au-font); border: 1px solid rgba(255, 255, 255, .6);
+    box-shadow: 0 0 22px -4px rgba(31, 91, 255, .9), 0 14px 32px rgba(0, 0, 8, .5);
+    background:
+      linear-gradient(to bottom right, transparent calc(50% - .7px), rgba(255, 255, 255, .85) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left top / 16px 16px no-repeat,
+      linear-gradient(to bottom right, transparent calc(50% - .7px), rgba(255, 255, 255, .85) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right bottom / 16px 16px no-repeat,
+      linear-gradient(90deg, #ff46d6, rgba(255, 70, 214, 0)) left 18px top 0 / 34% 1px no-repeat,
+      linear-gradient(90deg, rgba(61, 220, 255, 0), #3ddcff) right 18px bottom 0 / 34% 1px no-repeat,
+      linear-gradient(180deg, rgba(4, 12, 104, .6), rgba(4, 12, 104, .9)),
+      url("/assets/bsod_wallpaper.jpg") 86% 40% / cover no-repeat,
+      rgb(var(--pb)); }
+  html:root[data-theme="bsod"] #palette #palBox::before { background: linear-gradient(90deg, transparent, #fff, rgba(61, 220, 255, .9), transparent); background-size: 60% 100%; background-repeat: no-repeat; }
+  html:root[data-theme="bsod"] #palette #palTop { border-bottom-color: rgba(255, 255, 255, .35); }
+  html:root[data-theme="bsod"] #palette #palTop > svg { stroke: #fff; filter: drop-shadow(0 0 6px rgba(61, 220, 255, .85)); }
+  html:root[data-theme="bsod"] #palette #palIn { color: #fff; }
+  html:root[data-theme="bsod"] #palette #palIn::placeholder { color: #cfe0ff; opacity: .85; }
+  html:root[data-theme="bsod"] #palette #palTabs button { border-color: rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .08); color: #e6efff; }
+  html:root[data-theme="bsod"] #palette #palTabs button:hover { background: rgba(61, 220, 255, .22); color: #fff; }
+  html:root[data-theme="bsod"] #palette #palTabs button.on { border-color: #fff; background: rgba(61, 220, 255, .3); color: #fff; box-shadow: 0 0 10px rgba(61, 220, 255, .55); }
+  html:root[data-theme="bsod"] #palette #palCount { color: #cfe0ff; }
+  html:root[data-theme="bsod"] #palette #palList { background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .05) 0 1px, transparent 1px 3px); scrollbar-color: rgba(61, 220, 255, .5) transparent; }
+  html:root[data-theme="bsod"] #palette .pg { color: #fff; opacity: .85; }
+  html:root[data-theme="bsod"] #palette .pg::before { color: #ff46d6; }
+  html:root[data-theme="bsod"] #palette .pi { --ln: rgba(255, 255, 255, .6); background:
+      linear-gradient(to bottom right, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right bottom / 8px 8px no-repeat,
+      linear-gradient(var(--ln), var(--ln)) left 0 top 0 / 9px 1px no-repeat,
+      radial-gradient(90% 80% at 0% 0%, rgba(61, 220, 255, .22), transparent 70%),
+      linear-gradient(180deg, rgba(31, 91, 255, .38), rgba(4, 12, 104, .62)); }
+  html:root[data-theme="bsod"] #palette .pi:hover { background-color: rgba(61, 220, 255, .12); }
+  html:root[data-theme="bsod"] #palette .pi.sel { --ln: #fff; box-shadow: inset 3px 0 0 #fff; background:
+      linear-gradient(to bottom right, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right bottom / 8px 8px no-repeat,
+      linear-gradient(var(--ln), var(--ln)) left 0 top 0 / 9px 1px no-repeat,
+      linear-gradient(90deg, rgba(61, 220, 255, .42), rgba(31, 91, 255, .2) 70%, rgba(31, 91, 255, .08)); }
+  html:root[data-theme="bsod"] #palette .pi .ic { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .45); }
+  html:root[data-theme="bsod"] #palette .pi .ic svg { stroke: #fff; }
+  html:root[data-theme="bsod"] #palette .pi.sel .ic { background: rgba(61, 220, 255, .35); border-color: #fff; box-shadow: 0 0 12px -2px rgba(61, 220, 255, .8); }
+  html:root[data-theme="bsod"] #palette .pi .n mark { color: #3ddcff; text-shadow: 0 0 10px rgba(61, 220, 255, .85); }
+  html:root[data-theme="bsod"] #palette .pi .d { color: #cfe0ff; }
+  html:root[data-theme="bsod"] #palette .pi .a { background: rgba(255, 255, 255, .1); color: #e6efff; }
+  html:root[data-theme="bsod"] #palette .pi .go { color: #fff; }
+  html:root[data-theme="bsod"] #palette .kbd { border-color: rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .08); color: #fff; box-shadow: none; }
+  html:root[data-theme="bsod"] #palette #palFoot { color: #cfe0ff; border-top-color: rgba(255, 255, 255, .35); background: rgba(4, 12, 104, .55); }
+  html:root[data-theme="bsod"] #palette .pe, html:root[data-theme="bsod"] #palette .pe b { color: #e6efff; }
+
+  /* v183: kartu widget tidak lagi disembunyikan saat palet terbuka (palet menghindarinya lewat palPlace; kalau tetap bertumpuk, palet ada di atas) */
+  body.palhiderail #cxRail { opacity: 0; visibility: hidden; pointer-events: none; }   /* v194: palet sempit di kiri: kartu widget BENAR-BENAR minggir sementara (dulu opacity: 1 = tidak berbuat apa-apa, kartu tertimpa palet). Kelas ini hanya dipasang palPlace() kalau palet memang bertabrakan dengan kartu */
+  /* ===== v173: bubble ucapan tema bsod disatukan dengan menu / palet / kartu widget (v165 / v171 / v172): kaca biru listrik di atas wallpaper (bukan gradasi navy polos), tepi putih,
+     kurung sudut putih dan cyan, serpihan glitch magenta / cyan di tepi atas dan bawah, teks putih. Garis emosi di kiri (--emo) dan titik IRIS sengaja tetap berwarna emosi. Tanpa clip-path,
+     supaya ekor bubble (::after) tidak terpotong. CSS saja, hanya aktif di tema bsod; awalan #root menaikkan kekhususan tanpa !important. ===== */
+  html:root[data-theme="bsod"] #root #bubble:not(.error) { font-family: var(--au-font); border-color: rgba(255, 255, 255, .6); border-radius: 3px;
+    box-shadow: inset 3px 0 0 var(--emo), 0 0 22px -4px rgba(31, 91, 255, .9), 0 12px 26px rgba(0, 0, 8, .5);
+    background:
+      linear-gradient(#fff, #fff) right 4px top 4px / 10px 1px no-repeat,
+      linear-gradient(#fff, #fff) right 4px top 4px / 1px 10px no-repeat,
+      linear-gradient(#3ddcff, #3ddcff) left 7px bottom 4px / 10px 1px no-repeat,
+      linear-gradient(#3ddcff, #3ddcff) left 7px bottom 4px / 1px 10px no-repeat,
+      linear-gradient(90deg, #ff46d6, rgba(255, 70, 214, 0)) left 18px top 0 / 34% 1px no-repeat,
+      linear-gradient(90deg, rgba(61, 220, 255, 0), #3ddcff) right 18px bottom 0 / 34% 1px no-repeat,
+      linear-gradient(180deg, rgba(4, 12, 104, .55), rgba(4, 12, 104, .9)),
+      url("/assets/bsod_wallpaper.jpg") 86% 40% / cover no-repeat,
+      rgb(var(--pb)); }
+  html:root[data-theme="bsod"] #root #bubble:not(.error)::after { background: rgb(4, 12, 104); }
+  html:root[data-theme="bsod"] #root #bubble .id { color: #fff; }
+  html:root[data-theme="bsod"] #root #bubble .jp { color: #cfe0ff; border-top-color: rgba(255, 255, 255, .35); }
+  html:root[data-theme="bsod"] #root #bubble .jp::before { color: #3ddcff; }
+
+  /* ===== v174: tema "bsodgelap" (Layar Biru Gelap). Pasangan gelap dari tema bsod: SELURUH aturan bsod disalin dengan palet hampir hitam (navy #02061a, biru es #62c8ff seperti teks di gambar acuan,
+     ungu #b04dff untuk serpihan glitch) dan wallpaper assets/bsod_dark_wallpaper.jpg (gambar acuan gelap, tulisannya sudah dihapus supaya tidak bertabrakan dengan teks chat; jendela dan sorot cahaya di sisi kanan).
+     Efek glitch acak + @keyframes qGlitch / bsChip memakai yang sudah ada (v162 / v170). Dipilih lewat Pengaturan > Tema, /tema gelap, atau tombol Ubah tema. ===== */
+  html[data-theme="bsodgelap"] {
+    --ink: #e4efff; --ink-dim: #8fa8e8; --line: rgba(98, 200, 255, 0.45);
+    --acc: #62c8ff; --acc-2: #ffffff; --danger: #ff5c8a; --glow: rgba(98, 200, 255, 0.6);
+    --acc-rgb: 98, 200, 255; --acc2-rgb: 255, 255, 255; --pt: 6, 16, 72; --pb: 2, 5, 22;
+    --panel: rgba(2, 5, 22, 1); --panel-2: rgba(6, 16, 72, 1); --rad: 4px;
+    --bub1: #1c46c8; --bub2: #0a1f78; --bubsh: rgba(24, 66, 205, 0.5);
+    --mag-rgb: 176, 77, 255; --q-ln: rgba(255, 255, 255, .85);
+    --au-font: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+  html[data-theme="bsodgelap"] #bubble:not(.error) { background: linear-gradient(160deg, #0a1a6e, #02061a); }
+  html[data-theme="bsodgelap"] #bubble:not(.error)::after { background: #02061a; }
+  html[data-theme="bsodgelap"] #bar .send:hover { background: linear-gradient(135deg, #62c8ff, #b04dff); color: #020618; }
+  html[data-theme="bsodgelap"] #input::placeholder { color: #8fb0ff; }
+  html[data-theme="bsodgelap"] #logBody::-webkit-scrollbar-thumb, html[data-theme="bsodgelap"] #bubble .btext::-webkit-scrollbar-thumb, html[data-theme="bsodgelap"] .pop::-webkit-scrollbar-thumb { background: rgba(98, 200, 255, 0.45); }
+  html[data-theme="bsodgelap"] :is(#menu.open, #bubble .btext, .pop, #logBody) { scrollbar-color: rgba(98, 200, 255, 0.5) transparent; }
+  html[data-theme="bsodgelap"] #char canvas { filter: drop-shadow(var(--sh-x) var(--sh-y) var(--sh-b) rgba(0, 2, 24, var(--sh-a))); }
+  html[data-theme="bsodgelap"] #logHead .title { text-shadow: 0 0 12px rgba(98, 200, 255, .85); }
+  html[data-theme="bsodgelap"] .q-fx::before { content: ""; position: absolute; inset: 0; z-index: 1; animation: qGlitch 6s steps(1) infinite;
+    background:
+      linear-gradient(90deg, #b04dff, rgba(176, 77, 255, 0)) 0 22% / 34% 2px no-repeat,
+      linear-gradient(90deg, rgba(98, 200, 255, 0), #62c8ff) right 0 top 61% / 28% 2px no-repeat,
+      linear-gradient(90deg, #62c8ff, rgba(98, 200, 255, 0)) 0 84% / 20% 1px no-repeat,
+      linear-gradient(#fff, #fff) 10px calc(100% - 12px) / 9px 9px no-repeat; }
+  @media (prefers-reduced-motion: reduce) { html[data-theme="bsodgelap"] .q-fx::before { animation: none; } }
+  html[data-theme="bsodgelap"] #logBody:empty::before { content: "Iris siap.\A ketik / untuk daftar perintah\A stop code: IRIS_STANDBY"; padding-left: 40px; font-weight: 500; letter-spacing: .04em;
+    background:
+      linear-gradient(#fff, #fff) 15px 50% / 10px 10px no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right top / 9px 9px no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left bottom / 9px 9px no-repeat,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .05) 0 1px, transparent 1px 3px),
+      linear-gradient(90deg, rgba(24, 66, 205, .6), rgba(2, 5, 22, .7) 85%); }
+  html[data-theme="bsodgelap"] #logBody:empty::after { content: "NEXT: /SISTEM  •  /CHROME  •  /PDF  •  /DOCX  •  /PANTAU"; font-family: var(--au-font); font-size: 11px; letter-spacing: .06em; color: #fff; }
+  html:root[data-theme="bsodgelap"] #log { background:
+      linear-gradient(90deg, rgba(2, 5, 22, .5), rgba(2, 5, 22, .1) 62%, transparent),
+      linear-gradient(rgba(1, 3, 20, .6), transparent 84px),
+      url("/assets/bsod_dark_wallpaper.jpg") 90% 50% / cover no-repeat,
+      rgb(var(--pb)); }
+  html[data-theme="bsodgelap"] .q-plane { opacity: .3; }
+  html:root[data-theme="bsodgelap"] #bar { --c: rgba(255, 255, 255, .9);
+    background:
+      linear-gradient(90deg, #b04dff, rgba(176, 77, 255, 0)) left 0 top 0 / 30% 1px no-repeat,
+      linear-gradient(90deg, rgba(98, 200, 255, 0), #62c8ff) right 0 bottom 0 / 24% 1px no-repeat,
+      linear-gradient(var(--c), var(--c)) left 5px top 5px / 10px 1px no-repeat, linear-gradient(var(--c), var(--c)) left 5px top 5px / 1px 10px no-repeat,
+      linear-gradient(var(--c), var(--c)) right 5px top 5px / 10px 1px no-repeat, linear-gradient(var(--c), var(--c)) right 5px top 5px / 1px 10px no-repeat,
+      linear-gradient(var(--c), var(--c)) left 5px bottom 5px / 10px 1px no-repeat, linear-gradient(var(--c), var(--c)) left 5px bottom 5px / 1px 10px no-repeat,
+      linear-gradient(var(--c), var(--c)) right 5px bottom 5px / 10px 1px no-repeat, linear-gradient(var(--c), var(--c)) right 5px bottom 5px / 1px 10px no-repeat,
+      repeating-linear-gradient(90deg, rgba(98, 200, 255, .75) 0 1px, transparent 1px 6px) left 30px bottom 1px / 26% 3px no-repeat,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .05) 0 1px, transparent 1px 3px),
+      radial-gradient(70% 160% at 0% 0%, rgba(98, 200, 255, .32), transparent 70%),
+      linear-gradient(90deg, rgba(8, 24, 100, .62), rgba(24, 66, 205, .2) 66%, rgba(2, 5, 22, .42)),
+      url("/assets/bsod_dark_wallpaper.jpg") 80% 97% / 150% auto no-repeat,
+      rgb(var(--pb)); }
+  html[data-theme="bsodgelap"] #input { color: #fff; }
+  html:root[data-theme="bsodgelap"] #root #bar { border-color: rgba(190, 220, 255, .5); box-shadow: 0 0 16px -4px rgba(24, 66, 205, .9), inset 0 0 0 1px rgba(98, 200, 255, .25); }
+  html:root[data-theme="bsodgelap"] #root #input { font-family: var(--au-font); letter-spacing: .02em; }
+  html:root[data-theme="bsodgelap"] #root #cxRail .cxChip { --ln: rgba(255, 255, 255, .7); --c: rgba(255, 255, 255, .9); border-color: rgba(98, 200, 255, .75); font-family: var(--au-font); letter-spacing: .02em;
+    box-shadow: 0 0 12px -2px rgba(98, 200, 255, .5), 0 4px 12px rgba(0, 0, 8, .35);
+    background:
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right top / 9px 9px no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left bottom / 9px 9px no-repeat,
+      linear-gradient(90deg, #b04dff, rgba(176, 77, 255, 0)) left 0 top 0 / 46% 1px no-repeat,
+      linear-gradient(90deg, rgba(98, 200, 255, 0), #62c8ff) right 0 bottom 0 / 40% 1px no-repeat,
+      linear-gradient(var(--c), var(--c)) left 4px top 4px / 7px 1px no-repeat, linear-gradient(var(--c), var(--c)) left 4px top 4px / 1px 7px no-repeat,
+      linear-gradient(var(--c), var(--c)) right 4px bottom 4px / 7px 1px no-repeat, linear-gradient(var(--c), var(--c)) right 4px bottom 4px / 1px 7px no-repeat,
+      repeating-linear-gradient(90deg, rgba(98, 200, 255, .75) 0 1px, transparent 1px 5px) left 14px bottom 2px / 38% 3px no-repeat,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .05) 0 1px, transparent 1px 3px),
+      linear-gradient(90deg, rgba(8, 24, 100, .6), rgba(2, 5, 22, .5)),
+      url("/assets/bsod_dark_wallpaper.jpg") 82% 92% / 440px auto no-repeat,
+      rgb(var(--pb)); }
+  html:root[data-theme="bsodgelap"] #root:not(.lite):not(.nofx) #cxRail .cxChip:not(.ping):not(:hover) { animation: bsChip 7s steps(1) infinite; }
+  html:root[data-theme="bsodgelap"] #cxRail .cxChip:nth-child(2) { animation-delay: -2.3s !important; }
+  html:root[data-theme="bsodgelap"] #cxRail .cxChip:nth-child(3) { animation-delay: -4.1s !important; }
+  html:root[data-theme="bsodgelap"] #cxRail .cxChip:nth-child(4) { animation-delay: -5.6s !important; }
+  @media (prefers-reduced-motion: reduce) { html:root[data-theme="bsodgelap"] #root #cxRail .cxChip { animation: none !important; } }
+  html:root[data-theme="bsodgelap"] #root #cxRail .cxChip::before { background: #fff; opacity: .9; }
+  html:root[data-theme="bsodgelap"] #root #cxRail .cxChip .a .r { color: #fff; }
+  html:root[data-theme="bsodgelap"] #root #cxRail .cxChip .b { color: #cfe0ff; }
+  html:root[data-theme="bsodgelap"] #root #cxRail .cxChip:hover { --ln: #fff; border-color: #fff; }
+  html:root[data-theme="bsodgelap"] #root #cxPop { border-color: rgba(190, 220, 255, .5); font-family: var(--au-font);
+    box-shadow: 0 0 22px -4px rgba(24, 66, 205, .9), 0 14px 32px rgba(0, 0, 8, .5);
+    background:
+      linear-gradient(90deg, #b04dff, rgba(176, 77, 255, 0)) left 0 top 0 / 40% 1px no-repeat,
+      linear-gradient(90deg, rgba(98, 200, 255, 0), #62c8ff) right 0 bottom 0 / 34% 1px no-repeat,
+      linear-gradient(180deg, rgba(2, 5, 22, .5), rgba(2, 5, 22, .88)),
+      url("/assets/bsod_dark_wallpaper.jpg") 90% 45% / cover no-repeat,
+      rgb(var(--pb)); }
+  html:root[data-theme="bsodgelap"] #root #cxPop .cxh b { color: #fff; }
+  html:root[data-theme="bsodgelap"] #root #cxPop .cxh { background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .55) 0 1px, transparent 1px 6px) left 0 bottom 1px / 100% 3px no-repeat; }
+  html[data-theme="bsodgelap"] #input::placeholder { color: #cfe0ff; opacity: .85; }
+  html:root[data-theme="bsodgelap"] #sysHud { background: linear-gradient(90deg, rgba(2, 5, 22, .96), rgba(6, 16, 72, .88)); box-shadow: inset 0 0 0 1px rgba(98, 200, 255, .6), inset 0 -14px 16px -14px rgba(98, 200, 255, .6); }
+  html:root[data-theme="bsodgelap"] #root :is(#menu:not(.mind), .pop) { background:
+      linear-gradient(180deg, rgba(2, 5, 22, .5), rgba(2, 5, 22, .86)),
+      url("/assets/bsod_dark_wallpaper.jpg") 90% 45% / cover no-repeat,
+      rgb(var(--pb)); }
+  html:root[data-theme="bsodgelap"] #root #menu:not(.mind) .mi:not(.mmode) { --ln: rgba(255, 255, 255, .6); background:
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right top / var(--fr-cut) var(--fr-cut) no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left bottom / var(--fr-cut) var(--fr-cut) no-repeat,
+      linear-gradient(var(--ln), var(--ln)) left 0 top 0 / 9px 1px no-repeat,
+      radial-gradient(90% 80% at 0% 0%, rgba(98, 200, 255, .3), transparent 70%),
+      linear-gradient(180deg, rgba(24, 66, 205, .45), rgba(2, 5, 22, .75)); }
+  html:root[data-theme="bsodgelap"] #root #menu:not(.mind) .mi:not(.mmode):hover { --ln: #fff; background-color: rgba(98, 200, 255, .12); }
+  html:root[data-theme="bsodgelap"] #root #menu:not(.mind) .mi:not(.mmode).on { --ln: #fff; }
+  html:root[data-theme="bsodgelap"] #root #menu .tlp { border-color: rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .08); color: #e6efff; }
+  html:root[data-theme="bsodgelap"] #root #menu .tlp.on { border-color: #fff; background: rgba(98, 200, 255, .3); color: #fff; box-shadow: 0 0 10px rgba(98, 200, 255, .55); }
+  html:root[data-theme="bsodgelap"] #root #menu .mi.mmode { background: linear-gradient(90deg, rgba(24, 66, 205, .75), rgba(98, 200, 255, .28)); border: 1px solid rgba(255, 255, 255, .4); color: #fff; }
+  html[data-theme="bsodgelap"] #season .glb { position: absolute; pointer-events: none; mix-blend-mode: screen; box-shadow: 3px 0 0 rgba(0, 240, 255, .8), -3px 0 0 rgba(255, 43, 214, .8); }
+  html[data-theme="bsodgelap"] #season .glt { position: absolute; pointer-events: none; padding: 1px 5px; background: #fcee0a; color: #0a0a0a; font: 700 10px/1.2 "Bahnschrift", "Consolas", monospace; letter-spacing: .08em; white-space: nowrap; box-shadow: 3px 0 0 rgba(0, 240, 255, .8), -3px 0 0 rgba(255, 43, 214, .8); }
+  html:root[data-theme="bsodgelap"] #palette #palBox { font-family: var(--au-font); border: 1px solid rgba(255, 255, 255, .6);
+    box-shadow: 0 0 22px -4px rgba(24, 66, 205, .9), 0 14px 32px rgba(0, 0, 8, .5);
+    background:
+      linear-gradient(to bottom right, transparent calc(50% - .7px), rgba(255, 255, 255, .85) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left top / 16px 16px no-repeat,
+      linear-gradient(to bottom right, transparent calc(50% - .7px), rgba(255, 255, 255, .85) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right bottom / 16px 16px no-repeat,
+      linear-gradient(90deg, #b04dff, rgba(176, 77, 255, 0)) left 18px top 0 / 34% 1px no-repeat,
+      linear-gradient(90deg, rgba(98, 200, 255, 0), #62c8ff) right 18px bottom 0 / 34% 1px no-repeat,
+      linear-gradient(180deg, rgba(2, 5, 22, .6), rgba(2, 5, 22, .9)),
+      url("/assets/bsod_dark_wallpaper.jpg") 90% 45% / cover no-repeat,
+      rgb(var(--pb)); }
+  html:root[data-theme="bsodgelap"] #palette #palBox::before { background: linear-gradient(90deg, transparent, #fff, rgba(98, 200, 255, .9), transparent); background-size: 60% 100%; background-repeat: no-repeat; }
+  html:root[data-theme="bsodgelap"] #palette #palTop { border-bottom-color: rgba(255, 255, 255, .35); }
+  html:root[data-theme="bsodgelap"] #palette #palTop > svg { stroke: #fff; filter: drop-shadow(0 0 6px rgba(98, 200, 255, .85)); }
+  html:root[data-theme="bsodgelap"] #palette #palIn { color: #fff; }
+  html:root[data-theme="bsodgelap"] #palette #palIn::placeholder { color: #cfe0ff; opacity: .85; }
+  html:root[data-theme="bsodgelap"] #palette #palTabs button { border-color: rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .08); color: #e6efff; }
+  html:root[data-theme="bsodgelap"] #palette #palTabs button:hover { background: rgba(98, 200, 255, .22); color: #fff; }
+  html:root[data-theme="bsodgelap"] #palette #palTabs button.on { border-color: #fff; background: rgba(98, 200, 255, .3); color: #fff; box-shadow: 0 0 10px rgba(98, 200, 255, .55); }
+  html:root[data-theme="bsodgelap"] #palette #palCount { color: #cfe0ff; }
+  html:root[data-theme="bsodgelap"] #palette #palList { background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .05) 0 1px, transparent 1px 3px); scrollbar-color: rgba(98, 200, 255, .5) transparent; }
+  html:root[data-theme="bsodgelap"] #palette .pg { color: #fff; opacity: .85; }
+  html:root[data-theme="bsodgelap"] #palette .pg::before { color: #b04dff; }
+  html:root[data-theme="bsodgelap"] #palette .pi { --ln: rgba(255, 255, 255, .6); background:
+      linear-gradient(to bottom right, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right bottom / 8px 8px no-repeat,
+      linear-gradient(var(--ln), var(--ln)) left 0 top 0 / 9px 1px no-repeat,
+      radial-gradient(90% 80% at 0% 0%, rgba(98, 200, 255, .22), transparent 70%),
+      linear-gradient(180deg, rgba(24, 66, 205, .38), rgba(2, 5, 22, .62)); }
+  html:root[data-theme="bsodgelap"] #palette .pi:hover { background-color: rgba(98, 200, 255, .12); }
+  html:root[data-theme="bsodgelap"] #palette .pi.sel { --ln: #fff; box-shadow: inset 3px 0 0 #fff; background:
+      linear-gradient(to bottom right, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right bottom / 8px 8px no-repeat,
+      linear-gradient(var(--ln), var(--ln)) left 0 top 0 / 9px 1px no-repeat,
+      linear-gradient(90deg, rgba(98, 200, 255, .42), rgba(24, 66, 205, .2) 70%, rgba(24, 66, 205, .08)); }
+  html:root[data-theme="bsodgelap"] #palette .pi .ic { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .45); }
+  html:root[data-theme="bsodgelap"] #palette .pi .ic svg { stroke: #fff; }
+  html:root[data-theme="bsodgelap"] #palette .pi.sel .ic { background: rgba(98, 200, 255, .35); border-color: #fff; box-shadow: 0 0 12px -2px rgba(98, 200, 255, .8); }
+  html:root[data-theme="bsodgelap"] #palette .pi .n mark { color: #62c8ff; text-shadow: 0 0 10px rgba(98, 200, 255, .85); }
+  html:root[data-theme="bsodgelap"] #palette .pi .d { color: #cfe0ff; }
+  html:root[data-theme="bsodgelap"] #palette .pi .a { background: rgba(255, 255, 255, .1); color: #e6efff; }
+  html:root[data-theme="bsodgelap"] #palette .pi .go { color: #fff; }
+  html:root[data-theme="bsodgelap"] #palette .kbd { border-color: rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .08); color: #fff; box-shadow: none; }
+  html:root[data-theme="bsodgelap"] #palette #palFoot { color: #cfe0ff; border-top-color: rgba(255, 255, 255, .35); background: rgba(2, 5, 22, .55); }
+  html:root[data-theme="bsodgelap"] #palette .pe, html:root[data-theme="bsodgelap"] #palette .pe b { color: #e6efff; }
+  html:root[data-theme="bsodgelap"] #root #bubble:not(.error) { font-family: var(--au-font); border-color: rgba(190, 220, 255, .5); border-radius: 3px;
+    box-shadow: inset 3px 0 0 var(--emo), 0 0 22px -4px rgba(24, 66, 205, .9), 0 12px 26px rgba(0, 0, 8, .5);
+    background:
+      linear-gradient(#fff, #fff) right 4px top 4px / 10px 1px no-repeat,
+      linear-gradient(#fff, #fff) right 4px top 4px / 1px 10px no-repeat,
+      linear-gradient(#62c8ff, #62c8ff) left 7px bottom 4px / 10px 1px no-repeat,
+      linear-gradient(#62c8ff, #62c8ff) left 7px bottom 4px / 1px 10px no-repeat,
+      linear-gradient(90deg, #b04dff, rgba(176, 77, 255, 0)) left 18px top 0 / 34% 1px no-repeat,
+      linear-gradient(90deg, rgba(98, 200, 255, 0), #62c8ff) right 18px bottom 0 / 34% 1px no-repeat,
+      linear-gradient(180deg, rgba(2, 5, 22, .55), rgba(2, 5, 22, .9)),
+      url("/assets/bsod_dark_wallpaper.jpg") 90% 45% / cover no-repeat,
+      rgb(var(--pb)); }
+  html:root[data-theme="bsodgelap"] #root #bubble:not(.error)::after { background: rgb(2, 5, 22); }
+  html:root[data-theme="bsodgelap"] #root #bubble .id { color: #fff; }
+  html:root[data-theme="bsodgelap"] #root #bubble .jp { color: #cfe0ff; border-top-color: rgba(255, 255, 255, .35); }
+  html:root[data-theme="bsodgelap"] #root #bubble .jp::before { color: #62c8ff; }
+
+  /* ===== v177 (desain ulang): menu radial (peta pikiran) tema bsod / bsodgelap. Kartu = kaca navy bersih (tanpa wallpaper belang): batang aksen 2px di tepi atas, sorot cahaya diagonal (seperti sorot di wallpaper),
+     sudut potong dan hex ikon dari v111 (hex 28px supaya label dua baris muat), tanpa penggaris tick di dasar. Hover = tepi dan batang menyala, aktif = isi aksen. Kelompok "sistem" (Tidur / Mini-browser / Pengaturan)
+     jadi amber, bukan putih (tampak abu-abu kusam). Tombol Panel + pilihan bahasa ikut. CSS saja, hanya dua tema ini. ===== */
+  /* --- bsod --- */
+  html[data-theme="bsod"] { --k-b: 255, 214, 64; }   /* kelompok "sistem": kuning-amber (bukan putih yang tampak abu-abu), senada dengan label glitch kuning tema ini */
+  html:root[data-theme="bsod"] #root #menu.mind .mi:not(.mmode) { color: #e6f1ff; font-size: 9px; font-weight: 600; letter-spacing: .02em; line-height: 1.1; padding: 7px 3px 4px; gap: 3px;
+    border-color: rgba(var(--acc-rgb), .6); background-origin: border-box;
+    background:
+      var(--hud),
+      linear-gradient(90deg, rgb(var(--acc-rgb)), rgba(var(--acc-rgb), .15)) left 12px top 0 / calc(100% - 12px) 2px no-repeat,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .035) 0 1px, transparent 1px 3px),
+      linear-gradient(115deg, transparent 32%, rgba(var(--acc-rgb), .14) 46%, transparent 60%),
+      radial-gradient(130% 85% at 50% 0%, rgba(var(--acc-rgb), .26), transparent 66%),
+      linear-gradient(170deg, rgba(var(--pt), .96), rgba(var(--pb), .985));
+    background-origin: border-box;
+    box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .12), inset 0 -14px 16px -14px rgba(var(--acc-rgb), .55); }
+  html:root[data-theme="bsod"] #root #menu.mind .mi:not(.mmode)::before { display: none; }
+  html:root[data-theme="bsod"] #root #menu.mind .mi:not(.mmode):hover { --ln: #fff; color: #fff; border-color: rgb(var(--acc-rgb));
+    background:
+      var(--hud),
+      linear-gradient(90deg, #fff, rgba(var(--acc-rgb), .6)) left 12px top 0 / calc(100% - 12px) 2px no-repeat,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .035) 0 1px, transparent 1px 3px),
+      linear-gradient(115deg, transparent 32%, rgba(var(--acc-rgb), .14) 46%, transparent 60%),
+      radial-gradient(130% 85% at 50% 0%, rgba(var(--acc-rgb), .5), transparent 66%),
+      linear-gradient(170deg, rgba(var(--pt), .96), rgba(var(--pb), .985));
+    background-origin: border-box;
+    box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .5), inset 0 -16px 18px -10px rgba(var(--acc-rgb), .85); }
+  html:root[data-theme="bsod"] #root #menu.mind .mi:not(.mmode).on { --ln: #fff; color: #fff; border-color: #fff;
+    background:
+      var(--hud),
+      linear-gradient(90deg, #fff, rgba(var(--acc-rgb), .6)) left 12px top 0 / calc(100% - 12px) 2px no-repeat,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .035) 0 1px, transparent 1px 3px),
+      linear-gradient(115deg, transparent 32%, rgba(var(--acc-rgb), .14) 46%, transparent 60%),
+      radial-gradient(130% 85% at 50% 0%, rgba(var(--acc-rgb), .4), transparent 66%),
+      linear-gradient(170deg, rgba(var(--acc-rgb), .5), rgba(var(--pb), .97) 78%);
+    background-origin: border-box;
+    box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .6), inset 0 -16px 18px -10px rgba(var(--acc-rgb), .9); }
+  /* lencana ikon: hex lebih ringkas supaya label dua baris punya ruang */
+  html:root[data-theme="bsod"] #root #menu.mind .mi:not(.mmode) .e { width: 28px; height: 28px; }
+  html:root[data-theme="bsod"] #root #menu.mind .mi:not(.mmode) .e svg { width: 16px; height: 16px; }
+  html:root[data-theme="bsod"] #root #menu.mind .mi:not(.mmode) .e::before { background: linear-gradient(160deg, #fff, rgba(var(--acc-rgb), .95) 50%, rgba(var(--acc-rgb), .5)); }
+  html:root[data-theme="bsod"] #root #menu.mind .mi:not(.mmode) .e::after { background: linear-gradient(165deg, rgba(var(--acc-rgb), .55), rgba(var(--pb), .97) 72%); }
+  html:root[data-theme="bsod"] #root #menu.mind .mi:not(.mmode):hover .e::after { background: linear-gradient(165deg, rgba(var(--acc-rgb), .9), rgba(var(--pb), .9) 85%); }
+  html:root[data-theme="bsod"] #root #menu.mind .mi:not(.mmode).on .e::after { background: linear-gradient(165deg, rgba(var(--acc-rgb), 1), rgba(var(--acc-rgb), .45)); }
+  /* tombol Panel + pilihan bahasa */
+  html:root[data-theme="bsod"] #root #menu.mind .mi.mmode { border: 1px solid rgba(255, 255, 255, .6); color: #fff; font-weight: 600; background-origin: border-box;
+    background:
+      linear-gradient(rgb(var(--acc-rgb)), rgb(var(--acc-rgb))) left 0 top 0 / 3px 100% no-repeat,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .04) 0 1px, transparent 1px 3px),
+      linear-gradient(90deg, rgba(var(--acc-rgb), .3), rgba(var(--pb), .92) 78%),
+      rgb(var(--pb));
+    background-origin: border-box;
+    box-shadow: 0 0 14px -4px rgba(var(--acc-rgb), .8), inset 0 0 0 1px rgba(var(--acc-rgb), .25); }
+  html:root[data-theme="bsod"] #root #menu.mind .tlp { border-radius: 3px; color: #eaf4ff; border-color: rgba(var(--acc-rgb), .75); background: linear-gradient(180deg, rgba(var(--pt), .95), rgba(var(--pb), .98)); }
+  html:root[data-theme="bsod"] #root #menu.mind .tlp.on { color: #fff; border-color: #fff; box-shadow: 0 0 10px rgba(var(--acc-rgb), .75);
+    background: linear-gradient(rgba(var(--acc-rgb), .42), rgba(var(--acc-rgb), .42)), rgb(var(--pb)); }
+  /* cincin gauge + garis saraf + panggung hologram */
+  html[data-theme="bsod"] #menu.mind .mlines .g-ticks { stroke: rgba(var(--acc-rgb), .8); }
+  html[data-theme="bsod"] #menu.mind .mlines .g-trk { stroke: rgba(var(--acc-rgb), .22); }
+  html[data-theme="bsod"] #menu.mind .mlines .nl { stroke-width: 1.9; }
+  html[data-theme="bsod"] #menu.mind .mlines .nl-base { stroke: rgba(var(--acc-rgb), .22); stroke-width: 5; }
+  html[data-theme="bsod"] #menu.mind .mlines .hud { stroke: #fff; stroke-width: 1.8; }
+
+  /* --- bsodgelap --- */
+  html[data-theme="bsodgelap"] { --k-b: 255, 184, 64; }   /* kelompok "sistem": kuning-amber (bukan putih yang tampak abu-abu), senada dengan label glitch kuning tema ini */
+  html:root[data-theme="bsodgelap"] #root #menu.mind .mi:not(.mmode) { color: #e6f1ff; font-size: 9px; font-weight: 600; letter-spacing: .02em; line-height: 1.1; padding: 7px 3px 4px; gap: 3px;
+    border-color: rgba(var(--acc-rgb), .6); background-origin: border-box;
+    background:
+      var(--hud),
+      linear-gradient(90deg, rgb(var(--acc-rgb)), rgba(var(--acc-rgb), .15)) left 12px top 0 / calc(100% - 12px) 2px no-repeat,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .035) 0 1px, transparent 1px 3px),
+      linear-gradient(115deg, transparent 32%, rgba(var(--acc-rgb), .14) 46%, transparent 60%),
+      radial-gradient(130% 85% at 50% 0%, rgba(var(--acc-rgb), .26), transparent 66%),
+      linear-gradient(170deg, rgba(var(--pt), .96), rgba(var(--pb), .985));
+    background-origin: border-box;
+    box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .12), inset 0 -14px 16px -14px rgba(var(--acc-rgb), .55); }
+  html:root[data-theme="bsodgelap"] #root #menu.mind .mi:not(.mmode)::before { display: none; }
+  html:root[data-theme="bsodgelap"] #root #menu.mind .mi:not(.mmode):hover { --ln: #fff; color: #fff; border-color: rgb(var(--acc-rgb));
+    background:
+      var(--hud),
+      linear-gradient(90deg, #fff, rgba(var(--acc-rgb), .6)) left 12px top 0 / calc(100% - 12px) 2px no-repeat,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .035) 0 1px, transparent 1px 3px),
+      linear-gradient(115deg, transparent 32%, rgba(var(--acc-rgb), .14) 46%, transparent 60%),
+      radial-gradient(130% 85% at 50% 0%, rgba(var(--acc-rgb), .5), transparent 66%),
+      linear-gradient(170deg, rgba(var(--pt), .96), rgba(var(--pb), .985));
+    background-origin: border-box;
+    box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .5), inset 0 -16px 18px -10px rgba(var(--acc-rgb), .85); }
+  html:root[data-theme="bsodgelap"] #root #menu.mind .mi:not(.mmode).on { --ln: #fff; color: #fff; border-color: #fff;
+    background:
+      var(--hud),
+      linear-gradient(90deg, #fff, rgba(var(--acc-rgb), .6)) left 12px top 0 / calc(100% - 12px) 2px no-repeat,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .035) 0 1px, transparent 1px 3px),
+      linear-gradient(115deg, transparent 32%, rgba(var(--acc-rgb), .14) 46%, transparent 60%),
+      radial-gradient(130% 85% at 50% 0%, rgba(var(--acc-rgb), .4), transparent 66%),
+      linear-gradient(170deg, rgba(var(--acc-rgb), .5), rgba(var(--pb), .97) 78%);
+    background-origin: border-box;
+    box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .6), inset 0 -16px 18px -10px rgba(var(--acc-rgb), .9); }
+  /* lencana ikon: hex lebih ringkas supaya label dua baris punya ruang */
+  html:root[data-theme="bsodgelap"] #root #menu.mind .mi:not(.mmode) .e { width: 28px; height: 28px; }
+  html:root[data-theme="bsodgelap"] #root #menu.mind .mi:not(.mmode) .e svg { width: 16px; height: 16px; }
+  html:root[data-theme="bsodgelap"] #root #menu.mind .mi:not(.mmode) .e::before { background: linear-gradient(160deg, #fff, rgba(var(--acc-rgb), .95) 50%, rgba(var(--acc-rgb), .5)); }
+  html:root[data-theme="bsodgelap"] #root #menu.mind .mi:not(.mmode) .e::after { background: linear-gradient(165deg, rgba(var(--acc-rgb), .55), rgba(var(--pb), .97) 72%); }
+  html:root[data-theme="bsodgelap"] #root #menu.mind .mi:not(.mmode):hover .e::after { background: linear-gradient(165deg, rgba(var(--acc-rgb), .9), rgba(var(--pb), .9) 85%); }
+  html:root[data-theme="bsodgelap"] #root #menu.mind .mi:not(.mmode).on .e::after { background: linear-gradient(165deg, rgba(var(--acc-rgb), 1), rgba(var(--acc-rgb), .45)); }
+  /* tombol Panel + pilihan bahasa */
+  html:root[data-theme="bsodgelap"] #root #menu.mind .mi.mmode { border: 1px solid rgba(170, 215, 255, .55); color: #fff; font-weight: 600; background-origin: border-box;
+    background:
+      linear-gradient(rgb(var(--acc-rgb)), rgb(var(--acc-rgb))) left 0 top 0 / 3px 100% no-repeat,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .04) 0 1px, transparent 1px 3px),
+      linear-gradient(90deg, rgba(var(--acc-rgb), .3), rgba(var(--pb), .92) 78%),
+      rgb(var(--pb));
+    background-origin: border-box;
+    box-shadow: 0 0 14px -4px rgba(var(--acc-rgb), .8), inset 0 0 0 1px rgba(var(--acc-rgb), .25); }
+  html:root[data-theme="bsodgelap"] #root #menu.mind .tlp { border-radius: 3px; color: #eaf4ff; border-color: rgba(var(--acc-rgb), .75); background: linear-gradient(180deg, rgba(var(--pt), .95), rgba(var(--pb), .98)); }
+  html:root[data-theme="bsodgelap"] #root #menu.mind .tlp.on { color: #fff; border-color: #fff; box-shadow: 0 0 10px rgba(var(--acc-rgb), .75);
+    background: linear-gradient(rgba(var(--acc-rgb), .42), rgba(var(--acc-rgb), .42)), rgb(var(--pb)); }
+  /* cincin gauge + garis saraf + panggung hologram */
+  html[data-theme="bsodgelap"] #menu.mind .mlines .g-ticks { stroke: rgba(var(--acc-rgb), .8); }
+  html[data-theme="bsodgelap"] #menu.mind .mlines .g-trk { stroke: rgba(var(--acc-rgb), .22); }
+  html[data-theme="bsodgelap"] #menu.mind .mlines .nl { stroke-width: 1.9; }
+  html[data-theme="bsodgelap"] #menu.mind .mlines .nl-base { stroke: rgba(var(--acc-rgb), .22); stroke-width: 5; }
+  html[data-theme="bsodgelap"] #menu.mind .mlines .hud { stroke: #fff; stroke-width: 1.8; }
+
+
+  /* ===== v178 (by: KangJiho): "One Palette". Menu radial (peta pikiran) satu palet tema: kode warna per kelompok dari v139 / v177 (magenta untuk tampilan / suara,
+     amber untuk sistem) dilepas karena bentrok dengan tema (di bsodgelap jadi tiga warna: biru, ungu, amber). Semua kartu, garis saraf, titik ujung, dan cincin gauge
+     kini memakai warna utama tema; warna kedua hanya untuk sorot / aktif dan busur aksen cincin. Tombol Panel ikut bersudut potong seperti kartu. CSS saja, statis. ===== */
+  html #menu.mind { --g1-rgb: var(--acc-rgb); --g2-rgb: var(--acc-rgb); --g3-rgb: var(--acc2-rgb); }
+  html #menu.mind .mi[data-act] { --acc-rgb: inherit; --acc2-rgb: inherit; }   /* batalkan tukar token per kartu (v139) */
+  html #menu.mind .mi[data-act]:not(:hover)::before { background: linear-gradient(90deg, transparent, rgba(var(--acc2-rgb), .95), transparent); }
+  html #menu.mind .mlines .garc.g2 { opacity: .55; }   /* busur kiri lebih redup supaya cincin tidak tampak dua aksen yang sama kuat */
+  html:root #root #menu.mind .mi.mmode { border-radius: 2px; clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); }
+  html:root #root #menu.mind .mi.mmode:focus-visible { clip-path: none; }
+
+  /* ===== v180 (by: KangJiho): "Mini Console". Menggantikan v179. Kartu menu radial tema bsod / bsodgelap dibuat seperti panel chat (#log) tema yang sama dalam ukuran kecil:
+     wallpaper tema tampak jelas di bawah lapisan gelap tipis, kisi titik, kurung sudut tebal 2px (putih kiri-atas, cyan kanan-bawah), potongan kanan-atas + kiri-bawah bergaris diagonal,
+     lencana ikon kotak bersudut potong (bukan segi enam), label putih tebal. Tombol Panel ikut. CSS saja, statis. ===== */
+  html[data-theme="bsod"] { --bs-wp: url("/assets/bsod_wallpaper.jpg"); }
+  html[data-theme="bsodgelap"] { --bs-wp: url("/assets/bsod_dark_wallpaper.jpg"); }
+  html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #root #menu.mind { --hex: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px)); }
+  html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #root #menu.mind :is(.mi:not(.mmode), .mi.mmode) {
+    --ln: rgba(var(--acc-rgb), .9); --c1: #fff; --c2: rgb(var(--acc-rgb)); --bs-cut: 10px; --bk: 12px;
+    border: 1px solid rgba(var(--acc-rgb), .55); border-radius: 0; font-family: var(--au-font); color: #fff; font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, .8);
+    clip-path: polygon(0 0, calc(100% - var(--bs-cut)) 0, 100% var(--bs-cut), 100% 100%, var(--bs-cut) 100%, 0 calc(100% - var(--bs-cut)));
+    background:
+      linear-gradient(to bottom left, transparent calc(50% - .8px), var(--ln) calc(50% - .8px) calc(50% + .8px), transparent calc(50% + .8px)) right top / var(--bs-cut) var(--bs-cut) no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .8px), var(--ln) calc(50% - .8px) calc(50% + .8px), transparent calc(50% + .8px)) left bottom / var(--bs-cut) var(--bs-cut) no-repeat,
+      linear-gradient(var(--c1), var(--c1)) left 3px top 3px / var(--bk) 2px no-repeat, linear-gradient(var(--c1), var(--c1)) left 3px top 3px / 2px var(--bk) no-repeat,
+      linear-gradient(var(--c2), var(--c2)) right 3px bottom 3px / var(--bk) 2px no-repeat, linear-gradient(var(--c2), var(--c2)) right 3px bottom 3px / 2px var(--bk) no-repeat,
+      radial-gradient(rgba(var(--acc-rgb), .2) 1px, transparent 1.4px) 0 0 / 8px 8px,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .04) 0 1px, transparent 1px 3px),
+      linear-gradient(180deg, rgba(var(--pb), .3), rgba(var(--pb), .78) 85%),
+      var(--bs-wp) 88% 45% / 340px auto no-repeat,
+      rgb(var(--pb));
+    background-origin: border-box;
+    box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .15), inset 0 -16px 18px -16px rgba(var(--acc-rgb), .55); }
+  html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #root #menu.mind .mi:not(.mmode)::before { display: none; }
+  html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #root #menu.mind :is(.mi:not(.mmode), .mi.mmode):hover { --ln: #fff; --c2: #fff; border-color: rgba(255, 255, 255, .85);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3), inset 0 -20px 20px -12px rgba(var(--acc-rgb), .8), inset 0 0 0 80px rgba(var(--acc-rgb), .12); }
+  html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #root #menu.mind .mi:not(.mmode).on { --ln: #fff; --c2: #fff; border-color: #fff;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4), inset 0 -3px 0 rgb(var(--acc-rgb)), inset 0 0 0 80px rgba(var(--acc-rgb), .24); }
+  html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #root #menu.mind .mi.mmode { --bs-cut: 7px; --bk: 8px; }
+  html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #root #menu.mind :is(.mi:not(.mmode), .mi.mmode):focus-visible { clip-path: none; outline: 2px solid #fff; outline-offset: -2px; }
+
+  /* ===== v197: kartu widget HUD (#cxRail) tema bsod / bsodgelap memakai gambar latar UTUH, bukan potongan air yang diberi kerudung biru tebal (v171 / v174).
+     Satu gambar membentang di seluruh tumpukan kartu: tiap kartu menampilkan irisannya sendiri (posisi dihitung railBg() di ctx.js: --bw, --bh di #cxRail, --bp per kartu),
+     jadi keempat kartu bersama-sama membentuk satu gambar. bsod = gadis di bawah air (assets/bsod_chip.jpg), bsodgelap = jendela malam (assets/bsod_dark_chip.jpg).
+     Kerudung hanya di sisi kiri tempat teks, plus bayangan teks. Kalau file gambar tidak ada, kartu tetap biru tema. CSS saja selain railBg(). ===== */
+  html:root[data-theme="bsod"] #root #cxRail .cxChip { --ln: rgba(255, 255, 255, .7); --c: rgba(255, 255, 255, .9); text-shadow: 0 1px 3px rgba(0, 8, 70, .95), 0 0 8px rgba(0, 8, 70, .6);
+    background:
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right top / 9px 9px no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left bottom / 9px 9px no-repeat,
+      linear-gradient(90deg, #ff46d6, transparent) left 0 top 0 / 46% 1px no-repeat,
+      linear-gradient(90deg, transparent, #3ddcff) right 0 bottom 0 / 40% 1px no-repeat,
+      linear-gradient(var(--c), var(--c)) left 4px top 4px / 7px 1px no-repeat, linear-gradient(var(--c), var(--c)) left 4px top 4px / 1px 7px no-repeat,
+      linear-gradient(var(--c), var(--c)) right 4px bottom 4px / 7px 1px no-repeat, linear-gradient(var(--c), var(--c)) right 4px bottom 4px / 1px 7px no-repeat,
+      linear-gradient(90deg, rgba(4, 12, 104, .6), rgba(4, 12, 104, .22) 62%, rgba(4, 12, 104, 0)),
+      url("/assets/bsod_chip.jpg") var(--bp, 50% 0) / var(--bw, 100%) var(--bh, auto) no-repeat,
+      rgb(var(--pb)); }
+  html:root[data-theme="bsodgelap"] #root #cxRail .cxChip { --ln: rgba(255, 255, 255, .7); --c: rgba(255, 255, 255, .9); text-shadow: 0 1px 3px rgba(0, 2, 20, .95), 0 0 8px rgba(0, 2, 20, .6);
+    background:
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right top / 9px 9px no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left bottom / 9px 9px no-repeat,
+      linear-gradient(90deg, #b04dff, transparent) left 0 top 0 / 46% 1px no-repeat,
+      linear-gradient(90deg, transparent, #62c8ff) right 0 bottom 0 / 40% 1px no-repeat,
+      linear-gradient(var(--c), var(--c)) left 4px top 4px / 7px 1px no-repeat, linear-gradient(var(--c), var(--c)) left 4px top 4px / 1px 7px no-repeat,
+      linear-gradient(var(--c), var(--c)) right 4px bottom 4px / 7px 1px no-repeat, linear-gradient(var(--c), var(--c)) right 4px bottom 4px / 1px 7px no-repeat,
+      linear-gradient(90deg, rgba(2, 5, 22, .55), rgba(2, 5, 22, .15) 62%, rgba(2, 5, 22, 0)),
+      url("/assets/bsod_dark_chip.jpg") var(--bp, 50% 0) / var(--bw, 100%) var(--bh, auto) no-repeat,
+      rgb(var(--pb)); }
+  /* garis pindai bawaan kartu dibuat lebih tipis supaya gambar tetap jernih */
+  html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #root #cxRail .cxChip::after { background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .02) 0 1px, transparent 1px 3px); }
+  /* ===== v205 (by: KangJiho): kapsul timer / Pomodoro. (1) Dulu z-index 7 < #menu 9, jadi saat menu peta pikiran terbuka garis jaringnya (.mlines) melintas DI ATAS kapsul
+     ("tembus kabel"). Sekarang kapsul di lapisan 10 selama menu peta pikiran terbuka (di atas menu, di bawah bubble 12) dan latarnya opak, jadi kabel lewat di belakangnya.
+     (2) Tema bsod / bsodgelap: kapsul memakai gambar latar yang sama dengan kartu widget HUD (bsod_chip.jpg / bsod_dark_chip.jpg), bukan gradasi gelap polos, supaya menyatu. CSS saja. ===== */
+  #root:has(#menu.mind.open) #timerPill { z-index: 10; }
+  html:root[data-theme="bsod"] #root #timerPill { --ln: rgba(255, 255, 255, .7); --c: rgba(255, 255, 255, .9); text-shadow: 0 1px 3px rgba(0, 8, 70, .95), 0 0 8px rgba(0, 8, 70, .6);
+    background:
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right top / 7px 7px no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left bottom / 7px 7px no-repeat,
+      linear-gradient(90deg, #ff46d6, transparent) left 0 top 0 / 46% 1px no-repeat,
+      linear-gradient(90deg, transparent, #3ddcff) right 0 bottom 0 / 40% 1px no-repeat,
+      linear-gradient(90deg, rgba(4, 12, 104, .6), rgba(4, 12, 104, .22) 62%, rgba(4, 12, 104, 0)),
+      url("/assets/bsod_chip.jpg") 50% 40% / cover no-repeat,
+      rgb(var(--pb)); }
+  html:root[data-theme="bsodgelap"] #root #timerPill { --ln: rgba(255, 255, 255, .7); --c: rgba(255, 255, 255, .9); text-shadow: 0 1px 3px rgba(0, 2, 20, .95), 0 0 8px rgba(0, 2, 20, .6);
+    background:
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right top / 7px 7px no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left bottom / 7px 7px no-repeat,
+      linear-gradient(90deg, #b04dff, transparent) left 0 top 0 / 46% 1px no-repeat,
+      linear-gradient(90deg, transparent, #62c8ff) right 0 bottom 0 / 40% 1px no-repeat,
+      linear-gradient(90deg, rgba(2, 5, 22, .55), rgba(2, 5, 22, .15) 62%, rgba(2, 5, 22, 0)),
+      url("/assets/bsod_dark_chip.jpg") 50% 40% / cover no-repeat,
+      rgb(var(--pb)); }
+  html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #root #timerPill #tTxt { color: #fff; }
+  /* ===== v204 (by: KangJiho): bilah alat panel /chrome tema bsod / bsodgelap menyatu dengan halaman di bawahnya. Latarnya wallpaper yang sama dengan halaman web
+     (bsod_web.jpg, cadangan bsod_wallpaper.jpg di lapisan bawah) dengan kerudung tipis yang sama (32%), skala dihitung seperti "cover" di halaman (gambar 812x941: lebar = maks(lebar panel, tinggi panel x 0,8636)). ===== */
+  html:root[data-theme="bsod"] #webbar { background:
+      linear-gradient(rgb(var(--acc2-rgb)), rgb(var(--acc2-rgb))) top left / 18px 2px no-repeat, linear-gradient(rgb(var(--acc2-rgb)), rgb(var(--acc2-rgb))) top left / 2px 18px no-repeat,
+      linear-gradient(rgb(var(--acc-rgb)), rgb(var(--acc-rgb))) top right / 18px 2px no-repeat, linear-gradient(rgb(var(--acc-rgb)), rgb(var(--acc-rgb))) top right / 2px 18px no-repeat,
+      linear-gradient(rgba(4, 12, 104, .48), rgba(4, 12, 104, .48)),
+      url("/assets/bsod_web.jpg") 35% 0 / max(var(--webw, 420px), calc(var(--webh, 520px) * .8636)) auto no-repeat,
+      url("/assets/bsod_wallpaper.jpg") 72% 0 / auto var(--webh, 520px) no-repeat,
+      rgb(var(--pb)); border-color: rgba(var(--acc-rgb), .35); }
+  html:root[data-theme="bsodgelap"] #webbar { background:
+      linear-gradient(rgb(var(--acc2-rgb)), rgb(var(--acc2-rgb))) top left / 18px 2px no-repeat, linear-gradient(rgb(var(--acc2-rgb)), rgb(var(--acc2-rgb))) top left / 2px 18px no-repeat,
+      linear-gradient(rgb(var(--acc-rgb)), rgb(var(--acc-rgb))) top right / 18px 2px no-repeat, linear-gradient(rgb(var(--acc-rgb)), rgb(var(--acc-rgb))) top right / 2px 18px no-repeat,
+      linear-gradient(rgba(2, 5, 22, .45), rgba(2, 5, 22, .45)),
+      url("/assets/bsod_dark_web.jpg") 35% 0 / max(var(--webw, 420px), calc(var(--webh, 520px) * .8636)) auto no-repeat,
+      url("/assets/bsod_dark_wallpaper.jpg") 90% 0 / auto var(--webh, 520px) no-repeat,
+      rgb(var(--pb)); border-color: rgba(var(--acc-rgb), .35); }
+  html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #webbar::before { background: rgba(255, 255, 255, .14); }
+  /* v207: wallpaper di bilah alat terang (permukaan air) -> alamat situs tidak terbaca. Kotak alamat diberi kaca gelap + bayangan teks, kerudung bilah sedikit lebih tebal. */
+  html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #webbar .wtw { background: rgba(2, 6, 48, .72); box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .35), 0 0 10px rgba(2, 6, 48, .45); }
+  html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #webbar .wtw:focus-within { background: rgba(2, 6, 48, .85); }
+  html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #webbar :is(.wtw, button) { text-shadow: 0 1px 2px rgba(0, 0, 0, .8); filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .7)); }   /* garis pemisah bilah / halaman lebih halus */
+  </style>
 </head>
 <body>
 <div id="root">

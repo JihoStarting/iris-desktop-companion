@@ -304,6 +304,12 @@ async function clearIcs() { try { await api().ctxIcs(true); } catch { /* abaikan
 const CSS = `
 #cxRail { position: absolute; z-index: 4; width: 118px; display: flex; flex-direction: column; gap: 6px; left: 10px; top: 110px; transition: opacity .25s, left .22s, top .22s; }
 #cxRail:empty { display: none; }
+#cxRail.cxnarrow { width: 100px; }   /* v182: menu terbuka dan ruang sempit: kartu sedikit dirampingkan */
+#cxRail.cxover { z-index: 55; }
+#cxRail.cxtight { gap: 3px; }   /* v189: kartu di atas menu (cadangan): rapat supaya semua kartu muat tanpa terpotong */
+#cxRail.cxtight .cxChip { padding: 3px 6px 3px 10px; }
+#cxRail.cxtight .cxChip .a { font-size: 12px; line-height: 1.2; }
+#cxRail.cxtight .cxChip .b { font-size: 10px; line-height: 1.2; }   /* v182: jendela terlalu sempit, kartu terpaksa di atas tepi menu */
 #root.quiet #cxRail, #root.peek #cxRail, #cxRail.cxoff { opacity: 0; visibility: hidden; pointer-events: none; }
 .cxChip { position: relative; box-sizing: border-box; padding: 5px 8px 5px 11px; border-radius: 8px; cursor: pointer; overflow: hidden; color: var(--ink);
   border: 1px solid rgba(var(--acc-rgb), .38); background: linear-gradient(150deg, rgba(var(--pt), .9), rgba(var(--pb), .95));
@@ -352,7 +358,7 @@ const CSS = `
 #cxPop .cxbig b { font-size: 28px; font-weight: 700; }
 #cxPop .cxbig .ds { font-size: 12px; color: var(--ink-dim); }
 #cxPop .cxr { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--ink-dim); }
-#cxPop .cxd { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 8px; text-align: center; font-size: 10.5px; }
+#cxPop .cxd { display: grid; grid-template-columns: repeat(auto-fit, minmax(42px, 1fr)); gap: 4px; margin-top: 8px; text-align: center; font-size: 10.5px; }
 #cxPop .cxd div { padding: 4px 0; border-radius: 6px; background: rgba(var(--acc-rgb), .08); }
 #cxPop .cxd i { display: block; font-style: normal; font-size: 15px; }
 #cxPop .cxd small { display: block; color: var(--ink-dim); font-size: 9.5px; }
@@ -395,12 +401,29 @@ function railHtml() {
   }
   return out.join('');
 }
+// v197: satu gambar latar membentang di seluruh tumpukan kartu (tema bsod / bsodgelap memakainya lewat --bw, --bh, --bp; tema lain mengabaikan variabel ini).
+// Ukuran gambar = selebar rail (rasio potongan 300x493), diperbesar bila rail lebih tinggi; tiap kartu menggeser gambar sebesar posisinya di dalam rail.
+const RAIL_BG_RATIO = 493 / 300;
+function railBg() {
+  try {
+    if (!rail) return;
+    const W = rail.clientWidth, H = rail.scrollHeight;
+    if (!W || !H) return;
+    let bw = W, bh = W * RAIL_BG_RATIO;
+    if (bh < H) { bh = H; bw = H / RAIL_BG_RATIO; }
+    const bx = (W - bw) / 2;
+    rail.style.setProperty('--bw', bw.toFixed(1) + 'px');
+    rail.style.setProperty('--bh', bh.toFixed(1) + 'px');
+    rail.querySelectorAll('.cxChip').forEach((c) => c.style.setProperty('--bp', (bx - c.offsetLeft).toFixed(1) + 'px ' + (-c.offsetTop).toFixed(1) + 'px'));
+  } catch { /* abaikan */ }
+}
 function tick(force) {
   if (!rail) return;
   const h = railHtml();
   if (force || h !== lastSig) {
     lastSig = h; rail.innerHTML = h;
     rail.querySelectorAll('.b.mq').forEach((b) => { const s = b.firstElementChild; if (s) { const over = s.scrollWidth - b.clientWidth; if (over > 4) b.style.setProperty('--mq', -(over + 22) + 'px'); else { b.classList.remove('mq'); s.style.animation = 'none'; } } });
+    railBg();
   }
   if (popW && pop.classList.contains('open') && !pop.contains(document.activeElement) && !popBusy) renderPop(false);
 }
@@ -411,10 +434,111 @@ function railPlace() {
   try {
     const ch = A.gid('char'); if (!ch) return;
     const r = ch.getBoundingClientRect(), W = window.innerWidth;
-    const web = A.gid('webbar'); rail.classList.toggle('cxoff', !!(web && web.classList.contains('show')));
-    let left = side === 'left' ? 10 : Math.min(r.right + 4, W - 124), top = Math.max(14, r.top + 100);
+    rail.classList.remove('cxoff', 'cxtight'); rail.style.maxHeight = ''; rail.style.overflow = '';   // v183: reset batas tinggi
+    // v176: kartu tetap tampil saat panel /chrome terbuka (dulu disembunyikan); digeser ke kanan panel lewat --webx di bawah
+    // v175: sisi kiri = di kiri karakter, DIHITUNG dari kotak karakter (bukan tetap 10px dari tepi jendela). Jendela sengaja dibiarkan lebar setelah panel /chrome ditutup (main.js webIdleWide),
+    // jadi dulu kartu tertinggal jauh di kiri sampai jendela menyempit. Jendela sempit: r.left = 108, hasilnya tetap 10 seperti sebelumnya.
+    const webx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--webx')) || 0;   // lebar panel /chrome di kiri (0 bila tertutup / di kanan)
+    let left = side === 'left' ? Math.max(10 + webx, r.left - 98) : Math.min(r.right + 4, W - 124), top = Math.max(14, r.top + 100);
+    // v182 (by: KangJiho): menu (Panel / peta pikiran) terbuka -> kartu TIDAK disembunyikan lagi, tapi digeser ke luar area menu:
+    // kiri menu, lalu kiri menu versi ramping, lalu kanan menu (biasa / ramping). Tidak ada yang muat -> tetap tampil ramping di tepi jendela, di atas menu.
+    rail.classList.remove('cxnarrow', 'cxover');
+    const menu = A.gid('menu');
+    // v191: popover Timer / Ganti baju / Pengaturan / Clipboard (.pop) menempati kolom kiri karakter yang sama dengan rel kartu, dulu kartu tertimpa. Sekarang .pop yang terbuka diperlakukan
+    // seperti menu: kartu minggir (kanan karakter, atau di atas popover), tidak pernah ditimpa.
+    const menuOpen = !!(menu && menu.classList.contains('open'));
+    const popsOpen = POP_IDS.map((id) => A.gid(id)).filter((p) => p && p.classList.contains('open'));
+    let pL = Infinity, pR = -Infinity;
+    for (const p of popsOpen) { const b = p.getBoundingClientRect(); if (b.width >= 4 && b.height >= 4) { pL = Math.min(pL, b.left); pR = Math.max(pR, b.right); } }
+    const hitsPop = (x, w) => pL < x + w && pR > x;
+    let hideRail = false, capBottom = Infinity, anchorBottom = false;
+    if (menuOpen || popsOpen.length) {
+      let mL = Infinity, mR = -Infinity, mT = Infinity;
+      const add = (b) => { if (b.width >= 4 && b.height >= 4) { mL = Math.min(mL, b.left); mR = Math.max(mR, b.right); mT = Math.min(mT, b.top); } };
+      if (menuOpen) {
+        if (menu.classList.contains('mind')) menu.querySelectorAll('.mi, .tlgrp').forEach((n) => add(n.getBoundingClientRect()));
+        else add(menu.getBoundingClientRect());
+      }
+      for (const p of popsOpen) add(p.getBoundingClientRect());
+      if (mL < mR) {
+        const minL = 4 + webx, maxR = W - 4, G = 8;
+        let ok = false;
+        // v185: kolom kartu tidak boleh jatuh di atas badan karakter (sisi kiri / kanan kotak karakter dikurangi ~40 px margin kosong kanvas)
+        // v186: kalau tidak ada tempat, margin kosong kanvas karakter dilonggarkan bertahap (40 -> 56 -> 72 -> 88 px), supaya kartu bisa masuk di samping badan karakter
+        // tanpa pernah menimpa menu.
+        const order = side === 'left' ? [[118, 'l'], [100, 'l'], [118, 'r'], [100, 'r']] : [[118, 'r'], [100, 'r'], [118, 'l'], [100, 'l']];
+        for (const m of [40, 56, 72, 88]) {
+          const chL = r.left + m, chR = r.right - m;
+          for (const [w, s2] of order) {
+            const x = s2 === 'l' ? mL - G - w : mR + G;
+            if (x + w > chL && x < chR) continue;
+            if (x >= minL && x + w <= maxR) { left = x; if (w < 118) rail.classList.add('cxnarrow'); ok = true; break; }
+          }
+          if (ok) break;
+        }
+        // v186: masih tidak ada tempat -> sembunyi sementara (tidak ditimpakan ke menu, itu jelek)
+        if (!ok) {
+          // v190: tidak ada kolom di samping menu -> pakai area kosong di KANAN karakter (lewati tepi kanan bar input / panel chat). Palet Ctrl+K yang terbuka dihindari: kartu turun ke bawah palet.
+          let zx = r.right - 40 + G;
+          for (const id of ['barWrap', 'bar', 'log']) {
+            const n = A.gid(id); if (!n) continue;
+            const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+            const b = n.getBoundingClientRect(); if (b.height < 4 || b.width < 4) continue;
+            zx = Math.max(zx, b.right + G);
+          }
+          if (zx >= minL && zx + 118 <= maxR && !hitsPop(zx, 118)) {
+            left = zx; ok = true;
+            const pe = A.gid('palette'), pb = A.gid('palBox');
+            if (pe && pe.classList.contains('open') && pb) { const b = pb.getBoundingClientRect(); if (b.width > 4 && b.right > zx && b.left < zx + 118 && b.bottom > top) top = b.bottom + 8; }
+          }
+        }
+        if (!ok) {
+          // v188: panel /chrome di kiri + menu terbuka = tidak ada kolom kosong di samping menu. Dulu kartu disembunyikan; sekarang diletakkan DI ATAS menu
+          // (sejajar tepi kiri menu), tingginya dipangkas lewat capBottom supaya tidak menimpa menu / badan karakter. Kalau ruang atas < 1 kartu (~40 px) baru disembunyikan.
+          rail.classList.add('cxnarrow');
+          const w2 = 100, x2 = Math.max(minL, Math.min(mL, maxR - w2));
+          let cap = mT - 12;   // jarak tetap 12 px ke tepi atas menu
+          if (x2 + w2 > r.left + 40 && x2 < r.right - 40) cap = Math.min(cap, r.top - 8);   // kolom jatuh di atas badan karakter: berhenti di atas kepala
+          if (isFinite(cap) && cap - 14 >= 40) { left = x2; top = 14; capBottom = cap; anchorBottom = true; rail.classList.add('cxtight'); }
+          else hideRail = true;
+        }
+      }
+    }
+    // v198 (by: KangJiho): palet Ctrl+K (z-index 9000) menimpa kartu di jalur biasa (kanan menu, v182). Dulu hanya jalur cadangan v190 yang menghindarinya,
+    // jadi saat /chrome di kiri + peta pikiran + palet terbuka bersamaan, kartu "hilang" di bawah palet. Sekarang tepi bawah palet jadi lantai kartu di semua jalur.
+    let floorTop = 14;
+    const palE = A.gid('palette'), palB = A.gid('palBox');
+    if (palE && palE.classList.contains('open') && palB) {
+      const pb = palB.getBoundingClientRect(), rw = rail.offsetWidth || 118;
+      if (pb.width > 4 && pb.height > 4 && pb.left < left + rw && pb.right > left) { floorTop = Math.max(floorTop, pb.bottom + 8); top = Math.max(top, floorTop); }
+    }
     const sys = A.gid('sysHud');
     if (side === 'left' && sys && sys.classList.contains('open')) top = Math.max(top, sys.getBoundingClientRect().bottom + 8);
+    // v192: bubble ucapan yang sedang tampil juga penghalang: kartu yang berpapasan secara horizontal turun sampai tepat di bawah bubble (bukan tertimpa). Bubble hilang sendiri, kartu kembali naik.
+    if (!anchorBottom) {
+      const bub = A.gid('bubble');
+      if (bub && bub.classList.contains('show')) {
+        const bb = bub.getBoundingClientRect(), bw = rail.offsetWidth || 118, bh = rail.offsetHeight || 0;
+        if (bb.width > 4 && bb.height > 4 && bb.left < left + bw + 6 && bb.right > left - 6 && bb.bottom + 8 > top && bb.top < top + bh) top = bb.bottom + 8;
+      }
+    }
+    // v181 (by: KangJiho): kartu tidak boleh tembus ke bawah bar input / panel chat / tepi jendela. Batas bawah = tepi atas elemen terendah-pertama yang terlihat
+    // (bar, panel chat) yang berpapasan secara horizontal dengan kolom kartu. Tidak ada ruang sama sekali -> kartu disembunyikan sementara (bukan ditimpa / terpotong).
+    let lim = Math.min(window.innerHeight - 8, capBottom);
+    const railW = rail.offsetWidth || 118, railH = rail.offsetHeight || 0;
+    for (const id of ['barWrap', 'bar', 'log']) {
+      const n = A.gid(id); if (!n) continue;
+      const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+      const b = n.getBoundingClientRect(); if (b.height < 4 || b.width < 4) continue;
+      if (b.left < left + railW && b.right > left && b.bottom > top) lim = Math.min(lim, b.top - 8);
+    }
+    if (anchorBottom) top = lim - railH;   // v189: menempel rapi di atas menu (jarak tetap), bukan menggantung di atas
+    else if (top + railH > lim) top = lim - railH;
+    if (top < floorTop) {   // v183: tidak ada ruang penuh: kartu TIDAK lagi disembunyikan; dipangkas (kartu teratas tetap tampil), sembunyi hanya bila < 1 kartu muat. v198: lantai = 14 px atau bawah palet
+      top = floorTop; const avail = Math.floor(lim - top);
+      if (avail >= 40) { rail.style.maxHeight = avail + 'px'; rail.style.overflow = 'hidden'; } else rail.classList.add('cxoff');
+    }
+    if (hideRail) rail.classList.add('cxoff');
     rail.style.left = Math.round(left) + 'px'; rail.style.top = Math.round(top) + 'px';
     if (popW && pop.classList.contains('open')) placePop();
   } catch { /* tata letak tidak boleh merusak overlay */ }
@@ -489,11 +613,44 @@ function renderPop(focus) {
   if (focus) { const f = pop.querySelector('#cxTin, #cxEn, #cxCity'); if (f) setTimeout(() => { try { f.focus(); } catch { /* abaikan */ } }, 30); }
   placePop();
 }
+const POP_IDS = ['setPop', 'timerPop', 'outfitPop', 'clipPop'];   // v191: popover app.js (.pop) yang berebut kolom kiri karakter dengan rel kartu
+const BODY_M = 80;   // v191: tepi transparan kotak karakter (px) di tiap sisi; badan / rambut ada di antara r.left + BODY_M dan r.right - BODY_M
 function placePop() {
   const c = rail.querySelector('[data-w="' + popW + '"]'), rr = rail.getBoundingClientRect(), H = window.innerHeight, W = window.innerWidth;
-  const top = c ? c.getBoundingClientRect().top - 6 : rr.top;
-  pop.style.left = Math.max(6, Math.min(rr.left, W - pop.offsetWidth - 8)) + 'px';
-  pop.style.top = Math.max(8, Math.min(top, H - pop.offsetHeight - 8)) + 'px';
+  // v191: kartu detail (cuaca dll.) dulu mulai dari tepi rel dan lebarnya 262 px, jadi menimpa badan karakter. Sekarang diletakkan di sisi yang bebas dari badan:
+  // kiri badan kalau muat, kalau tidak kanan badan; masih tidak muat -> dipersempit ke sisi yang lebih lapang (isi membungkus).
+  pop.style.width = '';
+  const pw = pop.offsetWidth || 262;
+  let left = Math.max(6, Math.min(rr.left, W - pw - 8)), width = 0;
+  try {
+    const ch = A.gid('char');
+    if (ch) {
+      const r = ch.getBoundingClientRect(), G = 8;
+      const webx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--webx')) || 0;
+      const minL = 6 + webx, maxR = W - 6, bL = r.left + BODY_M, bR = r.right - BODY_M;
+      const leftX = rr.left + pw <= bL - G ? rr.left : bL - G - pw;   // di kiri badan, secepat mungkin dekat rel
+      const rightX = bR + G;
+      const canL = leftX >= minL, canR = rightX + pw <= maxR;
+      if (side === 'left' ? canL : !canR && canL) left = leftX;
+      else if (canR) left = rightX;
+      else if (canL) left = leftX;
+      else {
+        const roomL = bL - G - minL, roomR = maxR - rightX, room = Math.max(roomL, roomR);
+        if (room >= 150) { width = Math.floor(Math.min(pw, room)); left = roomL >= roomR ? bL - G - width : rightX; }
+      }
+    }
+  } catch { /* abaikan: pakai posisi lama */ }
+  if (width) pop.style.width = width + 'px';
+  const usedW = width || pw, ph = pop.offsetHeight || 0;
+  let top = c ? c.getBoundingClientRect().top - 6 : rr.top, lim = H - 8;
+  for (const id of ['barWrap', 'bar', 'log']) {   // v191: jangan menimpa bar input / panel chat yang berpapasan secara horizontal
+    const n = A.gid(id); if (!n) continue;
+    const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+    const b = n.getBoundingClientRect(); if (b.height < 4 || b.width < 4) continue;
+    if (b.left < left + usedW && b.right > left && b.bottom > top) lim = Math.min(lim, b.top - 8);
+  }
+  pop.style.left = Math.round(left) + 'px';
+  pop.style.top = Math.max(8, Math.min(top, lim - ph)) + 'px';
 }
 function openPop(w) {
   if (!VIEWS[w]) return;
@@ -564,7 +721,7 @@ function cmd(name, arg) {
     case 'widget': {
       const map = { jam: 'clock', cuaca: 'clock', agenda: 'next', todo: 'todo', tugas: 'todo', lagu: 'music', musik: 'music', app: 'app', aplikasi: 'app' };
       if (!arg) { S.rail = !S.rail; }
-      else if (onoff(w1) !== undefined) S.rail = onoff(w1);
+      else if (onoff(w1) !== undefined || w1 === 'semua') { S.rail = w1 === 'semua' ? true : onoff(w1); if (S.rail) { S.w.clock = S.w.next = S.w.todo = S.w.music = S.w.app = true; S.media = true; } }   // v170: /widget nyala (atau semua, atau nyala semua) = semua widget menyala lagi; chip aplikasi tetap butuh /konteks app nyala
       else if (map[w1]) { const k = map[w1], v = onoff(rest[0]); S.w[k] = v === undefined ? !S.w[k] : v; if (k === 'music' && S.w[k]) S.media = true; if (k === 'app' && S.w[k] && !S.appTrack) note('Chip aplikasi butuh pelacak: /konteks app nyala', 'neutral'); }
       else { report(['Format: /widget [nyala|mati]  atau  /widget <jam|agenda|todo|lagu|app> [nyala|mati]']); return true; }
       touch(); save(); applyProbe(); tick(true); railPlace();
@@ -573,11 +730,17 @@ function cmd(name, arg) {
     case 'todo': case 'tugas': {
       if (!arg) { if (!S.rail) { S.rail = true; S.w.todo = true; tick(true); railPlace(); } else if (!S.w.todo) { S.w.todo = true; tick(true); railPlace(); } setTimeout(() => openPop('todo'), 60); return true; }
       if (/^(daftar|list)$/.test(w1)) { const L = sortTodos(); report(['Tugas (' + L.length + '):'].concat(L.length ? L.map((t, i) => (i + 1) + '. [' + (t.done ? 'x' : ' ') + '] ' + t.t + (t.due ? '  ⏰ ' + dueLabel(t.due) : '')) : ['(kosong)'])); return true; }
-      if (/^(selesai|done|centang)$/.test(w1)) { const n = parseInt(rest[0], 10), t = sortTodos()[n - 1]; if (!t) { note('Nomor tugas tidak ada. Lihat /todo daftar.', 'confused'); return true; } t.done = !t.done; touch(); save(); tick(true); note((t.done ? 'Selesai: ' : 'Dibuka lagi: ') + t.t, 'happy'); return true; }
+      if (/^(selesai|done|centang|beres|buka|undo)$/.test(w1)) {   // v168: beberapa nomor sekaligus (1 3 5); selesai = tandai, buka = batalkan tanda (bukan bolak-balik)
+        const val = !/^(buka|undo)$/.test(w1), L = sortTodos(), T = rest.map((x) => L[parseInt(x, 10) - 1]).filter(Boolean);
+        if (!T.length) { note('Nomor tugas tidak ada. Lihat /todo daftar.', 'confused'); return true; }
+        for (const t of T) t.done = val; touch(); save(); tick(true);
+        note((val ? 'Selesai: ' : 'Dibuka lagi: ') + T.map((t) => t.t).join(', ').slice(0, 120), 'happy'); return true;
+      }
+      if (/^(bersih|clear)$/.test(w1)) { const n = S.todos.filter((t) => t.done).length; S.todos = S.todos.filter((t) => !t.done); touch(); save(); tick(true); note(n ? n + ' tugas selesai dibuang.' : 'Tidak ada tugas yang sudah selesai.', 'neutral'); return true; }
       if (/^(hapus|batal|del)$/.test(w1)) {
         if (/^(selesai|done)$/.test(rest[0] || '')) { S.todos = S.todos.filter((t) => !t.done); }
         else if (/^semua$/.test(rest[0] || '')) S.todos = [];
-        else { const n = parseInt(rest[0], 10), t = sortTodos()[n - 1]; if (!t) { note('Format: /todo hapus <no|selesai|semua>', 'confused'); return true; } S.todos = S.todos.filter((x) => x !== t); }
+        else { const L = sortTodos(), T = rest.map((x) => L[parseInt(x, 10) - 1]).filter(Boolean); if (!T.length) { note('Format: /todo hapus <no...|selesai|semua>', 'confused'); return true; } S.todos = S.todos.filter((x) => !T.includes(x)); }   // v168: beberapa nomor
         touch(); save(); tick(true); note('Tugas dihapus.', 'neutral'); return true;
       }
       const raw = /^(tambah|add|baru)$/.test(w1) ? restRaw : arg;
@@ -637,6 +800,7 @@ export function init(a) {
   const root = document.getElementById('root') || document.body;
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   rail = document.createElement('div'); rail.id = 'cxRail'; rail.className = 'interactive'; root.appendChild(rail);
+  try { new ResizeObserver(() => railBg()).observe(rail); } catch { /* abaikan */ }   // v197: kelas cxtight / cxnarrow mengubah ukuran kartu, hitung ulang irisan gambar
   pop = document.createElement('div'); pop.id = 'cxPop'; pop.className = 'interactive'; root.appendChild(pop);
   rail.addEventListener('click', (e) => { const c = e.target.closest('.cxChip'); if (c) { if (pingW === c.dataset.w) pingW = ''; openPop(c.dataset.w); } });
   pop.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) popAct(b.dataset.act, b); armClose(); });
@@ -653,9 +817,23 @@ export function init(a) {
   document.addEventListener('pointerdown', (e) => { if (pop.classList.contains('open') && !e.target.closest('#cxPop, #cxRail')) closePop(); }, true);
   const c = api();
   try { if (typeof c.onCtxProbe === 'function') c.onCtxProbe(onProbe); } catch { /* abaikan */ }
+  try {   // v168: /todo dan /tugas disatukan di sini. Daftar lama app.js v160 (localStorage 'iris.todo') dipindah sekali, lalu kuncinya diganti nama (tidak dihapus).
+    const old = JSON.parse(localStorage.getItem('iris.todo') || 'null');
+    if (Array.isArray(old) && old.length) {
+      for (const x of old) { if (S.todos.length >= 60) break; if (x && typeof x.t === 'string' && x.t.trim()) S.todos.push({ id: uid(), t: cl(x.t, 140), done: !!x.done, due: 0, at: typeof x.at === 'number' ? x.at : Date.now() }); }
+      touch(); save(); localStorage.setItem('iris.todo.v160', JSON.stringify(old)); localStorage.removeItem('iris.todo');
+    }
+  } catch { /* abaikan: daftar lama tetap di tempatnya */ }
   pruneOld(); applyProbe(); sidePoll(); railPlace(); tick(true);
   setInterval(() => { tick(false); }, 5000);
   setInterval(railPlace, 500);
+  try {   // v182: menu buka / tutup = kartu langsung menyesuaikan. v191: popover Timer / Baju / Pengaturan / Clipboard sama; membuka salah satunya juga menutup kartu detail (#cxPop) agar tidak bertumpuk
+    const mo = new MutationObserver(() => {
+      if (pop.classList.contains('open') && ['menu'].concat(POP_IDS).some((id) => { const n = A.gid(id); return n && n.classList.contains('open'); })) closePop();
+      setTimeout(railPlace, 40); setTimeout(railPlace, 400);
+    });
+    for (const id of ['menu'].concat(POP_IDS)) { const n = A.gid(id); if (n) mo.observe(n, { attributes: true, attributeFilter: ['class'] }); }
+  } catch { /* abaikan */ }
   setInterval(sidePoll, 3000);
   setInterval(appTick, 5000);
   setInterval(engine, 15000);
@@ -674,7 +852,8 @@ export function init(a) {
   })();
   try { hudTele(); } catch (e) { console.warn('hudTele:', e); }   // v139: telemetri header chat
   try { hudRing(); } catch (e) { console.warn('hudRing:', e); }   // v140: cincin RAM di dock
-  window.irisCtx = { cmd, prefix, summary, open: openPop, state: S };
+  // v157: musicNow() = lagu yang SEDANG diputar ({t, a}) atau null; hanya dibaca app.js (/nari musik), tidak dikirim ke mana pun. null juga bila pembaca lagu mati.
+  window.irisCtx = { cmd, prefix, summary, open: openPop, state: S, musicNow: () => ((S.media && S.w.music && mediaPlaying() && media) ? { t: media.t, a: media.a } : null) };
 }
 /* v139: telemetri di header kotak chat (gaya panel Iris Launcher): CPU + RAM bersegmen dan jam. Hanya dibaca saat kotak chat TERBUKA dan jendela terlihat
    (poll 3 dtk lewat sysStats yang sudah ada; jam 1 dtk); ditutup = semua pewaktu berhenti. Hanya angka persen CPU / RAM, tidak membaca isi layar atau jendela.

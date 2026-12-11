@@ -4929,6 +4929,30 @@ async def handle_notulen(ws: WebSocket, client: httpx.AsyncClient, msg: dict, hi
 
 
 
+# ---- v153 (by: KangJiho): /surat  surat resmi dari isian, tanpa model (iris_docs.build_letter) ----
+async def handle_surat(ws: WebSocket, msg: dict) -> None:
+    """Pesan {"type":"surat","jenis":"permohonan|izin|undangan|pengantar","f":{nomor,tanggal,kota,lampiran,perihal,kepada,tempat,instansi,alamat,pembuka,isi,rincian,tutup,jabatan,ttd,tembusan},"name","out":"pdf|docx (v154, bawaan docx)"}.
+    Galat lewat make_doc_result ok:false (satu jalur galat di overlay); sukses = make_doc_result fmt "surat". Tidak ada jaringan, tidak ada path dari klien."""
+    def fail(code: str, message: str) -> dict:
+        return {"type": "make_doc_result", "ok": False, "code": code, "message": message}
+
+    f = msg.get("f")
+    try:
+        res = await asyncio.to_thread(idocs.build_letter, msg.get("jenis"), f if isinstance(f, dict) else {}, "pdf" if msg.get("out") == "pdf" else "docx")   # v154: out = pdf | docx
+    except idocs.DocError as e:
+        await safe_send(ws, fail(e.code, e.message))
+        return
+    except Exception as e:   # noqa: BLE001
+        print(f"[{stamp()}] surat galat: {e!r}", flush=True)
+        await safe_send(ws, fail("error", f"Gagal membuat surat: {type(e).__name__}."))
+        return
+    print(f"[{stamp()}] surat {msg.get('jenis')}: {len(res.data) // 1024} KB", flush=True)
+    await safe_send(ws, {"type": "make_doc_result", "ok": True, "fmt": "surat", "ext": res.ext, "pages": 1, "size": len(res.data),
+                         "name": idocs.safe_name(msg.get("name"), "Surat_" + str(msg.get("jenis") or "")[:20] + time.strftime("_%Y-%m-%d_%H-%M")),
+                         "skipped": [], "appended": False, "preview": (res.letter.get("perihal") or "")[:120],
+                         "b64": base64.b64encode(res.data).decode("ascii")})
+
+
 # ---- v152 (by: KangJiho): /berkas  cari file lokal berdasarkan NAMA (isi file tidak dibaca) ----
 FIND_MAX_SCAN = 300_000      # batas entri yang diperiksa per pencarian
 FIND_MAX_SEC = 10.0
@@ -5443,7 +5467,7 @@ async def ws_endpoint(ws: WebSocket):
                     continue
                 kind = msg.get("type")
                 _persona_var.set(clean_persona(msg.get("persona")))   # v127: gaya bicara pesan ini (task yang dibuat sesudahnya menyalin nilainya)
-                if kind in ("speak", "stt", "funfact", "translate_image", "health", "cards_extract", "make_doc", "ocr", "notulen", "find_files") and len(speak_tasks) >= MAX_AUX_TASKS:
+                if kind in ("speak", "stt", "funfact", "translate_image", "health", "cards_extract", "make_doc", "ocr", "notulen", "find_files", "surat") and len(speak_tasks) >= MAX_AUX_TASKS:
                     if not (kind == "speak" and msg.get("prefetch")):
                         await safe_send(ws, {"type": "error", "message": "Terlalu banyak permintaan yang masih berjalan, coba lagi sebentar."})
                     continue
@@ -5584,6 +5608,10 @@ async def ws_endpoint(ws: WebSocket):
                     t.add_done_callback(speak_tasks.discard)
                     tl_tasks.add(t)
                     t.add_done_callback(tl_tasks.discard)
+                elif kind == "surat":   # by: KangJiho. v153 /surat: surat resmi dari isian (sinkron, tanpa model)
+                    t = asyncio.create_task(handle_surat(ws, msg))
+                    speak_tasks.add(t)
+                    t.add_done_callback(speak_tasks.discard)
                 elif kind == "notulen":   # by: KangJiho. v151 /notulen: rekaman rapat -> notulen .docx (tombol berhenti ikut membatalkannya)
                     t = asyncio.create_task(handle_notulen(ws, client, msg, history))
                     speak_tasks.add(t)

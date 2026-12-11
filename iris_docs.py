@@ -8,6 +8,7 @@ Dependensi:
   - Pillow                  (wajib; sudah dipakai iris_translate_img.py)
   - python-docx             (opsional; hanya untuk \"tambah ke .docx yang sudah ada\")
   - pypdf                   (opsional; gabung PDF, v149: /pisah /rotasi /kompres /pdf2img)
+  - reportlab               (opsional, v154; /surat ... pdf menggambar surat langsung jadi PDF. Tanpanya /surat tetap menghasilkan Word)
   - pypdfium2               (opsional, v149; /pdf2img merender halaman teks / vektor. Tanpanya hanya gambar tertanam yang diambil)
   - pillow-heif             (opsional; foto HEIC dari iPhone)
   - opencv-python-headless  (opsional; meluruskan foto kertas di mode scan, v148; v151: juga perataan cahaya dan deteksi putar). Tanpa ini mode scan tetap jalan, hanya tanpa langkah itu
@@ -1111,6 +1112,195 @@ def build_minutes(raw, title: str = "", date: str = "", source: str = "", pesert
         raise DocError("too_big", "Hasilnya %d MB, melewati batas %d MB (IRIS_DOC_MAX_MB)." % (len(data) >> 20, MAX_BYTES >> 20))
     r = Result(data, ".docx", len(m["tugas"]))
     r.minutes = m   # type: ignore[attr-defined]
+    return r
+
+
+# ----------------------------------------------------------------------------
+# v153 (by: KangJiho): /surat. Surat resmi dari isian (tanpa model) -> .docx satu halaman A4; v154: atau .pdf (reportlab, tata letak sama)
+# ----------------------------------------------------------------------------
+LETTER_TYPES = {
+    "permohonan": {"hal": "Permohonan", "tutup": "Demikian surat permohonan ini kami sampaikan. Atas perhatian dan kerja sama Bapak/Ibu, kami ucapkan terima kasih."},
+    "izin": {"hal": "Permohonan Izin", "tutup": "Demikian surat ini kami sampaikan. Besar harapan kami agar permohonan ini dapat dipertimbangkan. Atas perhatian Bapak/Ibu, kami ucapkan terima kasih."},
+    "undangan": {"hal": "Undangan", "tutup": "Demikian undangan ini kami sampaikan. Atas kehadiran Bapak/Ibu, kami ucapkan terima kasih."},
+    "pengantar": {"hal": "Pengantar", "tutup": "Demikian surat pengantar ini kami buat untuk dipergunakan sebagaimana mestinya."},
+}
+LETTER_LIMITS = {"nomor": 80, "tanggal": 60, "lampiran": 60, "perihal": 120, "kepada": 300, "tempat": 80, "instansi": 120, "alamat": 200, "kota": 60,
+                 "ttd": 80, "jabatan": 120, "pembuka": 400, "isi": 3000, "rincian": 800, "tutup": 400, "tembusan": 300}
+_BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"]
+_LF = '<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>%s<w:sz w:val="%d"/></w:rPr>'
+
+
+def _lr(bold: bool = False, size: int = 24, extra: str = "") -> str:
+    return _LF % (("<w:b/>" if bold else "") + extra, size)
+
+
+def _split_parts(v, n: int) -> list:
+    """Teks isian -> daftar bagian; pemisah: baris baru atau ' | '."""
+    return [_clip(x, 1200) for x in re.split(r"\n|\s\|\s", str(v or "").replace("\r", "")) if _clip(x, 1200)][:n]
+
+
+def make_letter_docx(jenis: str, f: dict) -> bytes:
+    """f = isian yang sudah dibersihkan (lihat build_letter). Teks disusun sebagai paragraf Word yang bisa diedit."""
+    T = LETTER_TYPES[jenis]
+    just = '<w:jc w:val="both"/>'
+    body = []
+    if f["instansi"]:
+        body.append(_p(f["instansi"].upper(), _lr(True, 28), '<w:jc w:val="center"/><w:spacing w:after="0"/>'))
+        if f["alamat"]:
+            body.append(_p(f["alamat"], _lr(False, 20), '<w:jc w:val="center"/><w:spacing w:after="0"/>'))
+        body.append('<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="12" w:space="1" w:color="000000"/></w:pBdr><w:spacing w:after="160"/></w:pPr></w:p>')
+    when = ", ".join(x for x in (f["kota"], f["tanggal"]) if x)
+    body.append(_p(when, _lr(), '<w:jc w:val="right"/><w:spacing w:after="200"/>'))
+    tab = '<w:tabs><w:tab w:val="left" w:pos="1417"/></w:tabs><w:spacing w:after="0"/><w:ind w:left="1417" w:hanging="1417"/>'
+    for k, v in (("Nomor", f["nomor"]), ("Lampiran", f["lampiran"]), ("Hal", f["perihal"])):
+        if v:
+            body.append(_p("%s\t: %s" % (k, v), _lr(k == "Hal"), tab))
+    body.append(_p("", _lr(), '<w:spacing w:after="120"/>'))
+    kep = _split_parts(f["kepada"], 5)
+    body.append(_p("Yth. " + (kep[0] if kep else "Bapak/Ibu"), _lr(), '<w:spacing w:after="0"/>'))
+    for x in kep[1:]:
+        body.append(_p(x, _lr(), '<w:spacing w:after="0"/>'))
+    body.append(_p("di", _lr(), '<w:spacing w:after="0"/>'))
+    body.append(_p("\t" + (f["tempat"] or "Tempat"), _lr(), '<w:tabs><w:tab w:val="left" w:pos="567"/></w:tabs><w:spacing w:after="200"/>'))
+    body.append(_p("Dengan hormat,", _lr(), '<w:spacing w:after="120"/>'))
+    para = '<w:spacing w:after="120" w:line="288" w:lineRule="auto"/>' + just + '<w:ind w:firstLine="709"/>'
+    if f["pembuka"]:
+        body.append(_p(f["pembuka"], _lr(), para))
+    for x in _split_parts(f["isi"], 10):
+        body.append(_p(x, _lr(), para))
+    for x in _split_parts(f["rincian"], 12):   # "Label: nilai" -> baris bertab
+        a, _s, b = x.partition(":")
+        body.append(_p(("%s\t: %s" % (a.strip(), b.strip())) if _s else x, _lr(),
+                       '<w:tabs><w:tab w:val="left" w:pos="2268"/></w:tabs><w:spacing w:after="0"/><w:ind w:left="2268" w:hanging="1559"/>'))
+    body.append(_p(f["tutup"] or T["tutup"], _lr(), '<w:spacing w:before="160" w:after="240" w:line="288" w:lineRule="auto"/>' + just + '<w:ind w:firstLine="709"/>'))
+    sig = '<w:keepNext/><w:spacing w:after="0"/><w:ind w:left="5103"/>'
+    body.append(_p("Hormat kami,", _lr(), sig))
+    if f["jabatan"]:
+        body.append(_p(f["jabatan"], _lr(), sig))
+    body.append(_p("", _lr(), '<w:keepNext/><w:spacing w:after="0" w:before="1100"/>'))
+    if f["ttd"]:
+        body.append(_p(f["ttd"], _lr(True, 24, "<w:u w:val=\"single\"/>"), '<w:spacing w:after="0"/><w:ind w:left="5103"/>'))
+    else:
+        body.append(_p("(............................)", _lr(), '<w:spacing w:after="0"/><w:ind w:left="5103"/>'))
+    tem = _split_parts(f["tembusan"], 8)
+    if tem:
+        body.append(_p("Tembusan:", _lr(False, 20), '<w:keepNext/><w:spacing w:before="240" w:after="0"/>'))
+        for i, x in enumerate(tem, 1):
+            body.append(_p("%d. %s" % (i, x), _lr(False, 20), '<w:spacing w:after="0"/>'))
+    return _package_docx(body, "Surat " + T["hal"], "Surat")
+
+
+def _need_reportlab():
+    try:
+        import reportlab  # type: ignore  # noqa: F401
+    except ImportError:
+        raise DocError("need_reportlab", "Surat PDF butuh reportlab. Jalankan: pip install reportlab (atau pakai /surat tanpa kata pdf untuk Word).")
+
+
+def _pdf_txt(v: str) -> str:
+    """Teks untuk Paragraph reportlab: escape XML, baris baru jadi <br/>, dan karakter di luar WinAnsi (cp1252) diganti '?' (font standar Times tidak punya glyph-nya)."""
+    v = str(v or "").encode("cp1252", "replace").decode("cp1252")
+    return _xml_escape(v).replace("\n", "<br/>")
+
+
+def make_letter_pdf(jenis: str, f: dict) -> bytes:
+    """Tata letak sama dengan make_letter_docx (A4, margin 2,54 cm, Times 12 pt), digambar langsung dengan reportlab. f = isian yang sudah dibersihkan."""
+    _need_reportlab()
+    from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_RIGHT  # type: ignore
+    from reportlab.lib.pagesizes import A4  # type: ignore
+    from reportlab.lib.styles import ParagraphStyle  # type: ignore
+    from reportlab.platypus import HRFlowable, Indenter, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle  # type: ignore
+
+    T = LETTER_TYPES[jenis]
+    base = dict(fontName="Times-Roman", fontSize=12, leading=15, spaceAfter=0)
+    P = lambda name, **k: ParagraphStyle(name, **{**base, **k})
+    s_n, s_c, s_r = P("n"), P("c", alignment=TA_CENTER), P("r", alignment=TA_RIGHT)
+    s_j = P("j", alignment=TA_JUSTIFY, firstLineIndent=35.4, leading=17, spaceAfter=6)
+    s_small = P("s", fontSize=10, leading=12)
+    flow = []
+    if f["instansi"]:
+        flow.append(Paragraph("<b>%s</b>" % _pdf_txt(f["instansi"].upper()), P("k1", alignment=TA_CENTER, fontName="Times-Bold", fontSize=14, leading=17)))
+        if f["alamat"]:
+            flow.append(Paragraph(_pdf_txt(f["alamat"]), P("k2", alignment=TA_CENTER, fontSize=10, leading=12)))
+        flow.append(HRFlowable(width="100%", thickness=1.5, color="black", spaceBefore=3, spaceAfter=8))
+    when = ", ".join(x for x in (f["kota"], f["tanggal"]) if x)
+    flow.append(Paragraph(_pdf_txt(when), s_r))
+    flow.append(Spacer(1, 10))
+    rows = [(k, v) for k, v in (("Nomor", f["nomor"]), ("Lampiran", f["lampiran"]), ("Hal", f["perihal"])) if v]
+    if rows:
+        t = Table([[Paragraph(k, s_n), Paragraph(": " + (("<b>%s</b>" % _pdf_txt(v)) if k == "Hal" else _pdf_txt(v)), s_n)] for k, v in rows], colWidths=[70.85, 380])
+        t.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+        t.hAlign = "LEFT"
+        flow.append(t)
+    flow.append(Spacer(1, 6))
+    kep = _split_parts(f["kepada"], 5)
+    flow.append(Paragraph("Yth. " + _pdf_txt(kep[0] if kep else "Bapak/Ibu"), s_n))
+    for x in kep[1:]:
+        flow.append(Paragraph(_pdf_txt(x), s_n))
+    flow.append(Paragraph("di", s_n))
+    flow.append(Paragraph(_pdf_txt(f["tempat"] or "Tempat"), P("tm", leftIndent=28.35, spaceAfter=10)))
+    flow.append(Paragraph("Dengan hormat,", P("dh", spaceAfter=6)))
+    if f["pembuka"]:
+        flow.append(Paragraph(_pdf_txt(f["pembuka"]), s_j))
+    for x in _split_parts(f["isi"], 10):
+        flow.append(Paragraph(_pdf_txt(x), s_j))
+    rin = []
+    for x in _split_parts(f["rincian"], 12):
+        a, sep, b = x.partition(":")
+        rin.append([Paragraph(_pdf_txt(a.strip()), s_n), Paragraph(": " + _pdf_txt(b.strip()), s_n)] if sep else [Paragraph(_pdf_txt(x), s_n), ""])
+    if rin:
+        flow.append(Indenter(left=35.4))
+        t = Table(rin, colWidths=[78, 340])
+        t.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+        t.hAlign = "LEFT"
+        flow.append(t)
+        flow.append(Indenter(left=-35.4))
+    flow.append(Paragraph(_pdf_txt(f["tutup"] or T["tutup"]), P("tp", alignment=TA_JUSTIFY, firstLineIndent=35.4, leading=17, spaceBefore=8, spaceAfter=12)))
+    sig = [Paragraph("Hormat kami,", P("sg1", leftIndent=255))]
+    if f["jabatan"]:
+        sig.append(Paragraph(_pdf_txt(f["jabatan"]), P("sg2", leftIndent=255)))
+    sig.append(Spacer(1, 55))
+    if f["ttd"]:
+        sig.append(Paragraph("<b><u>%s</u></b>" % _pdf_txt(f["ttd"]), P("sg3", leftIndent=255)))
+    else:
+        sig.append(Paragraph("(............................)", P("sg3", leftIndent=255)))
+    flow.append(KeepTogether(sig))
+    tem = _split_parts(f["tembusan"], 8)
+    if tem:
+        flow.append(Spacer(1, 12))
+        flow.append(KeepTogether([Paragraph("Tembusan:", s_small)] + [Paragraph("%d. %s" % (i, _pdf_txt(x)), s_small) for i, x in enumerate(tem, 1)]))
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=72, rightMargin=72, topMargin=72, bottomMargin=72, title=_pdf_txt("Surat " + T["hal"]), author="Iris")
+    doc.build(flow)
+    return buf.getvalue()
+
+
+def build_letter(jenis: str, raw: dict, out: str = "docx") -> Result:
+    """Pintu masuk /surat. jenis = kunci LETTER_TYPES; raw = isian dari pengguna (teks apa adanya, dibersihkan di sini).
+    Wajib: kepada dan isi (atau rincian untuk undangan). Tanggal bawaan = hari ini. Result.pages = 1 (kartu hasil). out = "docx" (bawaan) atau "pdf" (v154, butuh reportlab)."""
+    jenis = str(jenis or "").strip().lower()
+    if jenis not in LETTER_TYPES:
+        raise DocError("bad_type", "Jenis surat tidak dikenal: %s. Pilih: %s." % (_clip(jenis, 30) or "(kosong)", ", ".join(LETTER_TYPES)))
+    raw = raw if isinstance(raw, dict) else {}
+    f = {}
+    for k, n in LETTER_LIMITS.items():
+        v = str(raw.get(k) or "")
+        f[k] = (_XML_BAD_RE.sub("", v).replace("\r", "").strip()[:n]) if k in ("kepada", "isi", "rincian", "tembusan") else _clip(v, n)
+    if not f["kepada"]:
+        raise DocError("no_to", "Isi tujuan surat dulu: kepada \"Kepala BPDAS Serayu Opak Progo\".")
+    if not (f["isi"] or (jenis == "undangan" and f["rincian"])):
+        raise DocError("no_body", "Isi suratnya masih kosong: isi \"paragraf 1 | paragraf 2\" (undangan boleh hanya rincian).")
+    if not f["perihal"]:
+        f["perihal"] = LETTER_TYPES[jenis]["hal"]
+    if not f["tanggal"]:
+        d = datetime.now()
+        f["tanggal"] = "%d %s %d" % (d.day, _BULAN[d.month - 1], d.year)
+    pdf = str(out or "docx").strip().lower() == "pdf"   # v154: /surat ... pdf
+    data = make_letter_pdf(jenis, f) if pdf else make_letter_docx(jenis, f)
+    if len(data) > MAX_BYTES:
+        raise DocError("too_big", "Hasilnya %d MB, melewati batas %d MB (IRIS_DOC_MAX_MB)." % (len(data) >> 20, MAX_BYTES >> 20))
+    r = Result(data, ".pdf" if pdf else ".docx", 1)
+    r.letter = f   # type: ignore[attr-defined]
     return r
 
 

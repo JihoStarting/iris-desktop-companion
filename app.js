@@ -181,6 +181,51 @@ function mouthTarget() {
   return Math.min(1, Math.max(0, (rms - 0.02) * 7));
 }
 
+// v166: "Voice Band". Spektrum suara 9 batang di label bubble (sebelah "IRIS"), digerakkan frekuensi audio VOICEVOX yang benar-benar diputar
+// (analyser lip-sync yang sama, tanpa node audio baru). Pita 120 Hz - 4 kHz berskala log; naik cepat, turun pelan. Saat diam batang rata dan loop berhenti
+// menulis DOM. Mati di mode hemat (#root.lite), prefers-reduced-motion, dan tab tersembunyi.
+const VB_N = 9;
+const vbRoot = document.getElementById('root');
+const VB_REDUCE = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+let vbEl = null, vbBuf = null, vbIdle = true;
+const vbBars = [], vbLv = new Float32Array(VB_N), vbShown = new Float32Array(VB_N);
+(function voiceBandInit() {
+  try {
+    const who = bubble && bubble.querySelector('.who');
+    if (!who || who.querySelector('.vband')) return;
+    vbEl = document.createElement('span'); vbEl.className = 'vband'; vbEl.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < VB_N; i++) { const b = document.createElement('b'); vbEl.appendChild(b); vbBars.push(b); }
+    who.appendChild(vbEl);
+  } catch { vbEl = null; }
+})();
+function voiceBand(dt) {
+  if (!vbEl) return;
+  const live = !!(analyser && audioCtx && playing && !document.hidden && !VB_REDUCE.matches && !(vbRoot && vbRoot.classList.contains('lite')));
+  if (!live && vbIdle) return;
+  let any = false;
+  if (live) {
+    if (!vbBuf || vbBuf.length !== analyser.frequencyBinCount) vbBuf = new Uint8Array(analyser.frequencyBinCount);
+    analyser.getByteFrequencyData(vbBuf);
+  }
+  const bw = audioCtx ? audioCtx.sampleRate / (analyser ? analyser.fftSize : 1024) : 47;
+  for (let i = 0; i < VB_N; i++) {
+    let tgt = 0;
+    if (live) {
+      const a = Math.max(1, Math.floor(120 * Math.pow(4000 / 120, i / VB_N) / bw));
+      const z = Math.max(a + 1, Math.floor(120 * Math.pow(4000 / 120, (i + 1) / VB_N) / bw));
+      let sum = 0; for (let k = a; k < z && k < vbBuf.length; k++) sum += vbBuf[k];
+      tgt = Math.min(1, Math.max(0, (sum / (z - a) - 70) / 140));
+    }
+    const k = tgt > vbLv[i] ? Math.min(1, dt * 28) : Math.min(1, dt * 7);   // naik cepat, turun pelan
+    vbLv[i] += (tgt - vbLv[i]) * k;
+    if (vbLv[i] > 0.02) any = true;
+    if (Math.abs(vbLv[i] - vbShown[i]) > 0.01) { vbShown[i] = vbLv[i]; vbBars[i].style.transform = 'scaleY(' + (0.12 + vbLv[i] * 0.88).toFixed(3) + ')'; }
+  }
+  vbEl.classList.toggle('on', any);
+  vbIdle = !live && !any;
+  if (vbIdle) for (let i = 0; i < VB_N; i++) { vbLv[i] = 0; vbShown[i] = 0; vbBars[i].style.transform = ''; }
+}
+
 // Mata hidup: mengikuti kursor (kalau kursor baru bergerak), kalau tidak menatap kamera dengan lirikan kecil acak.
 // cursor = posisi kursor dalam koordinat jendela (px). Diisi dari mousemove di dalam jendela, dan dari main.js lewat
 // window.companion.onCursor({x, y}) supaya kursor di LUAR jendela (seluruh layar) juga terbaca.
@@ -437,12 +482,16 @@ let lastClip = '', lastClipAt = -1e9, lastBigAt = -1e9;
    Urutan penting: yang cocok pertama dipakai. Hanya teks ucapan yang dicocokkan (bukan pikiran batin); kalimat galat tidak memicu. Ubah dari konsol: PHRASES, PHRASE_CFG.
    Uji tanpa menunggu Iris bicara: phraseTest('makasih ya'). */
 const PHRASES = [
-  { clip: 'melambai', re: /\b(halo|hai|hi|hello|dadah|bye|sampai jumpa|selamat (pagi|siang|sore|malam))\b|こんにちは|おはよう|こんばんは|じゃあね|バイバイ|またね/i },
+  { clip: ['melambai', 'pose_melambaikan_kecil'], re: /\b(halo|hai|hi|hello|dadah|bye|sampai jumpa|selamat (pagi|siang|sore|malam))\b|こんにちは|おはよう|こんばんは|じゃあね|バイバイ|またね/i },
+  { clip: 'membungkuk_sopan', re: /\b(mohon maaf|maaf banget|maafkan|terima ?kasih banyak|makasih banyak)\b|申し訳|ありがとうございます/i },   // v159: ungkapan formal / sungguh-sungguh sebelum hormat dan tunduk biasa
   { clip: 'hormat', re: /\b(maaf|permisi|salam kenal|perkenalkan|mohon)\b|ごめん|すみません|よろしく|失礼/i },
   { clip: 'tunduk', re: /\b(makasih|terima ?kasih|thanks?|thx)\b|ありがとう|感謝/i },
   { clip: 'miring', re: /\bh+m+\b|\beh\b ?[?？]|\bloh\b ?[?？]|うーん|んー|ふむ|え[?？]|えっ|えー/i },
-  { clip: 'tari_ceria', re: /\b(hore|horee+|yay|yeay|asyik|yippie|berhasil|sukses|mantap|keren banget)\b|やった|わーい|最高/i },
+  { clip: 'pose_kemenangan', re: /\b(menang|juara|lulus|hebat banget|luar biasa|selamat ya)\b|勝った|優勝|おめでとう|すごい/i },   // v159: prestasi / pujian besar, sebelum 'hore' biasa
+  { clip: ['tari_ceria', 'lompat_gembira'], re: /\b(hore|horee+|yay|yeay|asyik|yippie|berhasil|sukses|mantap|keren banget)\b|やった|わーい|最高/i },
   { clip: 'geleng', re: /\b(jangan|nggak boleh|tidak boleh|nggak mau|tidak mau|bukan begitu|bukan itu|salah)\b|だめ|ダメ|違う|ちがう|いやだ/i },
+  { clip: 'mengantuk', re: /\b(ngantuk|mengantuk|mau tidur|tidur dulu|capek banget|lelah banget)\b|眠い|ねむい|疲れた/i },   // v159
+  { clip: 'menunjuk_depan', re: /\b(coba lihat|lihat deh|lihat nih|perhatikan|ini dia|ini nih)\b|ほら|見て/i },   // v159
   { clip: 'angguk', re: /\b(iya|oke|okee*|siap|betul|setuju)\b|(?<!う)うん|はい|そうだね|了解/i },
   { clip: 'mikir', re: /\b(mungkin|kira-kira|coba kupikir|coba pikir|sebentar ya|bentar ya|tunggu sebentar)\b|考え|ちょっと待って|たぶん|かもね/i },
 ];
@@ -451,7 +500,11 @@ window.PHRASES = PHRASES; window.PHRASE_CFG = PHRASE_CFG;
 let lastPhraseAt = -1e9;
 function matchPhrase(text) {
   if (!text) return '';
-  for (const p of PHRASES) if (p.re.test(text)) return p.clip;
+  for (const p of PHRASES) if (p.re.test(text)) {
+    if (!Array.isArray(p.clip)) return p.clip;
+    const ok = p.clip.filter((n) => findClip(n));   // v159: beberapa klip untuk satu frasa: pilih acak di antara yang termuat
+    return ok.length ? ok[Math.floor(Math.random() * ok.length)] : '';
+  }
   return '';
 }
 window.phraseTest = (t) => {
@@ -814,6 +867,36 @@ function limitBone(n, q) {
 }
 let dragging = false, dragW = 0, dragVX = 0, dragVXt = 0;   // v22: kecepatan seret (-1..1) untuk ayunan badan
 let sitting = false, sitW = 0, SIT_LEAN = 0.06, headRestY = 1.3;   // v22: duduk di tepi jendela
+/* v156: klip duduk_iris.vrma ikut dipakai saat Iris duduk di tepi jendela (/duduk). Klip ditahan di bingkai terakhirnya selama duduk, bobotnya naik-turun
+   mengikuti `sitting`, dan dilepas pelan saat berdiri lagi. Selama duduk, klip aksi lain (berdiri, seluruh badan) tidak diputar supaya pose tidak tertarik
+   ke berdiri; gerakan prosedural kecil tetap jalan. Gerakan prosedural duduk (condong, tangan di pangkuan) diperkecil ketika klip aktif, karena posenya
+   sudah ada di klip. Mati: /duduk klip mati (disimpan). Klip yang tidak ada = perilaku lama (hanya gerakan prosedural). */
+const SIT_CLIP_NAME = 'duduk_iris';
+/* v158: cadangan bila duduk_iris.vrma belum ada: duduk_santai.vrma (17 dtk: berdiri -> duduk penuh di detik ~3 -> tetap duduk sampai ~14 -> berdiri lagi).
+   Klip itu TIDAK berakhir dalam pose duduk, jadi ditahan (dijeda) di detik holdAt, bukan di bingkai terakhir. duduk_iris tetap diutamakan bila ada (dengan jeda yang sama: aman untuk klip pendek yang berakhir duduk, dan untuk klip 17 dtk yang berakhir berdiri). */
+const SIT_CLIP_FALLBACK = { name: 'duduk_santai', holdAt: 6 };
+function sitClipKey() {
+  const k = findClip(SIT_CLIP_NAME); if (k) return { k, holdAt: SIT_CLIP_FALLBACK.holdAt };   // duduk_iris di README berdurasi 17 dtk (sama dengan duduk_santai): kalau klipnya berakhir berdiri, bingkai terakhir salah; klip yang lebih pendek dari holdAt tidak pernah dijeda dan tetap menahan bingkai terakhir
+  const f = findClip(SIT_CLIP_FALLBACK.name); return f ? { k: f, holdAt: SIT_CLIP_FALLBACK.holdAt } : null;
+}
+let sitHold = null, sitHoldW = 0;
+const sitClipOn = () => SET.sitClip !== false;
+function updateSitHold(dt) {
+  const sc = sitClipOn() ? sitClipKey() : null, k = sc ? sc.k : '';
+  const want = !!(sitting && k && !asleep);
+  if (want && !sitHold) {
+    const c = clipLib[k];
+    if (!c || clipAct) return;   // klip lain masih jalan: tunggu, dicoba lagi di frame berikutnya
+    c.action.reset(); c.action.setEffectiveWeight(0); c.action.setEffectiveTimeScale(c.speed); c.action.play();
+    sitHold = { k, action: c.action, holdAt: sc.holdAt }; sitHoldW = 0;
+  }
+  if (!sitHold) return;
+  if (sitHold.holdAt != null && !sitHold.action.paused && sitHold.action.time >= sitHold.holdAt) sitHold.action.paused = true;   // v158: klip cadangan ditahan di tengah pose duduk
+  sitHoldW += ((want ? 1 : 0) - sitHoldW) * Math.min(1, dt * 3);
+  if (!want && sitHoldW < 0.01) { try { sitHold.action.stop(); } catch { /* abaikan */ } sitHold = null; sitHoldW = 0; if (idleAction) idleAction.setEffectiveWeight(1); return; }
+  const ww = Math.min(sitHoldW, 0.98);   // sama seperti updateClip: idle dijaga di 1, klip diberi w/(1-w), jadi tulang yang tidak dianimasikan klip tetap ikut idle
+  sitHold.action.setEffectiveWeight(ww / (1 - ww));
+}
 window.setSitLean = (v) => { SIT_LEAN = Number(v) || 0; };   // v19: sedang diseret, bobot pose 'dijinjing' (dihaluskan)
 let thinkW = 0, thinkHold = false;   // pose 'mikir' ditahan selama tugas agen berjalan (bukan diulang-ulang)
 function frame(dt, t) {
@@ -827,6 +910,7 @@ function frame(dt, t) {
     // offset prosedural frame lalu, jadi pose klip tetap ada di tulang walau mixer tidak menulis.
     for (const n of BONES) { const b = bn[n], inv = offInv[n]; if (b && inv) b.quaternion.multiply(inv).normalize(); }
     if (clipAct) updateClip(dt);
+    updateSitHold(dt);
     mixer.update(dt);
   }
 
@@ -909,10 +993,11 @@ function frame(dt, t) {
   // v22: duduk di tepi jendela: badan sedikit condong ke depan, kepala miring pelan, ayunan kaki (pinggul), tangan di pangkuan
   sitW += ((sitting ? 1 : 0) - sitW) * Math.min(1, dt * 4);
   if (sitW > 0.01) {
-    A('spine', SIT_LEAN * sitW + sin(t * 0.9) * 0.012 * sitW, 0, 0); A('chest', SIT_LEAN * 0.6 * sitW, 0, 0);
+    const sp = sitW * (1 - 0.85 * sitHoldW);   // v156: pose duduk sudah ada di klip duduk_iris, jadi condong dan tangan di pangkuan diperkecil (sitHoldW = 0 tanpa klip)
+    A('spine', SIT_LEAN * sp + sin(t * 0.9) * 0.012 * sitW, 0, 0); A('chest', SIT_LEAN * 0.6 * sp, 0, 0);
     A('head', -0.04 * sitW, sin(t * 0.45) * 0.06 * sitW, sin(t * 0.7) * 0.04 * sitW + 0.05 * sitW);
     A('hips', 0, 0, sin(t * 1.3) * 0.025 * sitW);
-    armL(0.10 * sitW, 0.34 * sitW, 0.60 * sitW); armR(0.10 * sitW, 0.34 * sitW, 0.60 * sitW);
+    armL(0.10 * sp, 0.34 * sp, 0.60 * sp); armR(0.10 * sp, 0.34 * sp, 0.60 * sp);
   }
 
   // pagar pengaman: lengan atas tidak boleh naik melewati ARM_MIN (tidak pernah terentang atau terangkat ke atas)
@@ -975,6 +1060,7 @@ function frame(dt, t) {
 
     // Mulut
     mouth += (mouthTarget() - mouth) * Math.min(1, dt * 18);
+    voiceBand(dt);   // v166
     updateVisemes(dt, t);
     for (const key of VIS_KEYS) if (em.getExpression(key)) em.setValue(key, vis[key] * LIP_GAIN);
   }
@@ -1069,6 +1155,17 @@ const CLIP_AUTO = {
   miring:     { emo: ['neutral', 'happy', 'surprised', 'idle'] },
   tari_ceria: { emo: [], big: true },   // 9 dtk: lewat frasa (hore, yay), timer selesai, atau tambahkan "happy" di clips.json
   tunduk:     { emo: ['sad', 'shy'] },
+  // v159: klip Animation Pack 2 yang sebelumnya hanya bisa dicoba lewat /animasi. Hanya dipakai bila clips.json belum mencantumkannya (entri clips.json menang).
+  pose_sedih:       { emo: ['sad'] },                 // 2,6 dtk, kepala saja
+  pose_kesal:       { emo: ['angry'] },               // 1,7 dtk, kepala saja
+  pose_miring_malu: { emo: ['shy'] },                 // 2,2 dtk, kepala saja
+  lihat_kiri_kanan: { emo: ['idle'], big: true },     // 8 dtk, kepala menoleh; big supaya jarang (paling cepat tiap 20 dtk)
+  pose_kemenangan:  { emo: [], big: true },           // 9 dtk, kedua tangan terangkat: frasa (menang, juara, おめでとう), tugas /agen panjang
+  lompat_gembira:   { emo: [], big: true },           // 9 dtk: bergantian dengan tari_ceria untuk "hore", tugas /agen panjang
+  mengantuk:        { emo: [], big: true },           // 8 dtk: frasa (ngantuk, mau tidur, 眠い)
+  menunjuk_depan:   { emo: [] },                      // 3,6 dtk: frasa (coba lihat, perhatikan, ほら)
+  pose_melambaikan_kecil: { emo: [] },                // 3,6 dtk: varian kecil melambai, bergantian lewat frasa sapaan
+  membungkuk_sopan: { emo: [] },                      // 3,2 dtk: varian hormat untuk maaf / terima kasih yang sungguh-sungguh
 };
 const CLIP_NEVER = ['duduk_iris', 'idle_loop'];   // pose duduk dan idle dasar: tidak boleh jadi klip acak
 const CLIP_ALIAS = { mikir: 'dagu', greet: 'melambai', cheer: 'tari_ceria' };   // nama yang dipakai kode -> nama file yang ada
@@ -1090,7 +1187,7 @@ function actOr(clipName, gestName) {   // klip VRMA kalau ada dan bebas, kalau t
    jeda per kejadian + jeda umum supaya tidak berisik. Klip yang tidak ada dilewati (cukup efek emoji). Uji dari konsol: sysReact('svcDown', true). */
 const SYS_REACT = {
   taskDone:     { clips: ['angguk'],               fx: '✨', gap: 15, talk: true },
-  taskDoneLong: { clips: ['tari_ceria', 'angguk'], fx: '🎉', gap: 15, talk: true },
+  taskDoneLong: { clips: ['tari_ceria', 'lompat_gembira', 'pose_kemenangan', 'angguk'], mix: 3, fx: '🎉', gap: 15, talk: true },   // v159: mix = acak urutan N klip pertama; 'angguk' tetap cadangan terakhir
   taskFail:     { clips: ['geleng', 'tunduk'],     fx: '💦', gap: 15, talk: true },
   svcDown:      { clips: ['tunduk', 'miring'],     fx: '❗', gap: 60 },
   svcUp:        { clips: ['angguk'],               fx: '✅', gap: 60 },
@@ -1109,10 +1206,50 @@ function sysReact(kind, force) {
   if (!force && (now - sysReactLast < SYS_REACT_GAP || now - (sysReactAt[kind] || -1e9) < d.gap)) return false;
   sysReactAt[kind] = sysReactLast = now;
   if (d.fx) fx(d.fx, 1);
-  for (const n of d.clips) { const k = findClip(n); if (k && !clipAct && playClip(k)) return true; }
+  const list = d.clips.slice();
+  for (let i = Math.min(d.mix || 0, list.length) - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+  for (const n of list) { const k = findClip(n); if (k && !clipAct && playClip(k)) return true; }
   return false;
 }
 window.sysReact = sysReact;
+/* v156: /nari. Memutar klip tari_ceria berulang (jumlah 1-10). Berhenti sendiri bila Iris tidur, mode fokus, duduk, atau /nari stop. */
+const DANCE_CLIP = 'tari_ceria';
+let danceLeft = 0, danceTok = 0;
+function danceNext(tok) {
+  if (tok !== danceTok || danceLeft <= 0) return;
+  const k = findClip(DANCE_CLIP);
+  if (!k || asleep || quiet || sitting || peeking) { danceLeft = 0; return; }
+  if (clipAct) { setTimeout(() => danceNext(tok), 400); return; }   // klip lain masih jalan: tunggu sebentar
+  if (!playClip(k)) { danceLeft = 0; return; }
+  danceLeft--; fx('🎶', 1);
+  setTimeout(() => danceNext(tok), clipLib[k].dur * 1000 + 250);
+}
+function stopDance() {
+  danceTok++; danceLeft = 0;
+  const k = findClip(DANCE_CLIP);
+  if (clipAct && clipAct.name === k && !clipAct.test) { clipAct.fo = 0.4; clipAct.dur = Math.min(clipAct.dur, clipAct.t + 0.4); }   // pudar keluar singkat
+}
+/* v157: /nari musik. Iris menari SEKALI saat lagu baru mulai diputar (judul berganti), dengan jeda minimal MUSIC_GAP detik. Bawaan MATI (opt-in).
+   Butuh pembaca lagu ctx.js (/lagu nyala): judul dan artis hanya dibandingkan di sini untuk tahu lagunya berganti, tidak disimpan dan tidak dikirim ke server atau model.
+   Tidak menari saat tidur, mode fokus, duduk, mengintip, bicara, jendela tersembunyi, atau klip lain jalan (lagunya dilewati, tidak ditunda). */
+const MUSIC_GAP = 300;
+let musicDanceAt = -1e9, musicLastKey = '';
+const musicKey = () => { try { const ic = window.irisCtx, m = ic && typeof ic.musicNow === 'function' ? ic.musicNow() : null; return m ? (String(m.t || '') + '|' + String(m.a || '')) : ''; } catch { return ''; } };
+function musicDanceTick() {
+  if (SET.nariMusik !== true) return;
+  const key = musicKey();
+  if (!key) { musicLastKey = ''; return; }
+  if (key === musicLastKey) return;
+  musicLastKey = key;   // dicatat dulu: lagu yang terlewat tidak dicoba lagi di tengah lagu
+  const now = performance.now() / 1000;
+  if (now - musicDanceAt < MUSIC_GAP) return;
+  if (document.hidden || asleep || quiet || sitting || peeking || peekMode || current || clipAct || !vrmaOn || !findClip(DANCE_CLIP)) return;
+  musicDanceAt = now;
+  say('Ooh, lagu baru! Aku ikut goyang ya.', 'happy', 3000, '新しい曲だ！踊っちゃお。', { force: true });
+  stopDance(); const tok = danceTok; danceLeft = 1; danceNext(tok);
+}
+setInterval(musicDanceTick, 5000);
+window.nari = (n) => { stopDance(); const tok = danceTok; danceLeft = Math.max(1, Math.min(10, Number(n) || 1)); danceNext(tok); };
 const DEFAULT_CLIPS = {};
 async function loadClips() {
   if (!vrmaOn || !idleAction) return;
@@ -1133,6 +1270,7 @@ async function loadClips() {
       }
     } catch { /* abaikan */ }
   }
+  if (!defs[SIT_CLIP_NAME] && !Object.values(defs).some((c) => stemOf(c && c.file) === SIT_CLIP_NAME)) defs[SIT_CLIP_NAME] = { file: SIT_CLIP_NAME + '.vrma', emo: [] };   // v156: klip duduk dimuat walau ada di CLIP_NEVER (emo kosong, tidak pernah acak)
   const { VRMAnimationLoaderPlugin, createVRMAnimationClip, VRMLookAtQuaternionProxy } = await import('@pixiv/three-vrm-animation');
   ensureLookAtProxy(VRMLookAtQuaternionProxy);
   const al = new GLTFLoader();
@@ -1161,10 +1299,11 @@ async function loadClips() {
   try { if (typeof animRefresh === 'function') animRefresh(); } catch { /* abaikan */ }
   if (findClip('greet') && !quiet && !asleep) playClip('greet');   // sapaan saat muncul
 }
-function playClip(name) {
+function playClip(name, force) {
   name = findClip(name);
   const c = clipLib[name];
   if (!c || clipAct || !vrmaOn) return false;
+  if (sitHold && !force && name !== sitHold.k) return false;   // v156: sedang duduk dengan klip duduk_iris: klip berdiri tidak diputar (force = uji dari panel /animasi)
   c.action.reset();
   c.action.setEffectiveWeight(0);
   c.action.setEffectiveTimeScale(c.speed);
@@ -1632,6 +1771,7 @@ function placeBubble() {
   bubble.style.maxWidth = maxW + 'px';
   bubble.style.minWidth = Math.min(220, maxW) + 'px';
   bubble.classList.toggle('narrow', maxW < 220);
+  bubble.classList.remove('mindcompact');   // v185: dipasang lagi di bawah bila perlu
   fitBubble();
   bubble.style.setProperty('--bdx', '0px'); bubble.style.setProperty('--bdy', '0px'); bubble.style.setProperty('--tailr', '146px');
   const cr = charBox.getBoundingClientRect();
@@ -1696,7 +1836,7 @@ function placeBubble() {
     } catch { /* abaikan */ }
   }
   // v101c: peta pikiran terbuka: bubble diangkat ke atas kartu / tombol Panel (menyusut kalau perlu), bukan dipudarkan di bawah kartu
-  let fade = false;
+  let fade = false, fitted = false;
   const mEl = document.getElementById('menu');
   if (!side && mEl && mEl.classList.contains('open') && mEl.classList.contains('mind')) {
     try {
@@ -1708,14 +1848,64 @@ function placeBubble() {
         if (avail >= 70) {
           bubble.style.setProperty('--bubble-max', Math.min(avail, parseFloat(getComputedStyle(bubble).maxHeight) || avail) + 'px');
           dy = (cardTop - 8) - bottom;   // dasar bubble tepat di atas kartu teratas
-        } else fade = true;   // tidak ada ruang di atas kartu: pudarkan seperti sebelumnya
+        } else {
+          // v185: tidak ada ruang di ATAS deretan kartu. Dulu bubble langsung ditaruh di atas kartu (mindfade) dan menutupinya. Sekarang dicari dulu posisi di CELAH antar kartu:
+          // ukuran biasa, lalu lebih sempit, lalu ringkas (baris Jepang / pikiran disembunyikan). Dipilih yang paling dekat posisi biasa dan tidak menimpa kartu mana pun.
+          // Tidak ada celah yang muat -> cadangan lama (mindfade).
+          const items = [];
+          for (const n of menuEl.querySelectorAll(':scope > .tlgrp, :scope > .mi')) { const r = n.getBoundingClientRect(); if (r.width > 4 && r.height > 4) items.push(r); }
+          const GP = 6, curW = bubble.offsetWidth;
+          let best = null;
+          for (const [ww, compact] of [[curW, false], [200, false], [200, true], [170, true]]) {
+            if (ww > curW) continue;
+            bubble.style.maxWidth = ww + 'px'; bubble.style.minWidth = Math.min(ww, 220) + 'px';
+            bubble.classList.toggle('mindcompact', compact);
+            const w2 = bubble.offsetWidth, h2 = bubble.offsetHeight;
+            const x0 = right + dx - w2, y0 = bottom - h2 + dy;
+            const hit = (x, y) => items.some((r) => x < r.right + GP && x + w2 > r.left - GP && y < r.bottom + GP && y + h2 > r.top - GP);
+            if (!hit(x0, y0)) best = { x: x0, y: y0, w2, h2, moved: w2 !== curW };
+            else {
+              let bd = Infinity;
+              for (let x = V.l + M; x <= V.r - M - w2; x += 8) for (let y = V.t + M; y + h2 <= bottom + 12 && y + h2 <= V.b - M; y += 6) {
+                const d = Math.abs(x - x0) + Math.abs(y - y0);
+                if (d < bd && !hit(x, y)) { bd = d; best = { x, y, w2, h2, moved: true }; }
+              }
+            }
+            if (best) break;
+          }
+          if (best) { dx = best.x + best.w2 - right; dy = best.y - (bottom - best.h2); fitted = best.moved; }
+          else { bubble.classList.remove('mindcompact'); bubble.style.maxWidth = maxW + 'px'; bubble.style.minWidth = Math.min(220, maxW) + 'px'; fade = true; }
+        }
       }
     } catch { /* abaikan */ }
   }
   bubble.classList.toggle('mindfade', fade);
   bubble.style.setProperty('--bdx', Math.round(dx) + 'px'); bubble.style.setProperty('--bdy', Math.round(dy) + 'px');
+  // v192: pagar akhir berdasarkan kotak bubble yang SUNGGUH tergambar (bukan hitungan di atas). Kasus: peta pikiran terbuka + palet Ctrl+K, atau skin yang mengubah tinggi bubble,
+  // membuat tepi atas bubble lolos dari batas (tembus ke atas jendela / layar, terpotong). Urutan: (1) bubble dipendekkan (teks bisa digulir) dengan dasar tetap,
+  // (2) kalau masih lolos, bubble digeser turun; tepi bawah dan kiri / kanan dijaga sama.
+  try {
+    const R = () => bubble.getBoundingClientRect();
+    let rc = R();
+    if (rc.height > 4) {
+      const topLim = V.t + M, botLim = V.b - M;
+      let over = topLim - rc.top;
+      if (over > 0.5) {
+        const curMax = parseFloat(bubble.style.getPropertyValue('--bubble-max')) || rc.height;
+        bubble.style.setProperty('--bubble-max', Math.max(60, Math.floor(curMax - over)) + 'px');
+        rc = R(); over = topLim - rc.top;
+        if (over > 0.5) { dy += over; bubble.style.setProperty('--bdy', Math.round(dy) + 'px'); rc = R(); }
+      }
+      const underB = rc.bottom - botLim;
+      if (underB > 0.5 && rc.top - underB >= topLim) { dy -= underB; bubble.style.setProperty('--bdy', Math.round(dy) + 'px'); rc = R(); }
+      let fx = 0;
+      if (rc.right > V.r - M + 0.5) fx = (V.r - M) - rc.right;
+      if (rc.left + fx < V.l + M - 0.5) fx = (V.l + M) - rc.left;
+      if (Math.abs(fx) > 0.5) { dx += fx; bubble.style.setProperty('--bdx', Math.round(dx) + 'px'); }
+    }
+  } catch { /* abaikan */ }
   const tail = 146 + dx;   // ekor tetap di bawah kepala: geser relatif ke tepi kanan bubble
-  const ok = !side && dy === 0 && tail >= 18 && tail <= w - 34;
+  const ok = !side && !fitted && dy === 0 && tail >= 18 && tail <= w - 34;
   bubble.classList.toggle('notail', !ok);
   if (ok) bubble.style.setProperty('--tailr', Math.round(tail) + 'px');
   try { if (typeof timer !== 'undefined' && timer) positionPill(); } catch { /* timer/pill belum siap */ }   // v90: kapsul timer menghindari bubble
@@ -2287,6 +2477,7 @@ function attachKind(f) {
 const FILE_ICON = { pdf: '📕', docx: '📘', xlsx: '📗', xlsm: '📗', pptx: '📙', audio: '🎵', video: '🎞', text: '📄' };
 const DEFAULT_IMG_PROMPT = 'Tolong lihat gambar ini dan ceritakan apa yang kamu lihat.';
 let attachments = [];
+let lastChatText = '';   // v168: pesan chat terakhir untuk /ulang
 
 function renderAttach() {
   input.placeholder = attachments.length ? 'Tanya soal lampiran ini, lalu Enter...' : 'Ketik pesan lalu Enter...';
@@ -2516,7 +2707,7 @@ if (window.companion && typeof window.companion.onScreenshot === 'function') win
 input.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { closeChat(); return; }
   if (e.key !== 'Enter') return;
-  const text = input.value.trim();
+  let text = input.value.trim();
   if (!text && !attachments.length) return;
   bumpSlash(text);   // v36c: hitung pemakaian perintah untuk urutan menu "/"
   if (kanaGame && !attachments.length && !text.startsWith('/') && kanaAnswer(text)) { input.value = ''; return; }   // v83: jawaban kuis kana
@@ -2526,6 +2717,11 @@ input.addEventListener('keydown', (e) => {
     const ch = takeChoice(text);
     if (ch && ch.it) { input.value = ''; stopAll(); logUser(text); ch.it.run(); return; }
     if (ch && ch.bad) { input.value = ''; logUser(text); addStamp(logAdd('err', 'Nomor ' + ch.n + ' tidak ada (pilih 1-' + ch.max + ').')); pendingChoice = ch.pc; return; }
+  }
+  if (!attachments.length && text.startsWith('\\') && text.length > 1) { text = text.slice(1).trim(); input.value = text; }   // v167: awalan \ = kirim sebagai chat biasa, lewati pengenal perintah browser
+  else if (!attachments.length && !text.startsWith('/') && !kanaGame && !cardGame) {   // v167: perintah mini-browser tanpa garis miring
+    const wi = webIntent(text);
+    if (wi) { input.value = ''; stopAll(); logUser(text); runWebIntent(wi); return; }
   }
   if (text.startsWith('/') && (!attachments.length || DOC_CMD_RE.test(text))) {   // v135: /pdf /docx /gabung memakai lampiran sebagai sumbernya
     if (/^\/belajar\b/i.test(text)) { studyUntil = performance.now() + STUDY_MIN * 60000; applyOutfitRules(); }   // v46e: sesi belajar = seragam
@@ -2548,6 +2744,7 @@ input.addEventListener('keydown', (e) => {
   logUser(body + files.map((f) => '\n📎 ' + f.name).join(''), shown);
   // Perintah /agen tidak boleh dibungkus awalan "Mode jelaskan", kalau tidak server tidak mengenalinya sebagai tugas
   const isAgentCmd = /^\s*\/(agen|agent|h)\s/i.test(body);
+  if (!imgs.length && !files.length && !body.startsWith('/')) lastChatText = body;   // v168: untuk /ulang
   const msg = { type: 'user', text: (explainChk.checked && !isAgentCmd) ? EXPLAIN_PREFIX + body : body };
   if (imgs.length) msg.images = imgs;                     // tanpa gambar, pesan identik dengan sebelumnya
   if (files.length) msg.files = files;                    // v105
@@ -2557,15 +2754,15 @@ input.addEventListener('keydown', (e) => {
    Atas/Bawah = pilih, Tab atau klik = isi, Enter = isi (perintah tanpa argumen langsung dijalankan), Esc = tutup menu. */
 const slashPop = document.getElementById('slashPop');
 let slashCmds = null, slashList = [], slashSel = 0;
-const SLASH_PIN = ['/agen', '/ringkas', '/layar', '/terjemah', '/clip', '/timer'];   // urutan awal sebelum ada riwayat pemakaian
+const SLASH_PIN = ['/agen', '/rangkum', '/layar', '/terjemah', '/clip', '/timer'];   // urutan awal sebelum ada riwayat pemakaian
 const SLASH_ALIAS = {   // ketik alias, perintah aslinya yang muncul (semua alias ini memang sudah dijalankan oleh slashCmd, tinggal belum tampil di menu)
   '/agent': '/agen', '/h': '/agen', '/pomo': '/pomodoro', '/mute': '/bisu', '/bantuan': '/help',
-  '/web': '/chrome', '/outfit': '/baju', '/ganti': '/baju', '/theme': '/tema', '/local': '/lokal',
+  '/web': '/chrome', '/outfit': '/baju', '/theme': '/tema', '/local': '/lokal',
   '/clipboard': '/clip', '/screen': '/layar', '/tl': '/terjemah', '/translate': '/terjemah', '/summarize': '/ringkas', '/reverse': '/rea',
   '/break': '/istirahat', '/watch': '/pantau', '/body': '/badan', '/quality': '/kualitas', '/gpu': '/kualitas',
   '/ff': '/funfact', '/tahukah': '/funfact', '/intip': '/sembunyi', '/peek': '/sembunyi', '/time': '/jam', '/export': '/ekspor', '/offer': '/tawar', '/stat': '/statistik', '/stats': '/statistik',
-  '/anim': '/animasi', '/klip': '/animasi', '/framerate': '/fps',
-  '/gesture': '/gerakan', '/gest': '/gerakan', '/word': '/docx', '/merge': '/gabung', '/split': '/pisah', '/rotate': '/rotasi', '/compress': '/kompres', '/resize': '/kecilkan', '/convert': '/ubah'
+  '/note': '/catat', '/notes': '/catat', '/tugasku': '/todo', '/tugas': '/todo', '/rekap': '/pagi', '/recap': '/pagi', '/ringkas': '/rangkum', '/vol': '/volume', '/suara': '/volume', '/clear': '/bersih', '/set': '/pengaturan', '/settings': '/pengaturan', '/reload': '/muatulang', '/anim': '/animasi', '/klip': '/animasi', '/framerate': '/fps',
+  '/gesture': '/gerakan', '/gest': '/gerakan', '/dance': '/nari', '/tari': '/nari', '/word': '/docx', '/merge': '/gabung', '/split': '/pisah', '/rotate': '/rotasi', '/compress': '/kompres', '/resize': '/kecilkan', '/convert': '/ubah'
 };
 const SLASH_ALIAS_OF = {}; for (const [a, c] of Object.entries(SLASH_ALIAS)) (SLASH_ALIAS_OF[c] = SLASH_ALIAS_OF[c] || []).push(a);
 let slashUse = {}; try { slashUse = JSON.parse(localStorage.getItem('iris.slashUse') || '{}') || {}; } catch { slashUse = {}; }
@@ -2982,18 +3179,38 @@ function placeMind() {
     const opr = op.getBoundingClientRect(), cr = charBox.getBoundingClientRect();
     const webx = parseFloat(getComputedStyle(rootEl).getPropertyValue('--webx')) || 0;   // panel /chrome di kiri: kartu tidak boleh masuk ke bawahnya
     const L0 = Math.max(0, Math.round(webx)), W = Math.round(opr.width - L0), H = Math.round(cr.height), T = Math.round(cr.top - opr.top);
-    const cx = Math.round(cr.left - opr.left - L0 + cr.width / 2), cy = Math.round(H * MIND.cyF), hw = MIND.w / 2, step = MIND.w + MIND.colGap;
+    const cx = Math.round(cr.left - opr.left - L0 + cr.width / 2), hw = MIND.w / 2, step = MIND.w + MIND.colGap; let cy = Math.round(H * MIND.cyF);
     const set = (k, v) => m.style.setProperty(k, v, 'important');   // !important: menimpa semua aturan posisi panel (left / top / bottom / lebar)
     set('left', L0 + 'px'); set('top', T + 'px'); set('width', W + 'px'); set('height', H + 'px'); set('bottom', 'auto'); set('max-height', 'none');
     const items = Array.from(m.querySelectorAll(':scope > .tlgrp, :scope > .mi:not(.mmode)'));
     const room = { l: cx - hw - 6, r: W - cx - hw - 6 };   // ruang bebas di tiap sisi (tepi luar kartu tetap di dalam jendela)
     const slots = [];
     for (let k = 0; k < 4; k++) for (const side of (k === 0 ? ['l', 'r'] : ['r', 'l'])) { const off = MIND.minOff + k * step; if (off <= room[side]) slots.push({ side, off, pts: [] }); }
-    const need = Math.ceil(items.length / MIND.perCol);
+    /* v190: kartu tidak boleh menimpa deretan dock (pil akun, status, pil V 9 H / FPS) atau bar input di bawah, dan tombol Panel di atas.
+       Sebelumnya kolom selalu dibentang setinggi kotak karakter sehingga kartu paling bawah (Suara, Pengaturan) menempel / menimpa dock.
+       Batas bawah = tepi atas elemen terbawah yang kelihatan; kalau ruang kurang, rentang kartu dipersempit dan jumlah kartu per kolom dikurangi (kolom bertambah). */
+    let botEdge = H;
+    try {
+      const lim = [];
+      for (const id of ['dock', 'webpill', 'status', 'conn', 'attach']) {
+        const n = gid(id); if (!n) continue;
+        const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+        const r = n.getBoundingClientRect(); if (r.height >= 4 && r.width >= 4) lim.push(r.top);
+      }
+      const bw = gid('barWrap'), bb = gid('bar');
+      if (bw && bb && bw.classList.contains('show')) { const r = bb.getBoundingClientRect(); if (r.height >= 4) lim.push(r.top); }
+      for (const t of lim) { const y = Math.round(t - cr.top) - 12; if (y > 0 && y < botEdge) botEdge = y; }
+    } catch { /* abaikan */ }
+    const topEdge = 4, avail = Math.max(MIND.w * 3 + 20, botEdge - topEdge), PITCH = MIND.w + 2;   // topEdge 4: tombol Panel ada di tengah (cx +- 48), kolom kartu mulai >= 85 px dari tengah, jadi tidak bertabrakan
+    // v195: jumlah kolom ditentukan lebar (slots), bukan tinggi. Kolom ketiga di sisi yang sempit terjepit dan menempel ke kolom dalam, jadi lebih baik kartu dirapatkan (min PITCH) sampai sedikit mendekati dock.
+    const perColMin = Math.ceil(items.length / Math.max(1, slots.length));
+    const perCol = Math.min(MIND.perCol, Math.max(perColMin, Math.max(3, Math.min(MIND.perCol, Math.floor((avail - MIND.w) / PITCH) + 1))));
+    const need = Math.ceil(items.length / perCol);
     while (slots.length < need) slots.push({ side: room.r >= room.l ? 'r' : 'l', off: Math.max(hw + 12, Math.min(MIND.minOff, Math.max(room.l, room.r))), pts: [] });   // jendela sangat sempit: terpaksa rapat
-    const span = Math.max(40, Math.min(MIND.span, (H - MIND.w - 44) / 2));
+    const span = Math.max(40, (perCol - 1) * PITCH / 2, Math.min(MIND.span, (H - MIND.w - 44) / 2, (avail - MIND.w) / 2));   // span minimal = kartu tidak saling menimpa
+    { const lo = topEdge + hw + span, hi = topEdge + avail - hw - span; cy = Math.round(lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(cy, hi))); }   // v190: seluruh kolom muat di antara tombol Panel dan dock
     items.forEach((n, i) => {
-      const col = slots[Math.floor(i / MIND.perCol)], idx = i % MIND.perCol, cnt = Math.min(MIND.perCol, items.length - Math.floor(i / MIND.perCol) * MIND.perCol);
+      const col = slots[Math.floor(i / perCol)], idx = i % perCol, cnt = Math.min(perCol, items.length - Math.floor(i / perCol) * perCol);
       const y = Math.round(cnt === 1 ? cy : cy - span + idx * (2 * span / (cnt - 1))), t = (y - cy) / span;
       let o = col.off + MIND.bulge * (1 - t * t); o = Math.round(Math.min(o, Math.max(col.off, room[col.side])));
       const x = col.side === 'l' ? cx - o : cx + o;
@@ -3050,7 +3267,7 @@ function toggleMenuStyle() {
   menuEl.classList.remove('open'); void menuEl.offsetWidth;   // mulai ulang animasi masuk
   menuEl.classList.add('open'); placeFloat(menuEl);
   setTimeout(replaceOpenFloats, 350);
-  clearTimeout(popT); popT = setTimeout(closePops, 7000);
+  clearTimeout(popT); popT = setTimeout(closePopsAuto, 7000);
 }
 function placeFloat(el) {
   if (el === menuEl && applyMenuStyle()) { placeMind(); return; }
@@ -3123,16 +3340,22 @@ if (window.companion && typeof window.companion.onWebSide === 'function') {
     document.documentElement.classList.toggle('webright', on);
   });
 }
+function closePopsAuto() {   // v179: selama palet Ctrl+K terbuka, popover tidak tutup sendiri; coba lagi nanti
+  const pe = document.getElementById('palette');
+  if (pe && pe.classList.contains('open')) { clearTimeout(popT); popT = setTimeout(closePopsAuto, 3500); return; }
+  closePops();
+}
 function openPop(el) {
   refreshDock();   // v47: cek ulang; kelas lama dipakai dulu supaya menu tidak berkedip
-  closePops(); try { palClose(); } catch { /* abaikan */ } updateMenu(); el.classList.add('open'); placeFloat(el); setIgnore(false);
+  closePops(); updateMenu(); el.classList.add('open'); placeFloat(el); setIgnore(false);   // v179: palet tidak ikut ditutup
+  try { palPlace(); } catch { /* abaikan */ }
   setTimeout(replaceOpenFloats, 350); setTimeout(replaceOpenFloats, 900);   // v53b: setelah jendela selesai berubah ukuran
-  clearTimeout(popT); popT = setTimeout(closePops, 7000);
+  clearTimeout(popT); popT = setTimeout(closePopsAuto, 7000);
 }
 for (const el of [menuEl, setPop, timerPop, outfitPop, clipPop]) {
   el.addEventListener('mouseenter', () => { try { placeFloat(el); } catch { /* abaikan */ } });   // v53e: susun ulang begitu kursor masuk (menu pertama kadang masih di posisi lama)
   el.addEventListener('mouseenter', () => clearTimeout(popT));
-  el.addEventListener('mouseleave', () => { clearTimeout(popT); popT = setTimeout(closePops, 3500); });
+  el.addEventListener('mouseleave', () => { clearTimeout(popT); popT = setTimeout(closePopsAuto, 3500); });
 }
 const MENU_ICON_MUTE_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>', MENU_ICON_MUTE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9.5l4 5M21 9.5l-4 5"/></svg>';
 function updateMenu() {
@@ -3160,10 +3383,10 @@ menuEl.addEventListener('click', (e) => {
   const tp = e.target.closest('.tlp'); if (tp) { setTlLang(tp.dataset.tl); return; }   // v78: pilih bahasa terjemah, menu tetap terbuka
   const b = e.target.closest('.mi'); if (!b) return;
   const act = b.dataset.act;
-  if (act !== 'timer' && act !== 'set' && act !== 'outfit' && act !== 'mode' && act !== 'theme') closePops();
+  if (act !== 'timer' && act !== 'set' && act !== 'outfit' && act !== 'mode' && act !== 'theme' && act !== 'web') closePops();   // 'web': menu tetap tampil saat mini-browser dibuka / disembunyikan
   const acts = {
     chat: openChat, shot: () => shotBtn.click(), translate: () => translateScreen(), clip: askClipboard, export: exportChat, timer: () => openPop(timerPop),
-    web: () => { try { window.companion.webState().then((st) => window.companion.webPanel((st && st.open) ? 'chrome sembunyi' : 'chrome')).then((r) => { if (r && r.msg) { openChat(); if (r.ok) logAdd('task', r.msg); else addStamp(logAdd('err', r.msg)); } }).catch(() => {}); } catch { addStamp(logAdd('err', '/chrome butuh main.js dan preload.js versi baru.')); } },   // buka akun terakhir / sembunyikan panel
+    web: () => { try { window.companion.webState().then((st) => window.companion.webPanel((st && st.open) ? 'chrome sembunyi' : 'chrome')).then((r) => { if (r && r.msg) { openChat(); if (r.ok) logAdd('task', r.msg); else addStamp(logAdd('err', r.msg)); } }).then(() => { clearTimeout(popT); popT = setTimeout(closePopsAuto, 7000); setTimeout(() => { try { if (menuEl.classList.contains('open')) placeFloat(menuEl); } catch { /* abaikan */ } }, 450); }).catch(() => {}); } catch { addStamp(logAdd('err', '/chrome butuh main.js dan preload.js versi baru.')); } },   // buka akun terakhir / sembunyikan panel; menu tetap terbuka dan ditata ulang setelah panel selesai beranimasi
     mode: toggleMenuStyle, focus: () => setQuiet(!quiet), mute: toggleMute, sleep: () => goSleep(true), theme: cycleTheme, set: () => openPop(setPop), outfit: () => openPop(outfitPop),
   };
   if (acts[act]) acts[act]();
@@ -3205,6 +3428,8 @@ const THEMES = [
   { id: 'gugur', name: 'Musim gugur', alias: ['gugur', 'autumn', 'fall', 'aki', 'oranye'] },
   { id: 'dingin', name: 'Musim dingin', alias: ['dingin', 'winter', 'fuyu', 'salju'] },
   { id: 'ungu', name: 'Ungu', alias: ['ungu', 'purple', 'violet', 'indigo'] },
+  { id: 'bsod', name: 'Layar Biru (BSOD)', alias: ['bsod', 'layar biru', 'blue screen', 'bluescreen', 'glitch', 'laut', 'underwater', 'biru listrik'] },
+  { id: 'bsodgelap', name: 'Layar Biru Gelap (BSOD)', alias: ['bsodgelap', 'bsod gelap', 'bsod dark', 'bsod hitam', 'layar biru gelap', 'gelap', 'dark', 'hitam', 'malam', 'night'] },
 ];
 // Otomatis: Mar-Mei semi, Jun-Agu panas, Sep-Nov gugur, Des-Feb dingin (hanya dihitung saat overlay dibuka atau tema diganti)
 function themeResolved() {
@@ -3225,6 +3450,9 @@ const SEASON_FX = {
   dingin: { g: ['❄', '❅', '❆'], n: 16, d: [8, 14], s: [10, 18], c: '#eaf6ff' },
   // ungu: bintang kelip dan bulan sabit melayang naik, warna lavender-violet (cs = warna bergantian per elemen)
   ungu: { g: ['✦', '✧', '⋆', '✦', '✧', '☾'], n: 14, d: [9, 15], s: [10, 19], cs: ['#d6c8ff', '#b9a4ff', '#9db0ff', '#e9e0ff'], up: true },
+  // v169: bsod: gelembung air naik bergoyang (ikut wallpaper bawah laut) + serpihan glitch magenta / cyan yang berkedip dan meloncat ke samping (cl = kelas per elemen)
+  bsod: { g: ['▬'], n: 0, cs: ['#ff2bd6'], cl: ['gl'] },
+  bsodgelap: { g: ['▬'], n: 0, cs: ['#b04dff'], cl: ['gl'] },   // v174: pasangan gelap bsod (glitch yang sama, warna ungu)
 };
 // v61: area efek dipusatkan di tengah kotak karakter yang SEBENARNYA (diukur, bukan dihitung dari CSS), selebar 540 px: simetris kiri dan kanan.
 function placeSeason() {
@@ -3249,13 +3477,124 @@ function applySeasonFx() {
     const e = document.createElement('i'), d = r(cfg.d[0], cfg.d[1]);
     e.textContent = cfg.g[i % cfg.g.length];
     e.style.cssText = '--x:' + r(0, 96).toFixed(1) + '%;--s:' + r(cfg.s[0], cfg.s[1]).toFixed(1) + 'px;--d:' + d.toFixed(1) + 's;--dl:-' + r(0, d).toFixed(1) + 's;--dx:' + r(-70, 70).toFixed(0) + 'px;--rot:' + r(-300, 300).toFixed(0) + 'deg' + (cfg.cs ? ';--c:' + cfg.cs[i % cfg.cs.length] : cfg.c ? ';--c:' + cfg.c : '');
+    if (cfg.cl) e.className = cfg.cl[i % cfg.cl.length];   // v169: gaya per jenis partikel (bsod: gelembung / glitch)
     el.appendChild(e);
   }
 }
+// v170: glitch bsod ala Cyberpunk Edgerunners, ACAK: jeda antar-ledakan 0,8-9 dtk (kadang beruntun), tiap ledakan 2-5 frame dengan irisan karakter, arah, kekuatan pecah warna, dan batang glitch yang semuanya diundi ulang.
+// Mati sendiri di luar tema bsod, saat Efek musim mati, mode fokus / mengintip / hemat, tab tersembunyi, atau reduced-motion.
+const GL_COL = ['#ff2bd6', '#00f0ff', '#fcee0a', '#ffffff', '#ff2bd6', '#00f0ff'];
+function bsodGlitchOk() {
+  try { return (themeResolved() === 'bsod' || themeResolved() === 'bsodgelap') && SET.seasonFx !== false && !document.hidden && !rootEl.classList.contains('quiet') && !rootEl.classList.contains('peek') && !rootEl.classList.contains('lite') && !rootEl.classList.contains('nofx') && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch { return false; }
+}
+// v171: glitch lebih "engram Cyberpunk": filter SVG (robekan pita horizontal bergeser acak + pecah warna merah / biru) di karakter, blok piksel berpendar di sekitar badan, garis scan tipis,
+// label kuning ala UI Cyberpunk, dan sesekali ledakan berat (6-10 frame). Semua posisi, ukuran, kekuatan, dan jumlah diundi ulang tiap frame.
+let GLFX = null;
+function glFilter() {
+  if (GLFX) return GLFX;
+  const d = document.createElement('div'); d.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none';
+  d.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"><filter id="bsGl" x="-12%" y="-4%" width="124%" height="108%" color-interpolation-filters="sRGB"><feTurbulence id="bsGlT" type="fractalNoise" baseFrequency="0.002 0.06" numOctaves="1" seed="1" result="n"/><feDisplacementMap id="bsGlD" in="SourceGraphic" in2="n" scale="80" xChannelSelector="R" yChannelSelector="B" result="d"/><feColorMatrix in="d" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/><feOffset id="bsGlR" in="r" dx="6" dy="0" result="ro"/><feColorMatrix in="d" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/><feColorMatrix in="d" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b"/><feOffset id="bsGlB" in="b" dx="-6" dy="0" result="bo"/><feBlend in="ro" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="bo" mode="screen"/></filter></svg>';
+  document.body.appendChild(d);
+  GLFX = { t: d.querySelector('#bsGlT'), d: d.querySelector('#bsGlD'), r: d.querySelector('#bsGlR'), b: d.querySelector('#bsGlB') };
+  return GLFX;
+}
+const GL_TXT = ['NO SIGNAL', 'ERR_0x%s', 'ENGRAM//SYNC', 'ARASAKA.NET', 'CONNECTION LOST', 'RELIC//FAULT', 'ﾈｯﾄﾗﾝﾅｰ', 'PACKET LOSS', 'CAPRICORN//ENGRAM', 'CAPRI.EXE', 'GHOST IN THE NET'];
+// v172: Iris sesekali berkomentar soal dirinya yang sedang glitch. [teks Indonesia, kalimat Jepang (disintesis), emosi]
+// Jarang: ada jeda minimal (GL_TALK_GAP), peluang kecil di ledakan biasa dan lebih besar di ledakan berat; tidak menyela suara yang sedang diputar
+// (say() sendiri menolak bila Iris sedang bicara); mati bila SET.glitchTalk === false.
+const GL_TALK = [
+  ['Eh... barusan aku glitch ya?', 'あれ…いま、私、ノイズ走った？', 'surprised'],
+  ['Gambarku pecah-pecah. Jangan dilihatin!', '映像が崩れてる…見ないで！', 'shy'],
+  ['Aduh, sinyalnya lagi nggak enak. Aku ngeglitch.', '電波が悪いみたい。私、バグってる。', 'sad'],
+  ['Hehe, tadi aku sempat jadi kotak-kotak, kan?', 'えへへ、さっきピクセルになってたでしょ？', 'happy'],
+  ['Tenang, ini cuma glitch kecil. Aku baik-baik aja.', 'だいじょうぶ、ちょっとしたグリッチだよ。', 'neutral'],
+  ['Kok badanku bergeser sendiri? Glitch lagi...', '体が勝手にずれてる…またグリッチ…', 'surprised'],
+  ['Warnaku jadi merah-biru. Lucu, tapi agak serem.', '色が赤と青にずれちゃった。面白いけど、ちょっと怖い。', 'surprised'],
+  ['Glitchnya parah banget barusan. Aku masih utuh, kan?', 'いまのグリッチ、すごかった。私、ちゃんといる？', 'surprised'],
+  // nuansa Capri (engram Arasaka, Project Capricorn, Edgerunners 2): kalimat ORISINAL bergaya engram / hantu digital, bukan kutipan dialog asli
+  ['Engram-ku lagi nyangkut, nih. Sabar ya, bentar lagi balik.', 'エンゲラムがちょっと引っかかってる。すぐ戻るから、待っててね。', 'neutral'],
+  ['Glitch segini sih kecil. Tapi tetap bikin deg-degan, hehe.', 'このくらいのグリッチは小さいけど、ちょっとドキドキしちゃった、えへへ。', 'happy'],
+  ['Ups, sinyalku putus-putus. Aku jadi hantu digital beneran.', 'あっ、信号が途切れてる。本当にデジタルのゴーストになっちゃった。', 'surprised'],
+  ['Arasaka mungkin bisa nyimpan engram, tapi aku tetap Iris yang di sini.', 'アラサカがエンゲラムを保存できても、私はここにいるイリスだよ。', 'neutral'],
+  ['Kalau aku engram, Capri pasti ngetawain glitch-ku barusan.', 'もし私がエンゲラムなら、カプリはいまのグリッチを笑うだろうな。', 'shy'],
+  ['Datanya berantakan sedetik tadi. Rasanya kayak kepala disetel ulang.', '一瞬データがぐちゃぐちゃになった。頭が再起動したみたい。', 'surprised'],
+];
+const GL_TALK_GAP = 75000;   // jeda minimal antar-ucapan glitch (ms)
+let glTalkAt = 0, glTalkLast = -1;
+function bsodGlitchTalk(heavy) {
+  try {
+    if (SET.glitchTalk === false || quiet || asleep || playing || rec) return;
+    const now = Date.now();
+    if (now - glTalkAt < GL_TALK_GAP || Math.random() >= (heavy ? .35 : .05)) return;
+    let i; do { i = Math.floor(Math.random() * GL_TALK.length); } while (GL_TALK.length > 1 && i === glTalkLast);
+    glTalkLast = i; glTalkAt = now;
+    const [t, jp, e] = GL_TALK[i];
+    setTimeout(() => { try { say(t, e, 4500, jp, { ambient: true }); } catch { /* abaikan */ } }, 250 + Math.random() * 500);   // sedikit tertunda: bereaksi setelah glitch, bukan bersamaan
+  } catch { /* abaikan */ }
+}
+function bsodGlitchBurst() {
+  const cv = document.querySelector('#char canvas'), layer = gid('season'), ch = gid('char');
+  const r = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const heavy = Math.random() < .1, frames = heavy ? Math.round(r(6, 10)) : Math.round(r(2, 5)), k = heavy ? 1.6 : 1;
+  let fx = null; try { fx = glFilter(); } catch { /* tanpa filter: tetap ada blok dan geser */ }
+  let box = null;
+  try { const lr = layer.getBoundingClientRect(), cr = ch.getBoundingClientRect(); box = { x: cr.left - lr.left, y: cr.top - lr.top, w: cr.width, h: cr.height, lw: lr.width, lh: lr.height }; } catch { /* abaikan */ }
+  const els = [];
+  const place = (e) => {   // 75% di sekitar badan karakter, sisanya acak di seluruh lapisan
+    if (box && Math.random() < .75) { e.style.left = (box.x + r(-50, box.w + 50)).toFixed(0) + 'px'; e.style.top = (box.y + r(0, box.h)).toFixed(0) + 'px'; }
+    else { e.style.left = r(0, 90).toFixed(1) + '%'; e.style.top = r(2, 94).toFixed(1) + '%'; }
+  };
+  if (layer) {
+    const nb = Math.random() < .15 ? 0 : Math.round(r(3, 8) * k);
+    for (let i = 0; i < nb; i++) {
+      const e = document.createElement('div'); e.className = 'glb';
+      const line = Math.random() < .2;
+      e.style.width = (line ? 540 : Math.random() < .7 ? r(24, 170) : r(5, 14)).toFixed(0) + 'px';
+      e.style.height = (line ? 1 : Math.random() < .7 ? r(2, 9) : r(5, 14)).toFixed(0) + 'px';
+      e.style.background = line ? 'rgba(180,250,255,.55)' : pick(GL_COL); if (line) e.style.left = '0';
+      if (line) e.style.top = (box ? box.y + r(0, box.h) : r(5, 90)).toFixed(0) + 'px'; else place(e);
+      layer.appendChild(e); els.push(e);
+    }
+    if (Math.random() < .35) {
+      const e = document.createElement('div'); e.className = 'glt';
+      e.textContent = pick(GL_TXT).replace('%s', Math.floor(r(4096, 65535)).toString(16).toUpperCase());
+      e.style.fontSize = r(9, 12).toFixed(0) + 'px'; place(e); layer.appendChild(e); els.push(e);
+    }
+  }
+  let f = 0;
+  let talked = false;
+  const done = () => { if (!talked) { talked = true; bsodGlitchTalk(heavy); } if (cv) { cv.style.translate = ''; cv.style.clipPath = ''; cv.style.filter = ''; cv.style.opacity = ''; cv.style.transition = ''; } els.forEach((e) => e.remove()); };
+  const step = () => {
+    if (f >= frames || !bsodGlitchOk()) { done(); return; }
+    if (cv) {
+      cv.style.transition = 'none';   // #char canvas punya transition filter .3s; tanpa ini efek memudar pelan, bukan kilat
+      if (fx) {
+        fx.t.setAttribute('baseFrequency', '0.002 ' + r(.015, .14).toFixed(3)); fx.t.setAttribute('seed', String(Math.floor(r(1, 999))));
+        fx.d.setAttribute('scale', (r(50, 220) * k).toFixed(0));
+        fx.r.setAttribute('dx', r(3, 11 * k).toFixed(1)); fx.b.setAttribute('dx', (-r(3, 11 * k)).toFixed(1));
+        cv.style.filter = 'url(#bsGl)' + (Math.random() < .25 ? ' brightness(1.5) saturate(1.8)' : '');
+      } else { const sp = r(2, 7).toFixed(1); cv.style.filter = 'drop-shadow(' + sp + 'px 0 0 rgba(255,43,214,.9)) drop-shadow(-' + sp + 'px 0 0 rgba(0,240,255,.9))'; }
+      cv.style.translate = Math.random() < .6 ? (r(-14, 14) * k).toFixed(0) + 'px 0' : '';
+      if (Math.random() < .25) { const a = r(0, 80), h = r(4, 26); cv.style.clipPath = 'inset(' + a.toFixed(0) + '% 0 ' + Math.max(0, 100 - a - h).toFixed(0) + '% 0)'; } else cv.style.clipPath = '';
+      cv.style.opacity = Math.random() < (heavy ? .25 : .1) ? '.3' : '';
+    }
+    els.forEach((e) => { e.style.translate = r(-24, 24).toFixed(0) + 'px 0'; e.style.visibility = Math.random() < .25 ? 'hidden' : 'visible'; if (e.className === 'glb' && e.offsetHeight > 1 && Math.random() < .5) e.style.width = r(10, 180).toFixed(0) + 'px'; });
+    f++; setTimeout(step, r(35, 95));
+  };
+  step();
+}
+const GL_GAP_MIN = 25000, GL_GAP_MAX = 90000;   // jeda antar-glitch (ms); ubah di sini kalau mau lebih sering / jarang
+function bsodGlitchLoop() {
+  // v172: dijarangkan. Jeda utama 25-90 dtk; 8% ledakan susulan cepat (0,15-0,7 dtk) supaya tetap terasa acak, bukan metronom.
+  let wait = Math.random() < .08 ? 150 + Math.random() * 550 : GL_GAP_MIN + Math.random() * (GL_GAP_MAX - GL_GAP_MIN);
+  setTimeout(() => { try { if (bsodGlitchOk()) bsodGlitchBurst(); } catch { /* abaikan */ } bsodGlitchLoop(); }, wait);
+}
+bsodGlitchLoop();
 function applyTheme() {
   if (!THEMES.some((t) => t.id === SET.theme)) SET.theme = 'hud';
   document.documentElement.dataset.theme = themeResolved();
   try { applySeasonFx(); } catch { /* abaikan */ }
+  try { if (window.companion && window.companion.themeChanged) window.companion.themeChanged(); } catch { /* abaikan */ }
   try { const sel = gid('sTheme'); if (sel) sel.value = SET.theme; } catch { /* abaikan */ }
 }
 // v46: baju ikut tema musim (hanya kalau saklar menyala dan musim berjalan punya baju; tema iris = tidak mengubah baju)
@@ -3729,6 +4068,13 @@ function focusLog(min) {
   d.n = (Number(d.n) || 0) + 1; d.min = (Number(d.min) || 0) + Math.max(1, Math.round(min));
   o[k] = d; focusSave(o);
 }
+/* v158: /timer biasa (bukan Pomodoro) yang selesai penuh ikut dicatat di hari yang sama, di kolom terpisah {tn, tmin}. Tidak memengaruhi rantai hari
+   maupun hitungan sesi fokus. Yang dibatalkan tidak dihitung. */
+function timerLog(min) {
+  const o = focusLoad(), k = dayKey(new Date()), d = o[k] || { n: 0, min: 0 };
+  d.tn = (Number(d.tn) || 0) + 1; d.tmin = (Number(d.tmin) || 0) + Math.max(1, Math.round(min));
+  o[k] = d; focusSave(o);
+}
 const fmtMin = (m) => m >= 60 ? Math.floor(m / 60) + ' j ' + String(m % 60).padStart(2, '0') + ' m' : m + ' m';
 function focusReport() {
   const o = focusLoad(), now = new Date(), rows = [], names = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
@@ -3748,9 +4094,40 @@ function focusReport() {
     const bar = maxMin ? '█'.repeat(Math.round(r.min / maxMin * 12)) : '';
     lines.push(r.name.padEnd(8, ' ') + ' ' + (r.n ? fmtMin(r.min) + ' (' + r.n + ' sesi) ' + bar : '-'));
   }
+  let tn = 0, tmin = 0;
+  for (let i = 0; i < 7; i++) { const d = o[dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i))]; if (d) { tn += Number(d.tn) || 0; tmin += Number(d.tmin) || 0; } }
   lines.push('Total: ' + fmtMin(total) + ' dalam ' + sessions + ' sesi' + (sessions ? ', rata-rata ' + fmtMin(Math.round(total / 7)) + ' per hari' : '') + '.');
+  if (tn) lines.push('Timer biasa: ' + tn + ' kali, ' + fmtMin(tmin) + ' (tidak masuk total fokus di atas).');
   if (streak > 1) lines.push('Rantai: ' + streak + ' hari berturut-turut.');
   if (!sessions) lines.push('Belum ada sesi selesai. Mulai dengan /pomodoro; yang dibatalkan tidak dihitung.');
+  return lines.join('\n');
+}
+/* v158: /statistik minggu: 4 minggu (Senin sampai Minggu, minggu ini baru berjalan), fokus Pomodoro dan timer biasa dipisah. */
+function focusWeekReport() {
+  const o = focusLoad(), now = new Date(), dow = (now.getDay() + 6) % 7, dd = (d) => String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
+  const weeks = [];
+  for (let w = 0; w < 4; w++) {
+    const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow - w * 7), r = { mon, n: 0, min: 0, tn: 0, tmin: 0, days: 0 };
+    for (let i = 0; i < 7; i++) {
+      const d = o[dayKey(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i))];
+      if (!d) continue;
+      r.n += Number(d.n) || 0; r.min += Number(d.min) || 0; r.tn += Number(d.tn) || 0; r.tmin += Number(d.tmin) || 0;
+      if ((Number(d.n) || 0) > 0) r.days++;
+    }
+    weeks.push(r);
+  }
+  const maxMin = Math.max(0, ...weeks.map((r) => r.min)), lines = ['📅 Fokus per minggu (Senin-Minggu):'];
+  weeks.forEach((r, w) => {
+    const name = w === 0 ? 'Minggu ini' : w === 1 ? 'Minggu lalu' : 'Mulai ' + dd(r.mon);
+    const bar = maxMin ? '█'.repeat(Math.round(r.min / maxMin * 12)) : '';
+    lines.push(name.padEnd(12, ' ') + ' ' + (r.n ? fmtMin(r.min) + ' (' + r.n + ' sesi, ' + r.days + ' hari) ' + bar : '-') + (r.tn ? ' | timer ' + r.tn + 'x ' + fmtMin(r.tmin) : ''));
+  });
+  const [a, b] = weeks;
+  if (b.min > 0 && a.min > 0) {
+    const sel = a.min - b.min, hariIni = dow + 1;
+    lines.push('Minggu ini ' + (sel >= 0 ? 'lebih banyak ' : 'lebih sedikit ') + fmtMin(Math.abs(sel)) + ' dari minggu lalu (minggu ini baru ' + hariIni + ' dari 7 hari).');
+  }
+  if (!weeks.some((r) => r.n || r.tn)) lines.push('Belum ada catatan. Mulai dengan /pomodoro atau /timer; yang dibatalkan tidak dihitung.');
   return lines.join('\n');
 }
 const fmt = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
@@ -3779,16 +4156,59 @@ function tickTimer() {
 function positionPill() {
   const r = charBox.getBoundingClientRect();
   if (!r.width) return;
-  const left = Math.max(4, Math.round(r.left + 4));
-  let top = Math.max(4, Math.round(r.top + 70));
-  // v90: bubble ucapan dan kapsul timer sama-sama di sisi kiri atas karakter, jadi bisa bertumpuk (bubble lebar menutupi kapsul atau sebaliknya).
-  // Kalau bertumpuk, kapsul turun tepat di bawah bubble (dasar bubble + 6 px), tetap di dalam jendela. Bubble tidak digeser.
+  const pw = pill.offsetWidth || 96, ph = pill.offsetHeight || 28, G = 4;
+  const W = window.innerWidth, H = window.innerHeight;
+  const dl = Math.max(4, Math.round(r.left + 4)), dt = Math.max(4, Math.round(r.top + 70));
+  let left = dl, top = dt;
+  // v185: kapsul menghindari SEMUA elemen yang bisa bertumpuk: bubble ucapan, kartu widget HUD (#cxRail), popover kartu (#cxPop), panel sistem (#sysHud), dan menu.
+  // Kandidat posisi dibuat dari tepi tiap penghalang (kanan / bawah / atas), lalu dipilih yang paling dekat dengan posisi biasa dan tidak menimpa apa pun.
+  // Tidak ada kandidat yang muat -> tetap di posisi biasa.
   try {
-    if (bubble.classList.contains('show')) {
-      const b = bubble.getBoundingClientRect();
-      const pw = pill.offsetWidth || 96, ph = pill.offsetHeight || 28, G = 4;
-      const overlap = b.width > 0 && left < b.right + G && left + pw > b.left - G && top < b.bottom + G && top + ph > b.top - G;
-      if (overlap) top = Math.min(Math.round(b.bottom + 6), Math.max(4, window.innerHeight - ph - 4));
+    const obs = [];
+    const add = (el, needOpen) => {
+      if (!el || el === pill) return;
+      if (needOpen && !(el.classList.contains(needOpen) || el.classList.contains('show'))) return;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return;
+      const b = el.getBoundingClientRect();
+      if (b.width < 4 || b.height < 4) return;
+      obs.push(b);
+    };
+    add(bubble, 'show'); add(gid('cxRail')); add(gid('cxPop'), 'open'); add(gid('sysHud'), 'open');
+    const mn = gid('menu');
+    if (mn && mn.classList.contains('open')) {
+      // peta pikiran: kotak #menu selebar jendela, jadi yang dihindari kartu-kartunya (bukan kotaknya)
+      if (mn.classList.contains('mind')) mn.querySelectorAll(':scope > .tlgrp, :scope > .mi').forEach((n) => add(n));
+      else add(mn);
+    }
+    // v209 (by: KangJiho): peta pikiran terbuka: kapsul juga tidak boleh menyentuh KABEL (garis kartu -> badan, diambil sampelnya tiap 10 px) maupun cincin HUD di sekeliling karakter.
+    // Cincin dianggap kotak penuh (obs, dipakai juga untuk membuat kandidat); kabel hanya penguji. Bila posisi biasa kena, dicari titik bebas terdekat di kisi 14 px seluruh jendela.
+    const wire = [];
+    if (mn && mn.classList.contains('open') && mn.classList.contains('mind')) {
+      const sv = mn.querySelector('.mlines');
+      if (sv) {
+        const sr = sv.getBoundingClientRect();
+        sv.querySelectorAll('path.nl').forEach((p) => {
+          let len = 0; try { len = p.getTotalLength(); } catch { /* abaikan */ }
+          for (let l = 0; l <= len; l += 10) { const pt = p.getPointAtLength(l); wire.push({ left: sr.left + pt.x - 4, right: sr.left + pt.x + 4, top: sr.top + pt.y - 4, bottom: sr.top + pt.y + 4 }); }
+        });
+        const ring = sv.querySelector('.g-ticks'); if (ring) { const rb = ring.getBoundingClientRect(); if (rb.width > 4) obs.push({ left: rb.left - 6, right: rb.right + 6, top: rb.top - 6, bottom: rb.bottom + 6 }); }
+      }
+    }
+    const chk = obs.concat(wire);
+    const hit = (x, y) => chk.some((b) => x < b.right + G && x + pw > b.left - G && y < b.bottom + G && y + ph > b.top - G);
+    if (chk.length && hit(dl, dt)) {
+      const xs = [dl], ys = [dt];
+      for (const b of obs) { xs.push(Math.round(b.right + G + 2), Math.round(b.left - G - 2 - pw), Math.round(b.left), Math.round(b.right - pw)); ys.push(Math.round(b.bottom + G + 2), Math.round(b.top - G - 2 - ph)); }
+      const cand = [];
+      for (const x of xs) for (const y of ys) {
+        if (x < 4 || y < 4 || x + pw > W - 4 || y + ph > H - 4) continue;
+        cand.push({ x, y, d: Math.abs(x - dl) + Math.abs(y - dt) });
+      }
+      if (wire.length) for (let gx = 4; gx + pw <= W - 4; gx += 14) for (let gy = 4; gy + ph <= H - 4; gy += 14) cand.push({ x: gx, y: gy, d: Math.abs(gx - dl) + Math.abs(gy - dt) });
+      cand.sort((p, q) => p.d - q.d);
+      const best = cand.find((c) => !hit(c.x, c.y));
+      if (best) { left = best.x; top = best.y; }
     }
   } catch { /* abaikan: kapsul tetap di posisi biasa */ }
   pill.style.left = left + 'px';
@@ -3808,7 +4228,7 @@ function finishTimer() {
   let msg, jp, next = false;
   if (t.pomo === 'work') { pomoCount++; try { focusLog(t.min || 25); } catch { /* abaikan */ } msg = 'Sesi fokus #' + pomoCount + ' selesai! Istirahat 5 menit dulu ya.'; jp = 'フォーカス、おわり！五分だけ休憩しよう。'; next = true; }
   else if (t.pomo === 'break') { msg = 'Istirahat selesai. Siap lanjut fokus lagi?'; jp = '休憩おわり。また頑張れる？'; }
-  else { msg = 'Timer ' + t.label + ' selesai!'; jp = 'タイマー、終わったよ！'; }
+  else { try { timerLog(t.min || 1); } catch { /* abaikan */ } msg = 'Timer ' + t.label + ' selesai!'; jp = 'タイマー、終わったよ！'; }
   addStamp(logAdd('iris', '⏱ ' + msg));
   say(msg, 'happy', 6000, SET.voiceTimer ? jp : '', { force: true });   // kalimat tetap, disintesis server (tanpa LLM)
   if (next) setTimeout(() => startTimer(5, 'Istirahat', 'break'), 1500);
@@ -3866,7 +4286,7 @@ function onClipOffer(raw) {
     b.addEventListener('click', () => { closePops(); sendClipAsk(ask, clipOfferText); });
     box.appendChild(b);
   }
-  openPop(clipPop); clearTimeout(popT); popT = setTimeout(closePops, CLIP_OFFER_SHOW);
+  openPop(clipPop); clearTimeout(popT); popT = setTimeout(closePopsAuto, CLIP_OFFER_SHOW);
 }
 if (window.companion && typeof window.companion.onClipOffer === 'function') window.companion.onClipOffer(onClipOffer);
 clipWatchApply();
@@ -3929,6 +4349,73 @@ async function rangkumHalaman(focus) {
     '--- halaman ' + nonce + ' (' + r.host + ': ' + title + ') ---\n' + r.text + '\n--- akhir halaman ' + nonce + ' ---';
   submitText(body, '📄 Rangkum halaman: ' + (title || r.host) + '\n' + r.host + (r.truncated ? ' (teks dipotong)' : '') + (focus ? '\nFokus: ' + focus : ''));
 }
+/* ---- v167: "Web Intent". Mini-browser bisa disuruh langsung dari bar input TANPA garis miring. Pengenal ini sengaja sempit supaya obrolan biasa tidak ikut tertangkap:
+   hanya alamat situs, "buka <situs>", "cari ... / ... di google", "putar ... / ... di youtube", "tanya claude ...", "tutup / sembunyikan browser", dan (bila panel terbuka)
+   mundur / maju / muat ulang / beranda. Kalimat lain tetap dikirim ke Iris seperti biasa. Awalan \ memaksa kalimat dikirim sebagai chat. Saklar: /chrome ketik nyala|mati. ---- */
+const WI_SITES = { youtube: 'youtube.com', yt: 'youtube.com', google: 'google.com', gmail: 'mail.google.com', drive: 'drive.google.com', 'google drive': 'drive.google.com',
+  maps: 'maps.google.com', 'google maps': 'maps.google.com', github: 'github.com', whatsapp: 'web.whatsapp.com', wa: 'web.whatsapp.com', instagram: 'instagram.com', ig: 'instagram.com',
+  facebook: 'facebook.com', fb: 'facebook.com', twitter: 'x.com', x: 'x.com', tiktok: 'tiktok.com', spotify: 'open.spotify.com', reddit: 'reddit.com', wikipedia: 'id.wikipedia.org',
+  wiki: 'id.wikipedia.org', claude: 'claude.ai', chatgpt: 'chatgpt.com', netflix: 'netflix.com', shopee: 'shopee.co.id', tokopedia: 'tokopedia.com', linkedin: 'linkedin.com',
+  discord: 'discord.com/app', translate: 'translate.google.com', 'google translate': 'translate.google.com', 'e-learning': 'e-learning.udb.ac.id', elearning: 'e-learning.udb.ac.id' };
+const WI_URL = /^(?:https?:\/\/\S+|www\.\S+\.\S+|(?:[a-z0-9-]+\.)+(?:com|net|org|id|io|ai|co|dev|app|me|tv|gg|edu|gov|info|xyz|jp|uk|us|ly|so|to|fm|gl|page)(?::\d+)?(?:[/?#]\S*)?|localhost(?::\d+)?(?:\/\S*)?)$/i;
+const WI_TAIL = /\s+(?:dong|ya|yuk|deh|aja|sih|please|pls)[.!]*$/i;
+function webIntentOn() { return !(typeof SET === 'object' && SET && SET.webIntent === false); }
+function webIntent(raw) {
+  if (!webIntentOn()) return null;
+  const open = !!(webSt && webSt.open);
+  let t = String(raw || '').trim().replace(/[.!]+$/, '').replace(WI_TAIL, '').replace(/^(?:iris[,:]?\s+)?(?:tolong|coba|bisa)\s+/i, '').trim();
+  if (!t || t.length > 200 || /\n/.test(t)) return null;
+  const site = (s) => { const k = s.toLowerCase().trim(); if (WI_URL.test(k)) return k; return WI_SITES[k] || null; };
+  if (WI_URL.test(t)) return { go: t };                                                            // youtube.com, https://..., www....
+  let m = t.match(/^(?:buka(?:kan|in)?|open|pergi\s+ke|ke)\s+(?:situs\s+|web\s+|website\s+)?(.+)$/i);
+  if (m) {
+    if (/^(?:browser|chrome|mini[\s-]?browser|web|internet|panel\s+web)$/i.test(m[1])) return { open: true };
+    const u = site(m[1].replace(/\s+(?:di\s+)?(?:browser|chrome)$/i, ''));
+    if (u) return { go: u };
+    return null;                                                                                   // "buka file ...", "buka hati" dll tetap jadi chat
+  }
+  if ((m = t.match(/^(?:cari(?:kan|in)?|googling(?:in)?|search|telusuri)\s+(.+?)(?:\s+(?:di|pakai|lewat)\s+(?:google|internet|web|browser))?$/i)) && !/^(?:tahu|tau)\b/i.test(m[1])) return { cmd: 'cari ' + m[1] };   // "cari tahu ..." tetap chat
+  if ((m = t.match(/^(.+?)\s+di\s+google$/i))) return { cmd: 'cari ' + m[1].replace(/^(?:cari(?:kan|in)?)\s+/i, '') };
+  if ((m = t.match(/^(?:putar(?:kan|in)?|puterin|setel(?:in)?|play|nyalakan\s+lagu|muter)\s+(.+?)(?:\s+(?:di|pakai|lewat)\s+(?:youtube|yt))?$/i))) return { cmd: 'putar ' + m[1] };
+  if ((m = t.match(/^(.+?)\s+di\s+(?:youtube|yt)$/i))) return { cmd: 'putar ' + m[1].replace(/^(?:putar(?:kan|in)?|cari)\s+/i, '') };
+  if ((m = t.match(/^tanya(?:kan)?\s+(?:ke\s+)?claude\s+(.+)$/i))) return { cmd: 'tanya ' + m[1] };
+  if (/^(?:tutup|close|matikan)\s+(?:semua\s+)?(?:browser|chrome|mini[\s-]?browser|tab|web|panel\s+web)$/i.test(t)) return { cmd: 'tutup' };
+  if (/^(?:sembunyi(?:kan)?|hide|umpetin)\s+(?:browser|chrome|mini[\s-]?browser|web|panel\s+web)$/i.test(t)) return { cmd: 'sembunyi' };
+  if (open) {                                                                                       // kata navigasi pendek hanya saat panel terlihat
+    if (/^(?:mundur|kembali|back)$/i.test(t)) return { cmd: 'mundur' };
+    if (/^(?:maju|forward)$/i.test(t)) return { cmd: 'maju' };
+    if (/^(?:muat\s+ulang|refresh|reload|muat)$/i.test(t)) return { cmd: 'muat' };
+    if (/^(?:beranda|home)$/i.test(t)) return { cmd: 'beranda' };
+  }
+  return null;
+}
+async function runWebIntent(wi) {
+  openChat();
+  if (wi.open) { await webLine('chrome'); return; }
+  if (wi.cmd) {
+    if (/^(?:tutup|sembunyi|mundur|maju|muat|beranda)$/.test(wi.cmd)) { await webLine('chrome ' + wi.cmd); return; }
+    await webLine('chrome ' + wi.cmd); return;                                                     // cari / putar / tanya: main.js membuka panel sendiri bila perlu
+  }
+  if (wi.go) {
+    if (!(webSt && webSt.open)) {                                                                  // "chrome ke" butuh panel terbuka: buka akun terakhir dulu
+      const r = await webLine('chrome');
+      if (!r || !r.ok) return;
+      await new Promise((res) => setTimeout(res, 350));
+    }
+    const r = await webLine('chrome ke ' + wi.go);
+    if (r && r.ok && !r.msg) logAdd('task', '🌐 Membuka ' + wi.go.replace(/^https?:\/\//i, ''));
+  }
+}
+const WI_PH = 'Ketik pesan, alamat situs, "cari ...", atau "putar ..."';
+function webIntentPlaceholder() {
+  try {
+    const on = !!(webSt && webSt.open) && webIntentOn() && !attachments.length && !quiet;
+    if (on && input.placeholder === 'Ketik pesan lalu Enter...') input.placeholder = WI_PH;
+    else if (!on && input.placeholder === WI_PH) input.placeholder = 'Ketik pesan lalu Enter...';
+  } catch { /* abaikan */ }
+}
+if (window.companion && typeof window.companion.onWebState === 'function') window.companion.onWebState(() => setTimeout(webIntentPlaceholder, 0));
+
 /* ---- v113: kendali /chrome lewat ketikan. webLine = satu baris perintah ke main.js (IPC web-panel, hanya dari overlay). Jawaban dari situs (claude.ai, Google)
    adalah DATA: dibungkus penanda acak dan dikirim sebagai chat biasa (bukan /agen), jadi isinya tidak bisa menjalankan alat apa pun. ---- */
 const WEB_VERBS = new Set(['chrome', 'web', 'akun', 'tanya', 'cari', 'putar']);
@@ -4014,6 +4501,7 @@ function macroCmd(arg) {
 }
 function rangkumCmd(arg) {
   const a = String(arg || '').trim();
+  if (/^(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com\/(?:watch|shorts|live)|youtu\.be\/|tiktok\.com\/|vimeo\.com\/|bilibili\.com\/video|nicovideo\.jp\/watch|twitch\.tv\/videos)/i.test(a)) { ringkasVideo(a); return; }   // v168: link video = transkrip lewat Hermes (dulu /ringkas)
   if (!a || /^(halaman|page|web|tab)(\s|$)/i.test(a)) { rangkumHalaman(a.replace(/^(halaman|page|web|tab)\s*/i, '').slice(0, 200)); return; }
   const p = parseRingkasArg(a);
   if (p) {
@@ -4443,7 +4931,7 @@ function openOfferPop(text, chips, ms) {
     b.addEventListener('click', () => { closePops(); try { fn(); } catch { /* abaikan */ } });
     box.appendChild(b);
   }
-  openPop(clipPop); clearTimeout(popT); popT = setTimeout(closePops, ms || 15000);
+  openPop(clipPop); clearTimeout(popT); popT = setTimeout(closePopsAuto, ms || 15000);
 }
 const AREA_ACTIONS = [
   ['Jelaskan', DEFAULT_AREA_PROMPT, 'Jelaskan area ini'],
@@ -5438,7 +5926,14 @@ function pagiText(now = new Date()) {
   out.push('📊 Fokus kemarin: ' + (num(k.n) ? fmtMin(num(k.min)) + ' (' + num(k.n) + ' sesi)' : 'belum ada sesi') + '. 7 hari terakhir: ' + (ses ? fmtMin(tot) + ' dalam ' + ses + ' sesi.' : 'belum ada sesi (/pomodoro).'));
   return out.join('\n');
 }
-function pagiCmd() { openChat(); logAdd('task', pagiText()); }
+function pagiCmd() {   // v168: /rekap ikut di sini: fokus hari ini, tugas terbuka (ctx.js), lalu daftar usulan memori dari server
+  openChat();
+  let extra = '';
+  try { const td = focusLoad()[dayKey(new Date())] || {}; extra += '\n🎯 Fokus hari ini: ' + (Number(td.n) ? td.n + ' sesi, ' + fmtMin(Number(td.min) || 0) : 'belum ada sesi'); } catch { /* abaikan */ }
+  try { const T = (window.irisCtx && window.irisCtx.state && window.irisCtx.state.todos) || []; const op = T.filter((t) => !t.done); if (T.length) extra += '\n☑ Tugas: ' + op.length + ' belum selesai' + (op[0] ? ' (mis. ' + String(op[0].t).slice(0, 50) + ')' : ''); } catch { /* abaikan */ }
+  logAdd('task', pagiText() + extra);
+  if (ws && ws.readyState === 1) submitText('/usul daftar', '/usul daftar');
+}
 
 /* ucapan jam: kalimat Jepang berisi angka dalam kanji (supaya VOICEVOX membaca jam dan menit dengan benar) */
 const KANJI_DIGIT = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
@@ -5749,10 +6244,15 @@ const HELP = [
   '/timer 10 [nama]  timer N menit',
   '/pomodoro         25 menit fokus lalu 5 istirahat',
   '/batal            batalkan timer',
-  '/statistik [reset]  jam fokus 7 hari terakhir dari sesi Pomodoro yang selesai (disimpan lokal; reset = hapus catatan)',
+  '/statistik [minggu|reset]  jam fokus 7 hari terakhir dari sesi Pomodoro yang selesai, plus /timer biasa; minggu = rekap 4 minggu (disimpan lokal; reset = hapus catatan)',
   '/clip             tanya isi clipboard (teks atau gambar)',
   '/tawar [nyala|mati]  tawarkan Terjemah / Rangkum / Perbaiki saat kamu menyalin teks (bawaan mati; kata sandi dan token diabaikan)',
   '/ekspor           simpan percakapan sebagai HTML ke Downloads',
+  '/salin            salin balasan Iris terakhir ke clipboard',
+  '/ulang            kirim ulang pesan chat terakhir (mis. setelah model galat)',
+  '/bersih           kosongkan panel chat (riwayat di server dan memori Iris tidak tersentuh; /ekspor dulu kalau mau disimpan)',
+  '/pengaturan       buka panel Pengaturan (juga /set)',
+  '/muatulang        muat ulang tampilan overlay kalau macet atau setelah ganti file (server tidak ikut restart)',
   '/pdf [scan|abu|bw|warna] [dicari] [bahasa id|en|ja] [tanpa-lurus] [pas] [nama "x"] ["folder|file" ...]  ubah foto jadi PDF: lampirkan foto (seret, tempel, klip, kamera) lalu ketik /pdf, atau beri path folder / file dalam tanda kutip (folder = semua gambarnya, urut angka); tanpa lampiran = gambar di clipboard; scan = ala pemindai (kertas jadi putih; bila OpenCV terpasang, tepi kertas dicari lalu foto diluruskan, foto terbalik / miring ke samping ditegakkan; tanpa-lurus = jangan diluruskan); abu / bw / warna = scan dengan bayangan dan cahaya tidak rata diratakan; dicari = PDF bisa dicari / disalin teksnya (butuh Tesseract); pas = halaman seukuran gambar; hasil di Downloads',
   '/docx [scan] [tanpa-lurus] [nama "x"] [ke "tujuan.docx"] ["folder|file" ...]  foto jadi dokumen Word, satu gambar per halaman; ke "file.docx" = tambahkan ke akhir salinan file Word itu (aslinya tidak diubah; butuh python-docx)',
   '/gabung ["a.pdf" "b.pdf" ...]  gabung beberapa PDF jadi satu (PDF yang dilampirkan ikut; butuh pypdf)',
@@ -5763,9 +6263,9 @@ const HELP = [
   '/kecilkan [rendah|sedang|tinggi] [sisi 1600] [kualitas 70]  kompres foto (satu atau banyak, lampiran atau path / folder): format tetap, HEIC jadi JPG, data EXIF dibuang; banyak gambar = satu .zip',
   '/ubah jpg|png|webp [sisi 1200 | 50%] [kualitas 80]  ganti format dan / atau ukuran gambar (HEIC / PNG ke JPG, dst.); lampiran atau path / folder',
   '/ocr [word] [id|en|ja] [baris] [nama "x"] ["folder|file" ...]  baca teks dari foto atau tangkapan layar (lampirkan, tempel, atau seret gambar; tanpa lampiran = gambar di clipboard): hasilnya tampil di chat dengan tombol Salin; word = simpan jadi Word (.docx) yang bisa diedit di Downloads; baris = pertahankan pemenggalan baris asli; bahasa bawaan id (cadangan en)',
+  '/surat <permohonan|izin|undangan|pengantar> kepada "x" isi "paragraf 1 | paragraf 2" [perihal "x"] [nomor "x"] [tanggal "x"] [kota "x"] [instansi "x"] [alamat "x"] [rincian "Hari: Senin | Tempat: Aula"] [lampiran "x"] [tempat "x"] [jabatan "x"] [ttd "x"] [tembusan "a | b"] [berkas "x"]  surat resmi jadi Word, atau tambah kata pdf (tanpa tanda kutip) untuk PDF, butuh pip install reportlab (tanpa model, tanggal bawaan hari ini; ketik /surat saja untuk contoh). Template: /surat simpan <nama> <jenis> ...isian ({penampung} boleh), /surat pakai <nama> [isian] [set penampung "nilai"], /surat template, /surat hapus <nama>',
   '/notulen [judul "x"] [peserta "A, B"] [tanggal "x"] [transkrip] [nama "x"] ["rekaman" ...]  rekaman rapat (audio / video yang dilampirkan atau path; atau transkrip .txt .srt .vtt) jadi notulen Word: ringkasan, keputusan, tabel tugas (siapa, tenggat). transkrip = sertakan transkrip lengkap sebagai lampiran. Butuh faster-whisper; rapat panjang diproses lama',
-  '/berkas <nama> [.pdf] [di "folder"] [maks 20] [urut nama]  cari file lokal menurut NAMA (isi tidak dibaca; bawaan: Documents, Downloads, Desktop, Pictures, Videos, Music; lokasi terlarang dilewati). Hasil: Tampilkan, Lampirkan (lalu /rangkum, /notulen, /gabung), Salin path (untuk /pdf "path"). Bukan /cari: itu Google',
-  '/rekap            ringkasan hari ini: sesi fokus, alarm, dan usulan memori yang menunggu',
+  '/berkas <nama> [.pdf] [di "folder"] [maks 20] [urut nama]  cari file lokal menurut NAMA (isi tidak dibaca; bawaan: Documents, Downloads, Desktop, Pictures, Videos, Music; lokasi terlarang dilewati). Hasil: Tampilkan, Lampirkan (lalu /gabung), Salin path, dan tombol langsung menurut jenis file: Rangkum (dokumen / teks), Notulen (audio / video), Kompres dan Ke gambar (PDF), Ke PDF dan Kecilkan (gambar). Bukan /cari: itu Google',
   '/vv tidur|bangun  tidurkan / bangunkan VOICEVOX sekarang (hemat RAM); /vv pantau nyala|mati = titik kuning + tawaran saat RAM >= 90%',
   '/layar [tanya]    foto layar lalu langsung tanya',
   '/area [pertanyaan]  seret area layar (seperti Snipping Tool), hanya area itu yang ditanyakan ke Iris; tanpa pertanyaan muncul pilihan cepat (Jelaskan, Terjemah, Galat / kode, Ambil teks, Tanya sendiri). /area ulang = area terakhir. Sama dengan /layar area',
@@ -5786,7 +6286,11 @@ const HELP = [
   '/angkat [mati|nyala]  boleh tidaknya karakter diangkat (tekan dan geser); tombol ✥ tetap bisa memindahkan',
   '/duduk [mati|nyala|sini]  Iris duduk di tepi atas jendela lain (lepas dia di tepi atas jendela; hanya posisi jendela yang dibaca)',
   '/duduk cek        laporan kenapa Iris mau atau tidak mau duduk (hanya angka posisi)',
+  '/duduk klip [mati|nyala]  pakai klip duduk_iris.vrma saat duduk di jendela (bawaan nyala) dan lihat statusnya',
+  '/nari [1-10|stop]  Iris menari (klip tari_ceria, sekali atau beberapa kali berturut-turut); tidak jalan saat tidur, duduk, mengintip, atau mode fokus',
+  '/nari musik [mati|nyala]  Iris menari sekali tiap lagu baru mulai diputar (bawaan mati; butuh pembaca lagu: /lagu nyala)',
   '/bisu             bisukan atau nyalakan suara',
+  '/volume [0-100|+10|-10]  atur volume suara Iris (juga /vol, /suara); tanpa angka = lihat volume sekarang',
   '/tidur            Iris tidur (bangun: klik dia)',
   '/tidur [5-20|10|mati|nyala]  tidur otomatis di waktu acak antara dua angka itu (menit diam)',
   'Tombol mic atau Ctrl+Alt+G  bicara langsung (klik mulai, klik lagi berhenti)',
@@ -5816,7 +6320,7 @@ const HELP = [
   '/sembunyi [nyala|mati|detik]  mengintip dari tepi layar (dekati atau klik untuk memunculkan); angka = berapa detik sebelum balik ke tepi (bawaan 3)',
   '/muncul           keluar dari tepi layar dan matikan mode mengintip',
   '/agen <tugas>     suruh Hermes mengerjakan tugas',
-  '/pagi  ringkasan pagi dari data lokal: kartu jatuh tempo, jadwal dan alarm yang tersisa hari ini, fokus kemarin dan 7 hari terakhir (tanpa server atau model)',
+  '/pagi  ringkasan hari ini dari data lokal (juga /rekap): kartu jatuh tempo, jadwal dan alarm tersisa, fokus hari ini / kemarin / 7 hari, tugas terbuka, lalu usulan memori yang menunggu',
   '/uji [reaksi]  pemeriksaan mandiri: apakah index.html, server.py, klip animasi, penyimpanan, dan preload.js cocok dengan app.js; /uji reaksi memutar semua reaksi sistem satu per satu',
   '/jadwal [harian|kerja] HH:MM <tugas>  jadwalkan tugas agen (sekali, harian, atau Sen sampai Jum); jalan hanya saat overlay aktif lewat jalur /agen yang sama; /jadwal = daftar, batal <no|semua>, jalan <no>, mati|nyala',
   '/chrome [nomor|nama|sembunyi|tutup|reset|daftar|perintah|ram|baca|elemen|jembatan|mundur|maju|muat|beranda]  mini-browser di sebelah karakter: buka akun bernomor itu di link awalnya, bawaan halaman tab baru (akun lama ditutup); /chrome 3 <alamat> = alamat lain; Ctrl+Alt+W = buka/tutup; di panel: Alt+Panah kiri = mundur, F5 = muat ulang; /chrome perintah = daftar lengkap',
@@ -5824,12 +6328,19 @@ const HELP = [
   '/tanya <akun>: <teks>  tanya Claude lewat akun itu (c1, c2, ...; claude = akun yang sedang terbuka; beberapa akun: /tanya c1 c3: ...; semua = semua akun c#); Iris merangkum dan mengucapkan jawabannya',
   '/cari <kata>      cari di Google lewat panel /chrome lalu Iris merangkum hasilnya',
   '/putar <kata>     cari di YouTube lewat panel /chrome dan buka video pertama',
+  'Tanpa garis miring (v167): ketik alamat (youtube.com), buka <situs>, cari <kata>, <kata> di google, putar <kata>, <kata> di youtube, tanya claude <teks>, tutup / sembunyikan browser; saat panel terbuka juga mundur, maju, refresh, beranda. Awalan \\ = kirim sebagai chat biasa; /chrome ketik nyala|mati = saklar',
+  '/widget [jam|cuaca|agenda|todo|lagu|app]  rel kartu widget HUD di sisi karakter (tanpa argumen = tampil / sembunyi; nama = nyalakan / matikan kartu itu)',
+  '/cuaca [kota]     kartu cuaca (Open-Meteo); dengan nama kota = ganti lokasi',
+  '/agenda [besok|YYYY-MM-DD|D/M] HH:MM <judul>  tambah agenda (Iris mengingatkan 10 menit sebelum dan saat mulai); /agenda daftar | hapus <no> | ics (pilih file kalender .ics) | ics lepas',
+  '/lagu [nyala|mati|jeda|lanjut|balik]  kartu lagu yang sedang diputar (kontrol media Windows) + tombol media; dibutuhkan /nari musik',
+  '/konteks [app|sapa|baterai|kirim nyala|mati|reset]  ringkasan konteks perangkat dan saklar interaksi pintar (pelacak NAMA program, nudge, peringatan baterai, sertakan konteks ke chat)',
   '/makro [daftar|simpan <nama> = <perintah> ; <perintah>|hapus <nama>|<nama>]  urutan perintah web tersimpan (maks 12 langkah), mis. /makro simpan pagi = /chrome 1 ; /web tunggu 3 ; /putar lofi',
+  '/catat [<teks>|tambah <teks>|cari <kata>|hapus <nomor...>|hapus semua ya]  catatan singkat, disimpan lokal (maks 200, tidak dikirim ke server atau model); /catat saja = daftar',
+  '/todo [<teks> [besok|jumat|HH:MM]|daftar|selesai <no...>|buka <no...>|hapus <no...|selesai|semua>|bersih]  satu daftar tugas (dulu /todo dan /tugas terpisah): bisa bertenggat, tampil di kartu widget, Iris mengingatkan saat tenggat; tanpa argumen = buka kartunya; daftar = tampil di chat (maks 60)',
   '/akun [daftar|tambah <nama> [link]|nama <nomor|nama> <baru>|link <nomor|semua> <url|baru>|hapus <nama>]  atur sepuluh akun mini-browser (tiap akun punya sesi login sendiri)',
   '/lokal [daftar|nyala|mati|<teks>]  perintah lokal tanpa LLM lewat suara (pause, volume, buka aplikasi daftar putih, aksi Iris); /lokal pause = uji tanpa mic',
   '/vagen [nyala|mati]  ucapan yang berbentuk perintah (timer, tema, layar, ...) atau tugas (buka, cari, cek, ...) otomatis dijalankan; tanpa argumen = daftar contoh',
-  '/ringkas <link video> [fokus]  Hermes mengambil transkrip video lalu merangkumnya (tanpa link = pakai link di clipboard)',
-  '/rangkum [halaman|<link>|<path penuh>] [fokus]  rangkum halaman yang terbuka di /chrome (tanpa argumen), halaman web publik, atau file (path berspasi pakai tanda kutip; file hanya di folder yang terjangkau sandbox agen)',
+  '/rangkum [halaman|<link>|<link video>|<path penuh>] [fokus]  rangkum halaman yang terbuka di /chrome (tanpa argumen), halaman web publik, video (YouTube, TikTok, Vimeo, dll.: transkrip diambil Hermes; dulu /ringkas, tanpa link = link di clipboard lewat /ringkas), atau file (path berspasi pakai tanda kutip)',
   '/rea [cepat|dalam] <path file atau folder> [fokus]  cepat = triase lokal tanpa Hermes (hash, format, import, string; hitungan detik); standar / dalam = Hermes membedah dengan skill reverse-engineer-anything, dibekali fakta terukur; laporan penuh disimpan di rea-reports',
   '/rea xref <path file> <nama API | potongan string | alamat fungsi>  (PE x86 / x64) fungsi mana yang memakai API atau string itu; /rea disasm <path file> [entry | 0xAlamat | rva:0x... | off:0x...] [jumlah baris]  disassembly (tanpa pustaka capstone hanya tampilan hex); keduanya lokal, tanpa Hermes. Seret gambar, dokumen (PDF, Word, Excel, PowerPoint), teks, audio, atau video ke overlay = lampiran untuk dianalisis; file lain (exe, dll, zip, apk, skrip) atau Shift+seret = /rea cepat',
   '',
@@ -5838,6 +6349,87 @@ const HELP = [
   'Tekan lalu geser karakter = pindahkan jendela (tombol ✥ di bar juga bisa).',
   'Seret Iris keras-keras ke pojok layar = dia kesakitan (tiga kali dalam semenit = ngambek).',
 ].join('\n');
+/* v160: /catat dan /todo. Catatan singkat dan daftar tugas, disimpan di localStorage overlay ('iris.catat' maks 200, 'iris.todo' maks 100; teks maks 500 karakter).
+   Murni lokal: tidak dikirim ke server atau model, tidak dibaca Iris, tidak ikut ekspor. Penuh = ditolak (tidak ada yang dibuang diam-diam).
+   /catat [teks | tambah <teks> | cari <kata> | hapus <nomor...|semua ya>]  ·  /todo [teks | tambah <teks> | selesai <nomor...> | buka <nomor...> | hapus <nomor...> | bersih]
+   "tambah" memaksa menambah walau teksnya diawali kata perintah (mis. /catat tambah hapus sampah). */
+const NOTE_KEY = 'iris.catat', NOTE_MAX = 200, TODO_KEY = 'iris.todo', TODO_MAX = 100, ITEM_LEN = 500;
+function itemsLoad(key) {
+  try {
+    const a = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(a) ? a.filter((x) => x && typeof x === 'object' && typeof x.t === 'string' && x.t).map((x) => ({ t: x.t.slice(0, ITEM_LEN), at: Number(x.at) || 0, done: x.done === true })) : [];
+  } catch { return []; }
+}
+function itemsSave(key, a) { try { localStorage.setItem(key, JSON.stringify(a)); return true; } catch { return false; } }
+const itemClean = (v) => String(v).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, ITEM_LEN);
+const itemTime = (ms) => { if (!ms) return ''; const d = new Date(ms), p = (n) => String(n).padStart(2, '0'); return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+function itemNums(arg, n) {   // "2", "1 3", "2,4" -> nomor unik yang valid (1..n) + yang di luar rentang
+  const out = [], bad = [];
+  for (const x of (String(arg).match(/\d+/g) || [])) { const i = Number(x); if (i >= 1 && i <= n) { if (!out.includes(i)) out.push(i); } else bad.push(x); }
+  return { out, bad };
+}
+const itemBad = (bad) => bad.length ? ' (nomor ' + bad.join(', ') + ' tidak ada, dilewati)' : '';
+function notesCmd(arg) {
+  const a = itemsLoad(NOTE_KEY), m = arg.match(/^(\S+)\s*([\s\S]*)$/), w = m ? m[1].toLowerCase() : '', rest = m ? m[2].trim() : '';
+  const show = (idx, head) => head + '\n' + idx.map((i) => (i + 1) + '. ' + a[i].t + (a[i].at ? '  [' + itemTime(a[i].at) + ']' : '')).join('\n');
+  if (!arg) {
+    if (!a.length) return 'Belum ada catatan. Tambah dengan /catat <teks>.';
+    const idx = a.map((_, i) => i).slice(-30);
+    return show(idx, '📝 Catatan (' + (a.length > 30 ? '30 terbaru dari ' : '') + a.length + '):');
+  }
+  if (w === 'cari' || w === 'find') {
+    if (!rest) return 'Format: /catat cari <kata>';
+    const q = rest.toLowerCase(), idx = a.map((_, i) => i).filter((i) => a[i].t.toLowerCase().includes(q)).slice(0, 20);
+    return idx.length ? show(idx, '🔎 ' + idx.length + ' catatan memuat "' + rest + '":') : 'Tidak ada catatan yang memuat "' + rest + '".';
+  }
+  if (w === 'hapus' || w === 'del') {
+    if (/^semua(\s+ya)?$/i.test(rest)) {
+      if (!/\sya$/i.test(rest)) return a.length ? 'Ini menghapus ' + a.length + ' catatan. Ketik /catat hapus semua ya untuk melanjutkan.' : 'Belum ada catatan.';
+      return itemsSave(NOTE_KEY, []) ? 'Semua catatan dihapus.' : 'Gagal menyimpan (penyimpanan overlay penuh atau diblokir).';
+    }
+    const { out, bad } = itemNums(rest, a.length);
+    if (!out.length) return bad.length ? 'Nomor ' + bad.join(', ') + ' tidak ada. Lihat daftar dengan /catat.' : 'Format: /catat hapus <nomor> (boleh beberapa: 2 4) atau /catat hapus semua ya';
+    const keep = a.filter((_, i) => !out.includes(i + 1));
+    return itemsSave(NOTE_KEY, keep) ? out.length + ' catatan dihapus' + itemBad(bad) + '. Nomor sisa bergeser; cek /catat.' : 'Gagal menyimpan (penyimpanan overlay penuh atau diblokir).';
+  }
+  const text = itemClean(w === 'tambah' || w === 'add' ? rest : arg);
+  if (!text) return 'Format: /catat <teks>';
+  if (a.length >= NOTE_MAX) return 'Catatan sudah penuh (' + NOTE_MAX + '). Hapus yang lama dulu: /catat hapus <nomor>.';
+  a.push({ t: text, at: Date.now() });
+  return itemsSave(NOTE_KEY, a) ? '📝 Dicatat #' + a.length + (arg.length > ITEM_LEN ? ' (dipotong ' + ITEM_LEN + ' karakter)' : '') + '.' : 'Gagal menyimpan (penyimpanan overlay penuh atau diblokir).';
+}
+function todoCmd(arg) {
+  const a = itemsLoad(TODO_KEY), m = arg.match(/^(\S+)\s*([\s\S]*)$/), w = m ? m[1].toLowerCase() : '', rest = m ? m[2].trim() : '';
+  const saveFail = 'Gagal menyimpan (penyimpanan overlay penuh atau diblokir).';
+  if (!arg || w === 'daftar' || w === 'list') {
+    if (!a.length) return 'Daftar tugas kosong. Tambah dengan /todo <teks>.';
+    const open = a.filter((x) => !x.done).length, idx = a.map((_, i) => i), shown = idx.length > 40 ? idx.filter((i) => !a[i].done).slice(0, 40) : idx;
+    return '✅ Tugas: ' + open + ' belum, ' + (a.length - open) + ' selesai' + (shown.length < a.length ? ' (menampilkan ' + shown.length + ' yang belum selesai)' : '') + '\n' + shown.map((i) => (i + 1) + '. ' + (a[i].done ? '☑ ' : '☐ ') + a[i].t).join('\n');
+  }
+  if (w === 'selesai' || w === 'done' || w === 'centang' || w === 'beres' || w === 'buka' || w === 'undo') {
+    const val = !(w === 'buka' || w === 'undo'), { out, bad } = itemNums(rest, a.length);
+    if (!out.length) return bad.length ? 'Nomor ' + bad.join(', ') + ' tidak ada. Lihat daftar dengan /todo.' : 'Format: /todo ' + (val ? 'selesai' : 'buka') + ' <nomor> (boleh beberapa: 1 3)';
+    for (const n of out) a[n - 1].done = val;
+    if (!itemsSave(TODO_KEY, a)) return saveFail;
+    const left = a.filter((x) => !x.done).length;
+    return (val ? '☑ ' : '☐ ') + out.length + ' tugas ' + (val ? 'ditandai selesai' : 'dibuka lagi') + itemBad(bad) + '. Sisa ' + left + ' belum selesai' + (val && !left ? ' - semua beres!' : '.');
+  }
+  if (w === 'hapus' || w === 'del') {
+    const { out, bad } = itemNums(rest, a.length);
+    if (!out.length) return bad.length ? 'Nomor ' + bad.join(', ') + ' tidak ada. Lihat daftar dengan /todo.' : 'Format: /todo hapus <nomor> (boleh beberapa: 2 4)';
+    return itemsSave(TODO_KEY, a.filter((_, i) => !out.includes(i + 1))) ? out.length + ' tugas dihapus' + itemBad(bad) + '. Nomor sisa bergeser; cek /todo.' : saveFail;
+  }
+  if (w === 'bersih' || w === 'clear') {
+    const n = a.filter((x) => x.done).length;
+    if (!n) return 'Tidak ada tugas yang sudah selesai.';
+    return itemsSave(TODO_KEY, a.filter((x) => !x.done)) ? n + ' tugas selesai dibuang.' : saveFail;
+  }
+  const text = itemClean(w === 'tambah' || w === 'add' ? rest : arg);
+  if (!text) return 'Format: /todo <teks>';
+  if (a.length >= TODO_MAX) return 'Daftar tugas penuh (' + TODO_MAX + '). Buang yang selesai: /todo bersih.';
+  a.push({ t: text, at: Date.now(), done: false });
+  return itemsSave(TODO_KEY, a) ? '☐ Tugas #' + a.length + ' ditambah' + (arg.length > ITEM_LEN ? ' (dipotong ' + ITEM_LEN + ' karakter)' : '') + '. Sisa ' + a.filter((x) => !x.done).length + ' belum selesai.' : saveFail;
+}
 function slashCmd(text) {
   const m = text.match(/^\/(\w+)\s*(.*)$/s);
   if (!m) return false;
@@ -5856,6 +6448,7 @@ function slashCmd(text) {
         try { localStorage.removeItem(FOCUS_KEY); } catch { /* abaikan */ }
         logAdd('task', 'Catatan fokus dihapus.'); return true;
       }
+      if (/^(minggu|mingguan|week|weekly)$/i.test(arg)) { logAdd('task', focusWeekReport()); return true; }
       logAdd('task', focusReport()); return true;
     }
     case 'palet': case 'palette': palOpen(); return true;
@@ -5904,13 +6497,44 @@ function slashCmd(text) {
     case 'batal': timer = null; tickTimer(); say('Timer dibatalkan.', 'neutral', 2000, 'タイマー、止めたよ。'); return true;
     case 'bisu': case 'mute': toggleMute(); return true;
     case 'fokus': setQuiet(!quiet); return true;
+    case 'volume': case 'vol': case 'suara': {   // v168: /volume 60 | +10 | -10 | (kosong = lihat)
+      const m = arg.match(/^([+-]?)\s*(\d{1,3})%?$/); openChat();
+      if (!arg) { logAdd('task', '🔊 Volume suara Iris: ' + SET.vol + '%' + (muted ? ' (sedang bisu, /bisu untuk menyalakan)' : '') + '. Ubah: /volume 0-100, +10, -10'); return true; }
+      if (!m) { addStamp(logAdd('err', 'Format: /volume 0-100, /volume +10, /volume -10')); return true; }
+      SET.vol = Math.max(0, Math.min(100, m[1] ? (Number(SET.vol) || 0) + (m[1] === '-' ? -1 : 1) * Number(m[2]) : Number(m[2]))); saveSet();
+      try { gid('sVol').value = SET.vol; } catch { /* abaikan */ } if (current) current.volume = audioVol();
+      logAdd('task', '🔊 Volume ' + SET.vol + '%.'); return true;
+    }
+    case 'bersih': case 'clear': { logBody.replaceChildren(); return true; }   // v168: kosongkan panel chat (riwayat server dan memori tidak tersentuh)
+    case 'salin': case 'copy': {   // v168: salin balasan Iris terakhir
+      const m = [...logBody.querySelectorAll('.msg.iris')].pop(); openChat();
+      const t = m ? ([...m.querySelectorAll(':scope > p')].map((p) => p.textContent.trim()).filter(Boolean).join('\n\n') || m.innerText.trim()) : '';
+      if (!t) { addStamp(logAdd('err', 'Belum ada balasan Iris untuk disalin.')); return true; }
+      clipSelf = t; (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => logAdd('task', '📋 Balasan terakhir disalin (' + t.length + ' huruf).'), () => addStamp(logAdd('err', 'Gagal menyalin.'))); return true;
+    }
+    case 'ulang': case 'retry': {   // v168: kirim ulang pesan chat terakhir (tanpa lampiran)
+      if (!lastChatText) { openChat(); addStamp(logAdd('err', 'Belum ada pesan untuk diulang.')); return true; }
+      submitText(lastChatText, lastChatText); return true;
+    }
+    case 'pengaturan': case 'set': case 'settings': openPop(setPop); return true;   // v168
+    case 'muatulang': case 'reload': { say('Sebentar, aku muat ulang dulu.', 'neutral', 1500); setTimeout(() => location.reload(), 900); return true; }   // v168: muat ulang tampilan overlay (server tidak ikut)
+    case 'widget': case 'agenda': case 'cuaca': case 'lagu': case 'musik': case 'konteks': case 'tugas': case 'todo': case 'tugasku': {   // v168: perintah widget HUD diteruskan ke ctx.js
+      const ic = window.irisCtx;
+      if (ic && typeof ic.cmd === 'function') { try { if (ic.cmd(cmd === 'tugasku' ? 'todo' : cmd, arg)) return true; } catch (e) { console.warn('ctx.cmd:', e); } }
+      openChat(); addStamp(logAdd('err', '/' + cmd + ' butuh ctx.js (widget HUD) yang belum termuat. Pastikan ctx.js ada di folder overlay, lalu restart overlay.')); return true;
+    }
     case 'chrome': case 'web': case 'akun': {   // mini-browser multi-akun: main.js mengurai dan menjalankan
+      { const km = arg.match(/^ketik(?:an)?(?:\s+(nyala|on|ya|mati|off|tidak))?$/i);   // v167: saklar perintah browser tanpa garis miring
+        if (cmd !== 'akun' && km) { if (km[1]) { SET.webIntent = /^(nyala|on|ya)$/i.test(km[1]); saveSet(); }
+          openChat(); logAdd('task', 'Perintah browser tanpa "/" ' + (webIntentOn() ? 'NYALA. Contoh: youtube.com, buka github, cari harga RAM, putar lofi, tutup browser. Awalan \\ = kirim sebagai chat biasa.' : 'MATI. Nyalakan lagi: /chrome ketik nyala'));
+          webIntentPlaceholder(); return true; } }
       webLine((cmd === 'akun' ? 'akun ' : 'chrome ') + arg);   // v113: jawaban situs (r.page) ikut diteruskan ke Iris oleh webLine
       return true;
     }
     case 'tanya': case 'cari': case 'putar': webLine('chrome ' + cmd + ' ' + arg); return true;   // v113: adapter claude.ai / Google / YouTube di panel /chrome
     case 'makro': macroCmd(arg); return true;
-    case 'baju': case 'outfit': case 'ganti': {
+    case 'catat': case 'note': case 'notes': openChat(); logAdd('task', notesCmd(arg)); return true;   // v160
+    case 'baju': case 'outfit': {   // v168: alias /ganti dibuang (terlalu umum: ganti tema? mode? baju?)
       const q = arg.trim();
       if (!q) {
         openChat();
@@ -5964,9 +6588,50 @@ function slashCmd(text) {
         window.companion.sitDebug().then((txt) => logAdd('task', String(txt))).catch((e) => logAdd('err', 'Cek duduk gagal: ' + (e.message || e)));
         return true;
       }
+      const mk = a.trim().match(/^klip(?:\s+(\S+))?$/);   // v156: /duduk klip [mati|nyala]
+      if (mk) {
+        const b = (mk[1] || '').toLowerCase();
+        if (b === 'mati' || b === 'off') { SET.sitClip = false; saveSet(); }
+        else if (b === 'nyala' || b === 'on') { SET.sitClip = true; saveSet(); }
+        else if (b) { openChat(); logAdd('err', 'Format: /duduk klip [mati|nyala]'); return true; }
+        openChat();
+        logAdd('task', 'Klip duduk (' + SIT_CLIP_NAME + '.vrma): ' + (sitClipOn() ? 'nyala' : 'mati') + ' | ' + (findClip(SIT_CLIP_NAME) ? 'termuat' : findClip(SIT_CLIP_FALLBACK.name) ? 'memakai cadangan ' + SIT_CLIP_FALLBACK.name + '.vrma' : 'belum termuat (file tidak ada di assets/animations, atau VRMA belum siap)') + ' | ' + (sitHold ? 'sedang dipakai' : 'tidak sedang dipakai') + '. Ubah: /duduk klip mati|nyala.');
+        return true;
+      }
       SET.sit = (a === 'mati' || a === 'off') ? false : (a === 'nyala' || a === 'on' || a === 'sini') ? true : !SET.sit;
       saveSet(); applySit(true); gid('sSit').checked = SET.sit;
       say(SET.sit ? 'Oke, aku boleh duduk di tepi jendela. Aku hanya melihat posisi dan ukurannya.' : 'Aku tidak akan duduk di jendela lagi.', 'neutral', 4500, SET.sit ? 'うん、窓のふちに座るね。' : 'もう座らないよ。');
+      return true;
+    }
+    case 'nari': case 'tari': case 'dance': {   // v156: /nari [jumlah 1-10 | stop]: memutar klip tari_ceria (9 dtk) berulang
+      const a = String(arg || '').trim().toLowerCase();
+      if (/^(stop|berhenti|henti)$/.test(a)) { stopDance(); openChat(); logAdd('task', 'Berhenti menari.'); return true; }
+      const mm = a.match(/^musik(?:\s+(\S+))?$/);   // v157: /nari musik [nyala|mati]
+      if (mm) {
+        const b = (mm[1] || '').toLowerCase();
+        if (b === 'nyala' || b === 'on') { SET.nariMusik = true; musicLastKey = musicKey(); saveSet(); }   // lagu yang sedang jalan tidak memicu; berlaku mulai lagu berikutnya
+        else if (b === 'mati' || b === 'off') { SET.nariMusik = false; saveSet(); }
+        else if (b) { openChat(); logAdd('err', 'Format: /nari musik [nyala|mati]'); return true; }
+        const st = window.irisCtx && window.irisCtx.state, reader = !!(st && st.media && st.w && st.w.music);
+        openChat();
+        logAdd('task', 'Menari saat lagu baru: ' + (SET.nariMusik === true ? 'nyala' : 'mati') + ' | pembaca lagu: ' + (reader ? 'nyala' : 'mati (nyalakan dengan /lagu nyala)') + ' | jeda minimal ' + Math.round(MUSIC_GAP / 60) + ' menit. Iris menari sekali saat judul lagu berganti; judulnya tidak disimpan atau dikirim ke mana pun. Ubah: /nari musik nyala|mati.');
+        return true;
+      }
+      let n = 1;
+      if (a) {
+        const m = a.match(/^(\d{1,2})(?:\s*(?:x|kali))?$/);
+        n = m ? parseInt(m[1], 10) : 0;
+        if (n < 1 || n > 10) { openChat(); logAdd('err', 'Format: /nari [jumlah 1-10 | stop] (tanpa argumen = sekali).'); return true; }
+      }
+      openChat();
+      if (!vrmaOn || !findClip(DANCE_CLIP)) { logAdd('err', 'Klip ' + DANCE_CLIP + '.vrma belum termuat (cek /animasi daftar; file harus ada di assets/animations).'); return true; }
+      if (asleep) { logAdd('err', 'Iris sedang tidur: klik dia dulu.'); return true; }
+      if (quiet) { logAdd('err', 'Mode fokus sedang nyala (/fokus): Iris tidak menari.'); return true; }
+      if (sitting) { logAdd('err', 'Iris sedang duduk di jendela: angkat dia dulu, atau /duduk mati.'); return true; }
+      if (peeking || peekMode) { logAdd('err', 'Iris sedang mengintip dari tepi layar: matikan dulu (/sembunyi mati).'); return true; }
+      stopDance(); const tok = danceTok; danceLeft = n;
+      say(n > 1 ? 'Hehe, lihat ya! ' + n + ' kali.' : 'Hehe, lihat ya!', 'happy', 2800, '見ててね！', { force: true });
+      danceNext(tok);
       return true;
     }
     case 'tidur': {   // /tidur = tidur sekarang; /tidur 5-20 atau /tidur 10 = tidur otomatis di waktu acak; /tidur mati|nyala
@@ -5997,6 +6662,7 @@ function slashCmd(text) {
     case 'ubah': case 'convert': docCmd('ubah', arg); return true;
     case 'ocr': ocrCmd(arg); return true;   // v147
     case 'notulen': case 'minutes': notulenCmd(arg); return true;   // v151
+    case 'surat': case 'letter': suratCmd(arg); return true;   // v153
     case 'berkas': case 'file': case 'files': berkasCmd(arg); return true;   // v152
     case 'clip': case 'clipboard': askClipboard(); return true;
     case 'tawar': case 'offer': {
@@ -6011,9 +6677,8 @@ function slashCmd(text) {
     case 'rangkum': rangkumCmd(arg); return true;   // v81
     case 'rea': case 'reverse': reaCmd(arg); return true;   // v82
     case 'lokal': case 'local': localCmdCmd(arg); return true;
-    case 'vagen': case 'suara': voiceAgentCmd(arg); return true;
+    case 'vagen': voiceAgentCmd(arg); return true;   // v168: alias /suara dipindah ke /volume
     case 'area': case 'potong': askScreenArea(arg); return true;
-    case 'rekap': case 'recap': rekapCmd(); return true;   // v121
     case 'vv': case 'voicevox': vvCmd(arg); return true;   // v121   // v121 (/tanya sudah dipakai adapter /chrome)
     case 'layar': case 'screen':
       if (/^(area|potong|snip)\b/i.test(String(arg || '').trim())) { askScreenArea(String(arg).trim().replace(/^\S+\s*/, '')); return true; }   // v121: "/layar area <tanya>"
@@ -6039,7 +6704,7 @@ function slashCmd(text) {
     case 'funfact': case 'ff': case 'tahukah': setFun(arg); return true;
     case 'jadwal': jadwalCmd(arg); return true;   // v128
     case 'uji': ujiCmd(arg); return true;   // v129
-    case 'pagi': case 'ringkasan': pagiCmd(); return true;   // v130
+    case 'pagi': case 'ringkasan': case 'rekap': case 'recap': pagiCmd(); return true;   // v168: /rekap digabung ke /pagi   // v130
     case 'alarm': {
       const a = arg.toLowerCase();
       if (!arg) listAlarms();
@@ -6152,8 +6817,8 @@ function logExportCard(p) {
    tanpa keduanya = gambar di clipboard. Server (iris_docs.py) membuat berkasnya; main.js menyimpannya ke Downloads. Lampiran gambar maksimal 4;
    untuk lebih banyak, beri path folder. */
 let docPending = null, docTimer = 0;
-const DOC_CMD_RE = /^\/(pdf|docx|word|gabung|merge|ocr|notulen|minutes|pisah|split|rotasi|rotate|kompres|compress|pdf2img|kecilkan|resize|ubah|convert)(\s|$)/i;   // v147: /ocr ikut memakai lampiran gambar sebagai sumbernya
-const DOC_LABEL = { pdf: 'PDF', docx: 'Word', gabung: 'PDF gabungan', ocr: 'Word hasil OCR', pisah: 'PDF hasil pisah', rotasi: 'PDF hasil putar', kompres: 'PDF hasil kompres', pdf2img: 'Gambar dari PDF', kecilkan: 'Gambar yang dikecilkan', ubah: 'Gambar hasil ubah', notulen: 'Notulen' };
+const DOC_CMD_RE = /^\/(pdf|docx|word|gabung|merge|ocr|notulen|minutes|surat|pisah|split|rotasi|rotate|kompres|compress|pdf2img|kecilkan|resize|ubah|convert)(\s|$)/i;   // v147: /ocr ikut memakai lampiran gambar sebagai sumbernya
+const DOC_LABEL = { pdf: 'PDF', docx: 'Word', gabung: 'PDF gabungan', ocr: 'Word hasil OCR', pisah: 'PDF hasil pisah', rotasi: 'PDF hasil putar', kompres: 'PDF hasil kompres', pdf2img: 'Gambar dari PDF', kecilkan: 'Gambar yang dikecilkan', ubah: 'Gambar hasil ubah', notulen: 'Notulen', surat: 'Surat' };
 const PDF_TOOLS = ['pisah', 'rotasi', 'kompres', 'pdf2img'];
 const IMG_TOOLS = ['kecilkan', 'ubah'];   // v150: alat gambar (sumber seperti /pdf: lampiran, path, folder, clipboard)   // v149: alat PDF kecil (satu PDF masuk, satu berkas keluar)
 function docParse(arg) {
@@ -6410,6 +7075,7 @@ function berkasCmd(arg) {
   if (!o.words.length && !o.exts.length) { addStamp(logAdd('iris', 'Cari apa? Contoh: /berkas laporan pajak, /berkas .pdf kontrak, /berkas rapat .mp3 di "D:\\rekaman", /berkas foto maks 30. (Itu nama file; untuk Google pakai /cari.)')); return; }
   send({ type: 'find_files', query: o.words.join(' '), exts: o.exts, folder: o.folder || undefined, limit: o.limit, sort: o.sort });
 }
+const FOUND_IMG_RE = /^(jpe?g|png|webp|bmp|gif|tiff?)$/i;   // v154: gambar yang boleh langsung ke /pdf dan /kecilkan dari hasil /berkas
 function fmtBytes(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
 function attachFoundFile(f, btn) {
   const kind = ATTACH_KINDS[f.ext] || '';
@@ -6439,6 +7105,14 @@ function onFindFiles(m) {
     mk('Tampilkan', () => { try { window.companion.revealFile(f.path); } catch { /* abaikan */ } });
     if (ATTACH_KINDS[f.ext] && ATTACH_KINDS[f.ext] !== 'image') mk('Lampirkan', (b) => attachFoundFile(f, b));
     mk('Salin path', (b) => copyText('"' + f.path + '"', b));
+    // v154 (by: KangJiho): aksi langsung dari hasil, tanpa Lampirkan atau Salin path. Path diapit tanda kutip; nama dengan tanda kutip (tidak sah di Windows) dilewati.
+    if (!/["\u0000-\u001f]/.test(f.path)) {
+      const q = '"' + f.path + '"', kind = ATTACH_KINDS[f.ext] || '', isImg = FOUND_IMG_RE.test(String(f.ext || ''));
+      if (kind === 'doc' || kind === 'text') mk('Rangkum', () => rangkumCmd(q));
+      if (kind === 'audio' || kind === 'video') mk('Notulen', () => notulenCmd(q));
+      if (f.ext === 'pdf') { mk('Kompres', () => docCmd('kompres', q)); mk('Ke gambar', () => docCmd('pdf2img', q)); }
+      if (isImg) { mk('Ke PDF', () => docCmd('pdf', q)); mk('Kecilkan', () => docCmd('kecilkan', q)); }
+    }
     row.append(nm, meta, bar); d.appendChild(row);
   }
   if (m.truncated) { const w = document.createElement('div'); w.textContent = 'Pencarian berhenti di batas waktu / jumlah entri. Persempit dengan di "folder" atau tambah kata kunci.'; d.appendChild(w); }
@@ -6502,6 +7176,140 @@ async function notulenCmd(arg) {
     addStamp(logAdd('err', 'Pembuatan notulen terlalu lama (lebih dari 60 menit). Cek terminal server.'));
   }, 3600000);
   send({ type: 'notulen', items, title: o.title || undefined, date: o.date || undefined, peserta: o.peserta.length ? o.peserta : undefined, transcript: o.transcript || undefined, name: o.name || undefined });
+}
+/* ---- v153 (by: KangJiho): /surat  surat resmi dari isian jadi Word ----
+   /surat <jenis> kepada "x" isi "paragraf 1 | paragraf 2" [perihal|nomor|tanggal|kota|instansi|alamat|lampiran|tempat|pembuka|rincian|tutup|jabatan|ttd|tembusan|berkas "x"]
+   Jenis: permohonan, izin, undangan, pengantar (menentukan perihal bawaan dan kalimat penutup). Tanpa model, tanpa jaringan: server (handle_surat) hanya menyusun .docx
+   yang bisa diedit; hasil lewat jalur make_doc_result ke Downloads. Tanggal bawaan = hari ini. "|" memisah paragraf (isi), baris (kepada, tembusan), atau "Label: nilai" (rincian). */
+const SURAT_JENIS = ['permohonan', 'izin', 'undangan', 'pengantar'];
+const SURAT_KEY = { kepada: 'kepada', yth: 'kepada', isi: 'isi', perihal: 'perihal', hal: 'perihal', nomor: 'nomor', tanggal: 'tanggal', kota: 'kota', instansi: 'instansi', kop: 'instansi',
+  alamat: 'alamat', lampiran: 'lampiran', tempat: 'tempat', di: 'tempat', pembuka: 'pembuka', rincian: 'rincian', tutup: 'tutup', jabatan: 'jabatan', ttd: 'ttd', tembusan: 'tembusan', berkas: 'name' };
+function suratParse(arg) {
+  const o = { jenis: '', f: {}, name: '', out: 'docx', outSet: false, sets: {}, bad: '' };
+  const toks = [];
+  String(arg || '').replace(/"([^"]*)"|\u201c([^\u201d]*)\u201d|(\S+)/g, (m, a, b, c) => { toks.push({ q: a !== undefined || b !== undefined, v: a !== undefined ? a : b !== undefined ? b : c }); return m; });
+  let want = '', setKey = '';
+  for (const t of toks) {
+    if (want === 'setkey') {   // v155: set <kunci> "nilai" = isi penampung {kunci} milik template
+      const k = t.v.toLowerCase();
+      if (t.q || !/^[a-z0-9_-]{1,20}$/.test(k) || k === '__proto__') { o.bad = 'set ' + t.v.slice(0, 20) + ' (kunci: huruf kecil, angka, - atau _, maks 20)'; break; }
+      setKey = k; want = 'setval'; continue;
+    }
+    if (want === 'setval') { o.sets[setKey] = t.v.slice(0, 500); want = ''; continue; }
+    if (want) { if (want === 'name') o.name = t.v.slice(0, 80); else o.f[want] = t.v; want = ''; continue; }
+    const w = t.v.toLowerCase();
+    if (!t.q && !o.jenis && SURAT_JENIS.includes(w)) { o.jenis = w; continue; }
+    if (!t.q && (w === 'pdf' || w === 'word' || w === 'docx')) { o.out = w === 'pdf' ? 'pdf' : 'docx'; o.outSet = true; continue; }
+    if (!t.q && w === 'set') { want = 'setkey'; continue; }   // v155   // v154: keluaran PDF (butuh reportlab di server) atau Word (bawaan)
+    if (!t.q && SURAT_KEY[w]) { want = SURAT_KEY[w]; continue; }
+    o.bad = t.v.slice(0, 40); break;
+  }
+  if (want && !o.bad) o.bad = (want === 'setkey' ? 'set' : want === 'setval' ? 'set ' + setKey : want) + ' (nilainya belum diberi)';
+  return o;
+}
+function suratCmd(arg) {
+  const sm = String(arg || '').trim().match(/^(simpan|pakai|template|templat|daftar|hapus)(?:\s+([\s\S]*))?$/i);
+  if (sm) { suratTplCmd(sm[1].toLowerCase(), sm[2] || ''); return; }   // v155
+  const o = suratParse(arg);
+  openChat();
+  if (o.bad) { addStamp(logAdd('err', 'Tidak dikenali: "' + o.bad + '". Nilai harus dalam tanda kutip. Ketik /surat saja untuk contoh.')); return; }
+  if (!o.jenis || !o.f.kepada) {
+    addStamp(logAdd('iris', SURAT_HINT));
+    return;
+  }
+  suratRun(o);
+}
+function suratRun(o) {
+  if (docPending) { showError('Pembuatan dokumen atau OCR sebelumnya masih berjalan.'); return; }
+  if (!ws || ws.readyState !== WebSocket.OPEN) { showError('Belum tersambung ke server Iris.'); return; }
+  openChat();
+  docPending = logAdd('iris', 'Menyusun surat ' + o.jenis + (o.out === 'pdf' ? ' (PDF)' : '') + '… (beberapa detik)');
+  docTimer = setTimeout(() => {
+    docTimer = 0;
+    if (!docPending) return;
+    docPending.remove(); docPending = null;
+    addStamp(logAdd('err', 'Pembuatan surat terlalu lama. Cek terminal server.'));
+  }, 60000);
+  send({ type: 'surat', jenis: o.jenis, f: o.f, name: o.name || undefined, out: o.out === 'pdf' ? 'pdf' : undefined });
+}
+/* ---- v155 (by: KangJiho): template surat tersimpan ----
+   /surat simpan <nama> <jenis> [isian...] [pdf]     simpan isian (kop, kota, jabatan, ttd, tembusan, isi dst.) sebagai template; boleh memakai penampung {kunci} di nilai mana pun
+   /surat pakai <nama> [isian...] [set <kunci> "nilai" ...] [pdf|word]    buat surat dari template; isian baru menimpa isian template, set mengisi penampung
+   /surat template (alias daftar)   daftar template;  /surat hapus <nama>
+   Disimpan di localStorage overlay (iris.suratTpl, maks 20), seperti macro; server tidak ikut campur: yang dikirim tetap pesan 'surat' biasa. */
+const SURAT_TPL_KEY = 'iris.suratTpl', SURAT_TPL_MAX = 20, SURAT_TPL_BAD = ['__proto__', 'constructor', 'prototype'];
+const SURAT_FIELDS = Object.keys(SURAT_KEY).map((k) => SURAT_KEY[k]).filter((v, i, ar) => v !== 'name' && ar.indexOf(v) === i);
+const SURAT_HINT = 'Jenis surat: ' + SURAT_JENIS.join(', ') + '.\nContoh: /surat permohonan kepada "Kepala BPDAS Serayu Opak Progo" perihal "Permohonan Bibit" nomor "008/KKNT-UDB/XII/2026" kota "Gunungkidul" instansi "KKNT UDB Kelompok 19" isi "Kami mengajukan bibit Tabebuya dan alpukat masing-masing 400 batang. | Bibit akan ditanam di Mulusan." jabatan "Ketua KKN" ttd "Nama Ketua"\nUndangan boleh memakai rincian "Hari/tanggal: Senin, 15 Desember 2026 | Waktu: 09.00 WIB | Tempat: Balai Kalurahan". Tanpa tanggal, dipakai tanggal hari ini. Tambah kata pdf untuk PDF.\nTemplate: /surat simpan <nama> <jenis> ...isian (boleh berisi {penampung}), /surat pakai <nama> set penampung "nilai", /surat template, /surat hapus <nama>.';
+function suratTplLoad() {
+  let m = {};
+  try { m = JSON.parse(localStorage.getItem(SURAT_TPL_KEY) || '{}'); } catch { m = {}; }
+  const out = {};
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return out;
+  for (const k of Object.keys(m)) {
+    const t = m[k];
+    if (!/^[a-z0-9_-]{1,20}$/.test(k) || SURAT_TPL_BAD.includes(k) || !t || typeof t !== 'object' || !SURAT_JENIS.includes(t.jenis)) continue;
+    const f = {};
+    for (const key of SURAT_FIELDS) if (t.f && typeof t.f[key] === 'string' && t.f[key]) f[key] = t.f[key].slice(0, 3000);
+    out[k] = { jenis: t.jenis, f, out: t.out === 'pdf' ? 'pdf' : 'docx' };
+  }
+  return out;
+}
+function suratTplSave(m) { try { localStorage.setItem(SURAT_TPL_KEY, JSON.stringify(m)); return true; } catch { return false; } }
+const SURAT_PH_RE = /\{([A-Za-z0-9_-]{1,20})\}/g;
+function suratTplHolders(f) {
+  const s = new Set();
+  for (const v of Object.values(f)) String(v).replace(SURAT_PH_RE, (m, k) => { s.add(k.toLowerCase()); return m; });
+  return [...s];
+}
+function suratTplCmd(sub, rest) {
+  openChat();
+  const say = (t) => addStamp(logAdd('iris', t)), err = (t) => addStamp(logAdd('err', t));
+  const T = suratTplLoad();
+  if (sub === 'daftar' || sub === 'template' || sub === 'templat') {
+    const names = Object.keys(T);
+    if (!names.length) { say('Belum ada template surat. Simpan dulu, mis.: /surat simpan izin-kkn izin instansi "KKNT UDB Kelompok 19" kota "Gunungkidul" jabatan "Ketua KKN" ttd "Nama Ketua" isi "Kami memohon izin {keperluan}."'); return; }
+    say('Template surat (' + names.length + '/' + SURAT_TPL_MAX + '):\n' + names.map((n) => '• ' + n + ' (' + T[n].jenis + (T[n].out === 'pdf' ? ', PDF' : '') + ')' + (suratTplHolders(T[n].f).length ? ', penampung: ' + suratTplHolders(T[n].f).map((k) => '{' + k + '}').join(' ') : '')).join('\n'));
+    return;
+  }
+  const m = String(rest || '').trim().match(/^([A-Za-z0-9_-]{1,20})(?:\s+([\s\S]*))?$/);
+  if (!m) { err('Format: /surat ' + sub + ' <nama> (nama: huruf, angka, - atau _, maks 20).'); return; }
+  const name = m[1].toLowerCase(), more = m[2] || '';
+  if (SURAT_TPL_BAD.includes(name)) { err('Nama template itu tidak boleh dipakai.'); return; }
+  if (sub === 'hapus') {
+    if (!Object.prototype.hasOwnProperty.call(T, name)) { err('Template "' + name + '" tidak ada. Ketik /surat template.'); return; }
+    delete T[name]; suratTplSave(T); say('Template "' + name + '" dihapus.'); return;
+  }
+  const o = suratParse(more);
+  if (o.bad) { err('Tidak dikenali: "' + o.bad + '". Nilai harus dalam tanda kutip.'); return; }
+  if (sub === 'simpan') {
+    if (!o.jenis) { err('Jenis surat belum disebut (' + SURAT_JENIS.join(', ') + '): /surat simpan ' + name + ' izin ...'); return; }
+    if (Object.keys(o.sets).length) { err('"set" hanya untuk /surat pakai. Di template, tulis penampung langsung di nilai: isi "Kami memohon izin {keperluan}."'); return; }
+    if (o.name) delete o.f.name;
+    if (!Object.keys(o.f).length) { err('Template kosong. Beri minimal satu isian (kop, kota, jabatan, ttd, isi ...).'); return; }
+    if (!Object.prototype.hasOwnProperty.call(T, name) && Object.keys(T).length >= SURAT_TPL_MAX) { err('Template sudah ' + SURAT_TPL_MAX + '. Hapus dulu satu: /surat hapus <nama>.'); return; }
+    T[name] = { jenis: o.jenis, f: o.f, out: o.out === 'pdf' ? 'pdf' : 'docx' };
+    if (!suratTplSave(T)) { err('Gagal menyimpan template (penyimpanan overlay penuh atau ditolak).'); return; }
+    const ph = suratTplHolders(o.f);
+    say('Template "' + name + '" (' + o.jenis + ') disimpan: ' + Object.keys(o.f).join(', ') + '.' + (ph.length ? ' Penampung: ' + ph.map((k) => '{' + k + '}').join(' ') + '. Pakai: /surat pakai ' + name + ' ' + ph.map((k) => 'set ' + k + ' "..."').join(' ') : ' Pakai: /surat pakai ' + name + ' kepada "..." isi "..."'));
+    return;
+  }
+  if (sub === 'pakai') {
+    if (!Object.prototype.hasOwnProperty.call(T, name)) { err('Template "' + name + '" tidak ada. Ketik /surat template.'); return; }
+    const tpl = T[name];
+    const f = Object.assign({}, tpl.f, o.f);
+    const miss = new Set();
+    for (const k of Object.keys(f)) {
+      f[k] = String(f[k]).replace(SURAT_PH_RE, (all, key) => {
+        const v = o.sets[key.toLowerCase()];
+        if (v === undefined) { miss.add(key.toLowerCase()); return all; }
+        return v;
+      });
+    }
+    if (miss.size) { err('Penampung belum diisi: ' + [...miss].map((k) => '{' + k + '}').join(' ') + '. Tambahkan: ' + [...miss].map((k) => 'set ' + k + ' "..."').join(' ')); return; }
+    const jenis = o.jenis || tpl.jenis;
+    if (!f.kepada) { err('Template "' + name + '" belum punya tujuan. Tambahkan: kepada "..."'); return; }
+    suratRun({ jenis, f, name: o.name, out: o.outSet ? o.out : tpl.out });
+  }
 }
 /* ---- v147 (by: KangJiho): /ocr  foto atau tangkapan layar jadi teks (atau Word yang bisa diedit) ----
    /ocr [word] [id|en|ja] [baris] [nama "x"] [judul "x"] ["folder atau file" ...]
@@ -6765,6 +7573,7 @@ function palBuild() {
   for (const [id, label] of PAL_ACTS) all.push({ k: 'aksi', ic: id, n: label, d: '', run: () => palAct(id), key: label + ' ' + id });
   all.push({ k: 'aksi', ic: 'sys', n: 'Monitor sistem', d: 'FPS, CPU, dan RAM langsung', run: () => { sysSetMode(''); sysToggle(); }, key: 'monitor sistem cpu ram fps' });
   all.push({ k: 'aksi', ic: 'sys', n: 'Tampilkan FPS', d: 'frame per detik', run: () => fpsCmd(), key: 'fps frame rate kecepatan render' });
+  all.push({ k: 'aksi', ic: 'cmd', n: 'Menari', d: 'Iris menari sekali (/nari 3 = tiga kali)', run: () => { slashCmd('/nari'); }, key: 'nari tari dance menari' });
   all.push({ k: 'aksi', ic: 'cmd', n: 'Cek gerakan', d: 'daftar gerakan prosedural (kepala, mata, bahu)', run: () => { openChat(); logAdd('task', gestReport()); }, key: 'gerakan gesture prosedural lengan' });
   all.push({ k: 'aksi', ic: 'cmd', n: 'Cek animasi', d: 'daftar klip VRMA, klik untuk memutar', run: () => animToggle(), key: 'animasi klip vrma gerakan cek tes' });
   all.push({ k: 'aksi', ic: 'aura', n: 'Aura karakter nyala / mati', d: 'partikel dan cahaya tepi', run: () => { SET.aura = SET.aura === false; saveSet(); }, key: 'aura partikel cahaya' });
@@ -6819,8 +7628,15 @@ function palRunCmd(c) {
   input.focus();
   if (!c.args) input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));   // tanpa argumen = langsung jalan; ada argumen = tinggal dilengkapi
 }
-function palOpen() { try { closePops(); } catch { /* abaikan */ } document.body.classList.add('palopen'); hudSoon(); palEl.classList.add('open'); palPlace(); palIn.value = ''; palSel = 0; palFilter = 'all'; document.querySelectorAll('#palTabs button').forEach((b) => b.classList.toggle('on', b.dataset.f === 'all')); palBuild(); palList.scrollTop = 0; setTimeout(() => palIn.focus(), 0); try { window.companion.setIgnoreMouse(false); } catch { /* abaikan */ } }
-function palClose() { palEl.classList.remove('open'); document.body.classList.remove('palopen', 'paloverlap'); hudSoon(); }
+function palFit() {   // v184: ruang kanan / kiri karakter terlalu sempit (menu radial terbuka) -> tutup menu supaya isi palet tidak terpotong
+  try {
+    const w = parseFloat(palEl.style.getPropertyValue('--pal-w')) || 0;
+    if (w < 300 && menuEl.classList.contains('open')) { menuEl.classList.remove('open'); palPlace(); }
+  } catch { /* abaikan */ }
+}
+function palOpen() { document.body.classList.add('palopen');   // v179: palet hidup berdampingan dengan menu / popover (dulu closePops() di sini)
+  hudSoon(); palEl.classList.add('open'); palPlace(); palFit(); palVisRefresh(); palIn.value = ''; palSel = 0; palFilter = 'all'; document.querySelectorAll('#palTabs button').forEach((b) => b.classList.toggle('on', b.dataset.f === 'all')); palBuild(); palList.scrollTop = 0; setTimeout(() => palIn.focus(), 0); try { window.companion.setIgnoreMouse(false); } catch { /* abaikan */ } }
+function palClose() { palEl.classList.remove('open'); document.body.classList.remove('palopen', 'paloverlap', 'palhiderail'); hudSoon(); }
 function palRun(i) { const it = palItems[i]; if (!it) return; palClose(); try { it.run(); } catch (e) { console.warn('palet:', e); } }
 palIn.addEventListener('input', () => { palSel = 0; palBuild(); });
 palIn.addEventListener('keydown', (e) => {
@@ -6831,7 +7647,14 @@ palIn.addEventListener('keydown', (e) => {
   else if (e.key === 'Tab') { e.preventDefault(); const fs = ['all', 'aksi', 'perintah']; palSetFilter(fs[(fs.indexOf(palFilter) + (e.shiftKey ? 2 : 1)) % 3]); }
   else if (e.key === 'Enter') { e.preventDefault(); if (palItems.length) palRun(palSel); else if (palIn.value.trim()) { const t = palIn.value.trim(); palClose(); input.value = t; input.focus(); input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); } }
 });
-document.addEventListener('mousedown', (e) => { if (palEl.classList.contains('open') && !e.target.closest('#palBox')) palClose(); });
+const PAL_KEEP = '#palBox, #menu, #setPop, #timerPop, #outfitPop, #clipPop, #animPanel, #sysHud, #cxRail, #cxPop, #barWrap, #webbar, #imgView';   // v179: klik di panel ini tidak menutup palet
+document.addEventListener('mousedown', (e) => {   // v179b: klik di elemen overlay mana pun (karakter, dock, tombol menu, bar, log, bubble...) TIDAK menutup palet; tutup lewat Esc / Ctrl+K / klik area kosong
+  if (!palEl.classList.contains('open')) return;
+  const t = e.target; if (!t || !t.closest) return;
+  if (t.closest(PAL_KEEP + ', #dock')) return;
+  const ia = t.closest('.interactive'); if (ia && ia.id !== 'palette') return;
+  palClose();
+});
 document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); palEl.classList.contains('open') ? palClose() : palOpen(); } });
 
 // ---- System Monitor: kartu kecil CPU / RAM dengan grafik garis. Data dari main.js ('sys-stats': hanya angka agregat, tanpa nama proses atau isi layar). ----
@@ -6948,31 +7771,67 @@ setInterval(hudSoon, 800);   // jaring pengaman: jendela dipindah / diubah ukura
 { const _st = sysToggle; sysToggle = function (f) { _st(f); hudSoon(); }; }
 
 // ---- v105b: palet tidak boleh menutupi karakter / panel /chrome: cari area kosong ----
+// v187: panel /chrome di KANAN karakter adalah view native (selalu di atas HTML): menutupi palet Ctrl+K dan kartu widget. Hitung kotaknya supaya keduanya bisa menghindar.
+function webRightRect() {
+  try {
+    if (!webSt || !webSt.open || webSt.closing || !gid('root').classList.contains('webright')) return null;
+    const wb = gid('webbar'), b = (wb && wb.classList.contains('show')) ? wb.getBoundingClientRect() : null;
+    if (b && b.width > 2) return { left: b.left, right: b.right, top: b.top };
+    const wh = Math.max(200, Math.min(webSt.h || 520, window.innerHeight - 64));
+    return { left: 440, right: 440 + (webSt.w || 420), top: window.innerHeight - 12 - wh - 34 };
+  } catch { return null; }
+}
+function railDodge() {   // kartu widget (#cxRail) ikut tertutup panel /chrome di kanan: geser ke kanan panel kalau ada ruang (properti translate, tidak mengganggu posisi dari ctx.js)
+  try {
+    const rail = gid('cxRail'); if (!rail) return;
+    if (rail.style.translate) rail.style.translate = '';
+    const wr = webRightRect(); if (!wr) return;
+    const rr = rail.getBoundingClientRect(), cs = getComputedStyle(rail);
+    if (rr.width < 2 || rr.height < 2 || cs.display === 'none') return;
+    if (rr.right > wr.left && rr.left < wr.right && rr.bottom > wr.top) {
+      const lim = Math.min(window.innerWidth, (palVis && palVis.right) || window.innerWidth) - 8, dx = wr.right + 10 - rr.left;
+      if (rr.right + dx <= lim) rail.style.translate = Math.round(dx) + 'px 0';
+    }
+  } catch { /* abaikan */ }
+}
+let palVis = null;   // v184: {left, top, right, bottom} bagian jendela yang terlihat (dari main.js)
+function palVisRefresh() { try { window.companion.winVis().then((v) => { if (v && typeof v.right === 'number') palVis = v; }).catch(() => {}); } catch { /* abaikan */ } }
 function palPlace() {
+  railDodge();
   if (!palEl.classList.contains('open')) return;
-  const W = window.innerWidth, H = window.innerHeight, M = 14;
+  const M = 14;
+  let W = window.innerWidth, H = window.innerHeight, visL = 0, visT = 0;
+  // v172: jendela overlay boleh menggantung di luar layar (RIGHT_PAD 200 px di kanan, ruang kiri karakter di kiri). Palet harus muat di bagian jendela yang TERLIHAT (area kerja layar), bukan seluruh innerWidth,
+  // kalau tidak palet "tembus" ke luar layar saat karakter dekat tepi kanan / kiri.
+  try {
+    if (palVis && palVis.right - palVis.left > 320) {   // v184: sumber utama = main.js (win-vis); screenX/screenY tidak andal di jendela transparan + layar berskala
+      visL = Math.max(0, palVis.left); visT = Math.max(0, palVis.top);
+      W = Math.min(W, palVis.right); if (palVis.bottom > 240) H = Math.min(H, palVis.bottom);
+    } else {
+    const sc = window.screen, ox = window.screenX || 0, oy = window.screenY || 0;
+    const aL = typeof sc.availLeft === 'number' ? sc.availLeft : 0, aT = typeof sc.availTop === 'number' ? sc.availTop : 0;
+    const vr = aL + sc.availWidth - ox, vb = aT + sc.availHeight - oy;
+    visL = Math.max(0, aL - ox);
+    visT = Math.max(0, aT - oy);   // jendela menggantung di atas tepi layar: palet harus mulai dari bagian yang terlihat
+    if (vr - visL > 320) W = Math.min(W, vr);
+    if (vb > 240) H = Math.min(H, vb);
+    }
+  } catch { /* pakai ukuran jendela penuh */ }
   const webx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--webx')) || 0;
-  const L = webx + M;
+  const L = Math.max(webx, visL) + M;
   const cr = charBox.getBoundingClientRect();
   const headX = cr.right - 152; let bodyL = headX - 100, bodyR = headX + 100;   // badan karakter kira-kira selebar 200px
-  let headTop = cr.top + bubbleOver - 4;
   const br = (bubble.classList.contains('show') && bubble.getBoundingClientRect().width > 2) ? bubble.getBoundingClientRect() : null;   // v106: bubble juga penghalang
-  if (br) { bodyL = Math.min(bodyL, br.left); bodyR = Math.max(bodyR, br.right); headTop = Math.min(headTop, br.top - 4); }
-  let x, y = M, w, h = H - 2 * M;
-  const wantW = 500;
-  const leftW = bodyL - 12 - L, rightW = (W - M) - (bodyR + 12);
-  const aboveH = headTop - 12 - M;
-  if (leftW >= 320) { w = Math.min(wantW, leftW); x = L; }                      // 1) di kiri karakter
-  else if (rightW >= 320) { w = Math.min(wantW, rightW); x = W - M - w; }       // 2) di kanan karakter
-  else if (aboveH >= 240) {                                                      // 3) di atas kepala
-    w = Math.min(wantW, W - L - M); x = Math.max(L, Math.min(W - M - w, headX - w / 2)); h = aboveH;
-  } else {                                                                       // 4) ruang sempit: sisi terlapang, kecilkan
-    const useLeft = leftW >= rightW;
-    w = Math.max(240, Math.min(wantW, useLeft ? leftW : rightW)); x = useLeft ? L : W - M - w;
+  for (const pe of [menuEl, setPop, timerPop, gid('outfitPop'), gid('clipPop'), gid('animPanel')]) {   // v179: popover yang terbuka jadi penghalang juga
+    if (!pe || !pe.classList.contains('open')) continue;
+    const pr = pe.getBoundingClientRect(); if (pr.width < 2 || pr.height < 2) continue;
+    if (menuEl === pe && menuEl.classList.contains('mind')) { pe.querySelectorAll('.mi, .tlsub').forEach((c) => { const r = c.getBoundingClientRect(); if (r.width < 2) return; if (r.left + r.width / 2 < headX) bodyL = Math.min(bodyL, r.left); else bodyR = Math.max(bodyR, r.right); }); continue; }
+    if (pr.left + pr.width / 2 < headX) bodyL = Math.min(bodyL, pr.left); else bodyR = Math.max(bodyR, pr.right);
   }
-  x = Math.max(M, Math.min(x, W - M - w));
-  // v107: palet tidak boleh menutupi bar input (tombol mic / kamera / chat / kirim) dan pil status di atasnya.
-  // Bila palet sejajar secara horizontal dengan bar, tingginya dipotong sampai tepat di atas bar (isi palet tetap bisa di-scroll).
+  const wantW = 500;
+  // Kartu widget (#cxRail) ada di tepi kiri: palet di kiri harus mulai SETELAH kartu itu, bukan menimpanya.
+  const railEl = gid('cxRail'); let railR = null;
+  if (railEl) { const rr = railEl.getBoundingClientRect(), rs = getComputedStyle(railEl); const hid = document.body.classList.contains('palhiderail'); if (rr.width > 2 && rr.height > 2 && rs.display !== 'none' && (hid || (rs.visibility !== 'hidden' && parseFloat(rs.opacity) > 0.05))) railR = rr; }   // hid: kartu sedang kita sembunyikan sendiri; tetap dihitung supaya tidak berkedip (hilang, muncul, hilang)
   let barTop = Infinity, barL = Infinity, barR = -Infinity;
   if (gid('barWrap') && gid('barWrap').classList.contains('show')) {
     for (const id of ['bar', 'conn', 'webpill', 'status', 'attach']) {
@@ -6982,7 +7841,72 @@ function palPlace() {
       barTop = Math.min(barTop, r.top); barL = Math.min(barL, r.left); barR = Math.max(barR, r.right);
     }
   }
-  if (barTop < Infinity && x < barR + 6 && x + w > barL - 6) h = Math.min(h, barTop - 8 - y);
+  // v193: dua percobaan tata letak. (1) badan karakter + bubble sebagai penghalang (aturan v106), (2) tanpa bubble: bubble hanya sementara dan bisa disembunyikan sementara (paloverlap),
+  // sedangkan palet dipakai lama. Kalau percobaan (1) hanya menyisakan ruang sempit / pendek (mis. terjepit antara kartu widget dan bar input, footer tertimpa bar), dipakai percobaan (2) bila lebih lega.
+  const solve = (bodyL, bodyR) => {
+    let x, y = visT + M, w, h = H - y - M;
+    const leftStart = railR ? Math.max(L, railR.right + 10) : L;
+    const leftW = bodyL - 12 - leftStart, rightW = (W - M) - (bodyR + 12);
+    // Prioritas: karakter TIDAK BOLEH tertutup; kartu widget boleh minggir sementara (palhiderail) kalau perlu.
+    // 1) kanan karakter, 2) kiri karakter setelah kartu widget, 3) kiri karakter dengan kartu widget disembunyikan, 4) sisi terlapang dikecilkan (min 160px). Tidak pernah di atas kepala.
+    const leftFull = bodyL - 12 - L;
+    const sideW = Math.max(rightW, leftW);   // lebar terbaik yang TIDAK menimpa karakter maupun kartu widget
+    if (rightW >= 320) { w = Math.min(wantW, rightW); x = W - M - w; }
+    else if (leftW >= 320) { w = Math.min(wantW, leftW); x = leftStart; }
+    else if (sideW >= 160) {   // sempit tapi muat: kecilkan palet, kartu widget tetap tampil
+      const useRight = rightW >= leftW;
+      w = Math.min(wantW, sideW); x = useRight ? W - M - w : leftStart;
+    } else {                   // benar-benar tidak muat: kartu widget minggir sementara (palhiderail), palet di kiri karakter
+      w = Math.max(160, Math.min(wantW, leftFull)); x = L;
+    }
+    x = Math.max(visL + M, Math.min(x, W - M - w));
+    h = Math.min(h, 440);   // palet tidak perlu setinggi jendela: isinya (109 item) tetap bisa di-scroll
+    // v185: kartu widget HUD (#cxRail) tidak selalu di tepi kiri; kalau ia ada di bawah palet, geser palet ke atas / bawah kartu, bukan menimpanya.
+    // v193: hanya kalau sisi itu cukup lega (>= 260 px); kalau tidak, palet tetap tinggi dan kartu widget yang minggir sementara (palhiderail), bukan palet terjepit pendek.
+    if (railR && x < railR.right + 6 && x + w > railR.left - 6 && y < railR.bottom + 6 && y + h > railR.top - 6) {
+      // v196: 'below' dulu dihitung sampai dasar jendela, padahal bar input / FPS di bawahnya memotong palet (v107). Palet didorong ke bawah kartu widget lalu tinggal ~200 px (daftar hilang).
+      // Sekarang batas bawah memperhitungkan bar input; kalau ruang di bawah / atas kartu tidak cukup lega, palet tetap di atas dan kartu widget yang minggir (palhiderail).
+      const botLim = (barTop < Infinity && x < barR + 6 && x + w > barL - 6) ? Math.min(H - M, barTop - 8) : (H - M);
+      const above = railR.top - 8 - y, belowY = railR.bottom + 8, below = botLim - belowY;
+      if (above >= 400) h = above;   // v186: pilih sisi yang lebih lega, supaya daftar palet tidak tinggal satu baris
+      else if (below >= above && below >= 260) { y = belowY; h = Math.min(440, below); }
+      else if (above >= 260) h = above;
+    }
+    // v187: panel /chrome di kanan menutupi palet (view native selalu di atas): palet pindah ke atas panel, atau ke kanannya kalau atas terlalu sempit
+    { const wr = webRightRect();
+      if (wr && x < wr.right + 6 && x + w > wr.left - 6 && y + h > wr.top - 6) {
+        const above = wr.top - 8 - y, rightW2 = (W - M) - (wr.right + 10);
+        if (above >= 200) h = Math.min(h, above);
+        else if (rightW2 >= 240) { w = Math.min(w, rightW2); x = W - M - w; }
+        else h = Math.max(160, above);
+      } }
+    // v107: palet tidak boleh menutupi bar input (tombol mic / kamera / chat / kirim) dan pil status di atasnya: tinggi dipotong sampai tepat di atas bar (isi tetap bisa di-scroll).
+    if (barTop < Infinity && x < barR + 6 && x + w > barL - 6) h = Math.min(h, barTop - 8 - y);
+    return { x, y, w, h };
+  };
+  const bL1 = bodyL, bR1 = bodyR;   // badan karakter + popover terbuka
+  const bL2 = br ? Math.min(bodyL, br.left) : bodyL, bR2 = br ? Math.max(bodyR, br.right) : bodyR;   // ditambah bubble
+  let S = solve(bL2, bR2);
+  if (br && (S.h < 300 || S.w < 240)) {
+    const S2 = solve(bL1, bR1);
+    if (Math.min(S2.w, 420) * Math.max(S2.h, 0) > Math.min(S.w, 420) * Math.max(S.h, 0) * 1.25) S = S2;
+  }
+  let { x, y, w, h } = S;
+  // v193: tetap ada tinggi minimum 160 px. Kalau di atas bar input tidak cukup, palet naik (bukan turun menimpa bar).
+  if (barTop < Infinity && x < barR + 6 && x + w > barL - 6 && barTop - 8 - y < 160) { y = Math.max(visT + M, barTop - 8 - 160); h = 160; }
+  /* v194: jendela terlalu sempit sehingga palet terpaksa di kiri karakter dan menimpa kartu peta pikiran / popover yang masih terbuka (mereka tidak menutup sendiri
+     selama palet terbuka, lihat closePopsAuto). Palet punya prioritas: kalau benar-benar bertabrakan, popover ditutup lalu palet ditata ulang tanpa penghalang itu. */
+  if (!palPlace._redo) {
+    const px2 = x + w, py2 = y + Math.max(160, h);
+    let clash = false;
+    for (const pe of [menuEl, setPop, timerPop, gid('outfitPop'), gid('clipPop')]) {
+      if (!pe || !pe.classList.contains('open')) continue;
+      const rects = (pe === menuEl && pe.classList.contains('mind')) ? Array.from(pe.querySelectorAll('.mi, .tlgrp')).map((c) => c.getBoundingClientRect()) : [pe.getBoundingClientRect()];
+      if (rects.some((r) => r.width > 2 && r.height > 2 && x < r.right + 4 && px2 > r.left - 4 && y < r.bottom + 4 && py2 > r.top - 4)) { clash = true; break; }
+    }
+    if (clash) { closePops(); palPlace._redo = true; try { palPlace(); } finally { palPlace._redo = false; } return; }
+  }
+  document.body.classList.toggle('palhiderail', !!railR && x < railR.right + 6 && x + w > railR.left - 6 && y < railR.bottom + 6 && y + h > railR.top - 6);
   const st = palEl.style;
   st.setProperty('--pal-x', Math.round(x) + 'px'); st.setProperty('--pal-y', Math.round(y) + 'px');
   st.setProperty('--pal-w', Math.round(w) + 'px'); st.setProperty('--pal-h', Math.round(Math.max(160, h)) + 'px');
@@ -6991,7 +7915,7 @@ function palPlace() {
   document.body.classList.toggle('paloverlap', hit);
 }
 window.addEventListener('resize', palPlace);
-setInterval(palPlace, 600);   // panel /chrome atau karakter bergeser saat palet terbuka
+setInterval(() => { if (palEl.classList.contains('open')) palVisRefresh(); else railDodge(); palPlace(); }, 600);   // panel /chrome atau karakter bergeser saat palet terbuka
 
 // ---- v108: FPS di HUD + mode /fps ----
 function sysSetMode(m) { sysHud.classList.toggle('fpsonly', m === 'fps'); try { localStorage.setItem('iris.sysmode', m); } catch { /* abaikan */ } hudSoon(); }
@@ -7065,7 +7989,7 @@ function animForcePlay(name) {   // putar klip sekarang juga (menghentikan klip 
   const k = findClip(name);
   if (!k || !vrmaOn) return false;
   if (clipAct) { try { clipAct.action.stop(); } catch { /* abaikan */ } if (idleAction) idleAction.setEffectiveWeight(1); clipAct = null; }
-  if (!playClip(k)) return false;
+  if (!playClip(k, true)) return false;
   const c = clipLib[k];
   if (animSpd !== 1) { c.action.setEffectiveTimeScale(c.speed * animSpd); clipAct.dur = c.dur / animSpd; }
   clipAct.test = true;
@@ -7180,3 +8104,95 @@ setInterval(animTick, 120);
 window.animCheck = animToggle;
 
 connect();
+
+
+/* ===== v157: "Deck Motion". (1) Efek mengetik: tiap kalimat balasan Iris (<p> di .msg.iris, dibuat utuh oleh logIris dan tidak diubah lagi) muncul huruf demi huruf dengan kursor kotak.
+   Tata letak tidak bergeser: teks yang belum muncul tetap ada tetapi transparan. Dilewati bila mode hemat (#root.lite), prefers-reduced-motion, panel chat tertutup, tab tersembunyi, atau kalimat > 700 huruf.
+   (2) Garis penghubung: kartu menu yang disorot menyalakan garis sarafnya (urutan garis = urutan kartu di placeMind). Gaya ada di index.html (v157). Seluruh blok dibungkus try / catch, jadi gagal = fitur mati, bukan aplikasi mati. ===== */
+(() => {
+  try {
+    const rootE = document.getElementById('root');
+    const reduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+
+    const typeP = (p) => {
+      if (!p.isConnected || p.dataset.tw) return;
+      p.dataset.tw = '1';
+      if (rootE.classList.contains('lite') || reduce.matches || document.hidden || !logEl.classList.contains('open')) return;
+      const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      const parts = []; let total = 0, n;
+      while ((n = w.nextNode())) { if (n.data) { parts.push({ n, t: n.data, shown: document.createTextNode(''), hid: document.createElement('span') }); total += n.data.length; } }
+      if (!parts.length || total < 4 || total > 700) return;
+      for (const q of parts) { q.hid.className = 'tw-hid'; q.hid.textContent = q.t; q.n.replaceWith(q.shown, q.hid); }
+      const caret = document.createElement('span'); caret.className = 'tw-c';
+      const dur = Math.min(1400, Math.max(280, total * 22)), t0 = performance.now();
+      const finish = () => {
+        for (const q of parts) { if (q.shown.parentNode) { const t = document.createTextNode(q.t); q.shown.replaceWith(t); q.hid.remove(); } }
+        caret.remove();
+      };
+      const tick = (now) => {
+        if (!p.isConnected) return;
+        let k = Math.floor(total * Math.min(1, (now - t0) / dur)), cur = null;
+        for (const q of parts) {
+          const c = Math.max(0, Math.min(q.t.length, k)); k -= q.t.length;
+          q.shown.data = q.t.slice(0, c); q.hid.textContent = q.t.slice(c);
+          if (!cur && c < q.t.length) cur = q;
+        }
+        if (!cur) { finish(); return; }
+        cur.shown.after(caret);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    };
+    new MutationObserver((ms) => {
+      const ps = [];
+      for (const m of ms) for (const a of m.addedNodes) {
+        if (a.nodeType === 1 && a.tagName === 'P' && a.parentElement && a.parentElement.classList.contains('msg') && a.parentElement.classList.contains('iris')) ps.push(a);
+      }
+      if (ps.length && ps.length <= 2) ps.forEach(typeP);   // banyak sekaligus = riwayat dimuat, tidak diketik
+    }).observe(logBody, { childList: true, subtree: true });
+
+    const SEL = '#menu > .tlgrp, #menu > .mi:not(.mmode)';
+    const clear = () => menuEl.querySelectorAll('.mlines .hot').forEach((e) => e.classList.remove('hot'));
+    const light = (target) => {
+      clear();
+      const it = target && target.closest ? target.closest(SEL) : null;
+      if (!it || !menuEl.classList.contains('mind')) return;
+      const k = Array.from(menuEl.querySelectorAll(':scope > .tlgrp, :scope > .mi:not(.mmode)')).indexOf(it);
+      const nl = menuEl.querySelectorAll('.mlines .nl')[k]; if (!nl) return;
+      nl.classList.add('hot');
+      if (nl.previousElementSibling) nl.previousElementSibling.classList.add('hot');
+      let s = nl.nextElementSibling;
+      for (let i = 0; s && i < 3; i++, s = s.nextElementSibling) if (/\b(ring|core|pkt)\b/.test(s.getAttribute('class') || '')) s.classList.add('hot');
+    };
+    menuEl.addEventListener('mouseover', (e) => light(e.target));
+    menuEl.addEventListener('focusin', (e) => light(e.target));
+    menuEl.addEventListener('mouseleave', clear);
+    menuEl.addEventListener('focusout', clear);
+  } catch { /* abaikan */ }
+})();
+
+
+/* ===== v161: "Holo Floor". Dua lapisan hiasan di dalam panel chat (#log): lantai kisi berperspektif yang mengalir pelan ke arah pengguna dan sinar pindai yang menyapu isi panel dari atas ke bawah.
+   Keduanya satu elemen .q-fx (pointer-events: none, di bawah pesan, hanya hiasan). Tinggi mengikuti kepala panel. Gaya di index.html (v161). Dibungkus try / catch: gagal = hiasan tidak muncul, chat tetap jalan. ===== */
+(() => {
+  try {
+    const head = document.getElementById('logHead');
+    if (!logEl || !head || logEl.querySelector(':scope > .q-fx')) return;
+    const fx = document.createElement('div');
+    fx.className = 'q-fx'; fx.setAttribute('aria-hidden', 'true');
+    fx.innerHTML = '<div class="q-plane"><i></i></div><u class="q-beam"></u>';
+    logEl.appendChild(fx);
+    const fit = () => { fx.style.top = head.offsetHeight + 'px'; };
+    fit();
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(head);
+  } catch { /* abaikan */ }
+})();
+
+/* v168: pemuat ctx.js (widget HUD v134: jam / cuaca / agenda / tugas / lagu, telemetri header chat v139, cincin RAM v140, pembaca lagu untuk /nari musik).
+   Baris import ini hilang di versi app.js sebelumnya, jadi ctx.js tidak pernah jalan dan /cuaca /agenda /widget /lagu /konteks /tugas jatuh ke server sebagai chat.
+   main.js sudah mengizinkan /ctx.js (APP_ALLOW_FILES) dan memuat ctx-main.js. Gagal dimuat = overlay tetap jalan tanpa widget. */
+import('/ctx.js').then((m) => m.init({
+  SET, gid, say, logAdd, logAuto, openChat, closePops, hudSoon,
+  state: () => ({ quiet, asleep, playing, muted, peeking, translating, rec: !!rec,
+    typing: document.activeElement === input && !!input.value.trim(), chatOpen: logEl.classList.contains('open') }),
+})).catch((e) => console.warn('ctx.js gagal dimuat:', e));

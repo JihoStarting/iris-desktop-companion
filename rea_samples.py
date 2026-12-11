@@ -43,3 +43,14 @@ def buat_xp3(berkas, v2=False, indeks_zlib=True, kompres_segmen=True, pecah=1, r
     else:
         kepala = SIG_XP3 + struct.pack("<Q", off); assert len(kepala) == 19
     return kepala + data + indeks
+
+
+def buat_demo(entri, jumlah=None, potong=0, sisa=b"", ubah_panjang=None):
+    """Arsip DEMO sintetis untuk example_plugin.py. entri = [bytes]; jumlah = nilai header palsu (None = len(entri));
+    potong = buang sekian byte dari akhir (paket terpotong); sisa = byte tambahan setelah entri terakhir;
+    ubah_panjang = {indeks: panjang_palsu} untuk entri yang panjangnya berbohong."""
+    d = b"DEMO" + struct.pack("<I", len(entri) if jumlah is None else jumlah)
+    for i, e in enumerate(entri):
+        d += struct.pack("<I", (ubah_panjang or {}).get(i, len(e))) + e
+    d += sisa
+    return d[:len(d) - potong] if potong else d
