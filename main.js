@@ -439,7 +439,7 @@ let webTheme = { acc: '125, 160, 238', acc2: '230, 215, 154', pt: '34, 40, 60', 
 // v199 (by: KangJiho): wallpaper tema ikut jadi latar halaman di panel /chrome (bsod -> bsod_wallpaper.jpg, bsodgelap -> bsod_dark_wallpaper.jpg).
 // Gambar diperkecil (lebar maks 1600 px, JPEG 80) lalu dikirim sebagai data URL; disimpan di cache per nama file supaya tidak dibaca ulang tiap halaman.
 // v202: bsod memakai bsod_web.jpg (potongan TAJAM dari gambar asli, sisi gadis tanpa tulisan BSOD) bila ada; cadangan bsod_wallpaper.jpg
-const WEB_WALL = { bsod: ['bsod_web.jpg', 'bsod_wallpaper.jpg'], bsodgelap: ['bsod_dark_web.jpg', 'bsod_dark_wallpaper.jpg'] };
+const WEB_WALL = { bsod: ['bsod_web.jpg', 'bsod_wallpaper.jpg'], bsodgelap: ['bsod_dark_web.jpg', 'bsod_dark_wallpaper.jpg'], panas: ['panas_web.jpg', 'panas_wallpaper.jpg'], gugur: ['gugur_web.jpg', 'gugur_wallpaper.jpg'], dingin: ['dingin_web.jpg', 'dingin_wallpaper.jpg'], semi: ['semi_web.jpg', 'semi_wallpaper.jpg'] };   // v217: panas = Persona 4 Golden
 const webWallCache = new Map();
 function webWallpaper(name) {
   const L = WEB_WALL[name]; if (!L) return '';
@@ -466,9 +466,12 @@ function webDecoCss(th) {
   const A = th.acc, A2 = th.acc2, PT = th.pt, PB = th.pb, wp = webWallpaper(th.name);
   const base = 'linear-gradient(180deg, rgb(' + PT + '), rgb(' + PB + ')) fixed';
   if (wp && th.name === 'bsod') return 'linear-gradient(rgba(4,12,104,.32), rgba(4,12,104,.32)) fixed, url("' + wp + '") 35% 50% / cover no-repeat fixed, rgb(' + PB + ')';   // v202: gambar tajam, wajah di kiri: kerudung rata tipis (bukan gelap dari kiri)
+  if (wp && th.name === 'panas') return 'linear-gradient(rgba(10,8,0,.58), rgba(10,8,0,.58)) fixed, url("' + wp + '") 50% 50% / cover no-repeat fixed, rgb(' + PB + ')';   // v217: kerudung hitam supaya teks halaman terbaca di atas kuning
+  if (wp && th.name === 'dingin') return 'linear-gradient(rgba(6,14,34,.5), rgba(6,14,34,.5)) fixed, url("' + wp + '") 58% 50% / cover no-repeat fixed, rgb(' + PB + ')';   // v237: dingin = Lucy di bulan, kerudung biru malam
+  if (wp && th.name === 'semi') return 'linear-gradient(rgba(34,14,42,.62), rgba(34,14,42,.62)) fixed, url("' + wp + '") 70% 50% / cover no-repeat fixed, rgb(' + PB + ')';   // v232: semi = Iris sakura, kerudung plum supaya teks halaman terbaca di atas wallpaper terang
+  if (wp && th.name === 'gugur') return 'linear-gradient(rgba(10,2,4,.6), rgba(10,2,4,.6)) fixed, url("' + wp + '") 62% 50% / cover no-repeat fixed, rgb(' + PB + ')';   // v225: gugur = Persona 5, kerudung hitam supaya teks halaman terbaca
   if (wp && th.name === 'bsodgelap') return 'linear-gradient(rgba(2,5,22,.45), rgba(2,5,22,.45)) fixed, url("' + wp + '") 90% 50% / cover no-repeat fixed, rgb(' + PB + ')';
   const glow = 'radial-gradient(120% 70% at 100% 0%, rgba(' + A + ', .16), transparent 60%) fixed, radial-gradient(90% 60% at 0% 100%, rgba(' + A2 + ', .08), transparent 65%) fixed, ';
-  if (th.name === 'hud') return 'linear-gradient(rgba(' + A + ', .05) 1px, transparent 1px) 0 0 / 22px 22px fixed, linear-gradient(90deg, rgba(' + A + ', .05) 1px, transparent 1px) 0 0 / 22px 22px fixed, ' + glow + base;
   return glow + base;
 }
 function rgbToHex(s) {
@@ -488,13 +491,16 @@ async function refreshWebTheme() {
   } catch { /* pakai nilai terakhir */ }
   return webTheme;
 }
-function webScrollCss(acc) {
+function webScrollCss(acc, acc2) {
+  // v213 (by: KangJiho): scrollbar halaman web ikut gaya HUD overlay: batang bergradasi aksen -> aksen 2, jalur tipis berpendar, tanpa panah, menyala saat disentuh kursor.
   // !important + cssOrigin 'user': mengalahkan scrollbar buatan situs (termasuk scrollbar-color / scrollbar-width yang akan mematikan ::-webkit-scrollbar)
+  const A2 = acc2 || acc;
   return '* { scrollbar-width: auto !important; scrollbar-color: auto !important; }'
     + '::-webkit-scrollbar { width: 8px !important; height: 8px !important; background: transparent !important; }'
-    + '::-webkit-scrollbar-track { background: transparent !important; }'
-    + '::-webkit-scrollbar-thumb { background: rgba(' + acc + ', 0.55) !important; border-radius: 8px !important; border: 1px solid transparent !important; background-clip: padding-box !important; min-height: 32px; }'
-    + '::-webkit-scrollbar-thumb:hover { background: rgba(' + acc + ', 0.9) !important; background-clip: padding-box !important; }'
+    + '::-webkit-scrollbar-button { display: none !important; width: 0 !important; height: 0 !important; }'
+    + '::-webkit-scrollbar-track { background: linear-gradient(90deg, transparent 3px, rgba(' + acc + ', 0.16) 3px 4px, transparent 4px) !important; margin: 2px 0 !important; }'
+    + '::-webkit-scrollbar-thumb { background: linear-gradient(180deg, rgba(' + A2 + ', 0.85), rgba(' + acc + ', 0.65)) !important; border-radius: 8px !important; border: 1px solid transparent !important; background-clip: padding-box !important; min-height: 32px; }'
+    + '::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, rgb(' + A2 + '), rgb(' + acc + ')) !important; background-clip: padding-box !important; }'
     + '::-webkit-scrollbar-corner { background: transparent !important; }';
 }
 // Tema latar halaman web: permukaan GELAP situs (latar, kartu, bilah samping) diganti warna tema aktif (--panel -> --panel-2 sesuai tingkat terangnya).
@@ -770,7 +776,7 @@ async function injectWebCss(wc) {
   try {
     const th = await refreshWebTheme();
     if (wc.isDestroyed()) return;
-    await wc.insertCSS(webScrollCss(th.acc), { cssOrigin: 'user' });
+    await wc.insertCSS(webScrollCss(th.acc, th.acc2), { cssOrigin: 'user' });
   } catch { /* abaikan */ }
 }
 // v133: favicon situs untuk kolom alamat. Diambil lewat sesi partisi akun (bukan renderer), dikirim sebagai data URL kecil (CSP renderer: img-src data:).
@@ -2787,7 +2793,7 @@ function setupTray() {
 /* v80: tawaran aksi saat teks disalin. Bawaan MATI; renderer menyalakannya lewat ipc 'clip-watch' (Pengaturan atau /tawar).
    Hanya TEKS yang dibaca, tiap ~1,5 dtk, tanpa disimpan ke disk. Yang tampak seperti kata sandi, token, kunci, nomor kartu, atau URL polos dibuang di sini
    dan tidak pernah dikirim ke overlay. Teks yang sudah ada saat dinyalakan dijadikan acuan (tidak ditawarkan). Tidak berjalan saat jendela disembunyikan. */
-let clipWatchTimer = null, clipBase = null;
+let clipWatchTimer = null, clipBase = null, clipOfferOn = false, clipHistOn = false;
 function clipLooksSecret(t) {
   const s = String(t || '').trim();
   if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(s)) return true;
@@ -2805,6 +2811,22 @@ function clipWorthOffer(t) {
   if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(s)) return s.length >= 6;   // kalimat Jepang tanpa spasi
   return s.length >= 20 && /\s/.test(s);                               // teks biasa: minimal dua kata dan 20 karakter
 }
+/* Penyaring KETAT untuk riwayat clipboard (lebih galak dari clipLooksSecret): pola yang sama dengan _SECRET_RE di server.py
+   (password, kata sandi, pin, cvv, token, api key, otp, nik, bearer, sk-..., angka 13-19 digit), dicek pada teks asli DAN versi NFKC tanpa karakter tak terlihat,
+   ditambah token berawalan dikenal DI MANA PUN dalam teks (ghp_, xox, AKIA, AIza, JWT eyJ...) dan blob 32+ karakter tanpa spasi (kunci, hash).
+   Konsekuensinya sengaja: URL panjang dan kata tunggal 8+ huruf juga tidak masuk riwayat. Lebih baik kehilangan satu salinan daripada menyimpan kata sandi. */
+const CLIP_INVIS_RE = /[\u00ad\u200b-\u200f\u2060\u2066-\u2069\ufeff]/g;
+const CLIP_SECRET_RE = /(password|passwd|kata\s*sandi|\bsandi\b|\bpin\b|\bcvv\b|\bcvc\b|\btoken\b|api[\s_-]*key|secret|\botp\b|\bnik\b|\bno\.?\s*kk\b|kode\s*rahasia|bearer|sk-[a-z0-9]{8,}|(?<!\d)(?:\d[ \-]?){12,18}\d(?!\d))/i;
+const CLIP_TOKEN_RE = /(?:ghp_|gho_|ghs_|github_pat_|xox[abpr]-|AKIA[0-9A-Z]{8,}|AIza[0-9A-Za-z_-]{20,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})/;
+const CLIP_BLOB_RE = /[A-Za-z0-9+\/_=-]{32,}/;
+function clipLooksSecretStrict(t) {
+  const s = String(t || '');
+  const n = s.normalize('NFKC').replace(CLIP_INVIS_RE, '');
+  for (const v of (n === s ? [s] : [s, n])) {
+    if (clipLooksSecret(v) || CLIP_SECRET_RE.test(v) || CLIP_TOKEN_RE.test(v) || CLIP_BLOB_RE.test(v)) return true;
+  }
+  return false;
+}
 function clipPoll() {
   try {
     if (typeof clipboard.readText !== 'function') return;
@@ -2813,16 +2835,20 @@ function clipPoll() {
     if (clipBase === null) { clipBase = t; return; }
     if (t === clipBase) return;
     clipBase = t;   // acuan diperbarui meski jendela tersembunyi, supaya salinan lama tidak ditawarkan saat Iris muncul lagi
-    if (!win || win.isDestroyed() || !win.isVisible()) return;
+    if (!win || win.isDestroyed()) return;
     const s = t.trim();
+    // riwayat: opt-in sendiri, tidak peduli jendela tersembunyi; teks yang tersaring TIDAK PERNAH dikirim ke renderer
+    if (clipHistOn && s.length >= 2 && s.length <= 2000 && !clipLooksSecretStrict(s)) win.webContents.send('clip-hist', s);
+    if (!clipOfferOn || !win.isVisible()) return;
     if (s.length < 6 || s.length > 3000 || clipLooksSecret(s) || !clipWorthOffer(s)) return;
     win.webContents.send('clip-offer', s);
   } catch { /* abaikan */ }
 }
-function clipWatchStop() { if (clipWatchTimer) { clearInterval(clipWatchTimer); clipWatchTimer = null; } clipBase = null; }
-ipcMain.on('clip-watch', (e, on) => {
+function clipWatchStop() { if (clipWatchTimer) { clearInterval(clipWatchTimer); clipWatchTimer = null; } clipBase = null; clipOfferOn = false; clipHistOn = false; }
+ipcMain.on('clip-watch', (e, on, hist) => {
   if (!win || win.isDestroyed() || e.sender !== win.webContents) return;
-  if (on) { if (!clipWatchTimer) { clipBase = null; clipPoll(); clipWatchTimer = setInterval(clipPoll, 1500); } }
+  clipOfferOn = !!on; clipHistOn = !!hist;   // dua saklar terpisah, satu pemeriksa
+  if (clipOfferOn || clipHistOn) { if (!clipWatchTimer) { clipBase = null; clipPoll(); clipWatchTimer = setInterval(clipPoll, 1500); } }
   else clipWatchStop();
 });
 
@@ -3441,21 +3467,33 @@ ipcMain.handle('save-file', (e, payload) => {
   try {
     const { name, ext, b64 } = payload || {};
     const x = String(ext || '').toLowerCase();
-    if (!['.pdf', '.docx', '.zip', '.jpg', '.png', '.webp'].includes(x)) return { ok: false, error: 'jenis berkas tidak diizinkan' };   // v149: .zip / .jpg / .png dari /pdf2img
+    if (!['.pdf', '.docx', '.zip', '.jpg', '.png', '.webp', '.json'].includes(x)) return { ok: false, error: 'jenis berkas tidak diizinkan' };   // v216: .json = /cadangan   // v149: .zip / .jpg / .png dari /pdf2img
     const s = String(b64 || '');
     if (!s || s.length > 120e6) return { ok: false, error: s ? 'berkas terlalu besar' : 'isi kosong' };
     const buf = Buffer.from(s, 'base64');
     const okMagic = x === '.pdf' ? buf.slice(0, 5).toString('latin1') === '%PDF-'
       : x === '.jpg' ? (buf.length > 4 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff)
       : x === '.png' ? (buf.length > 8 && buf.slice(0, 4).toString('latin1') === '\x89PNG')
+      : x === '.json' ? (buf.length > 2 && buf[0] === 0x7b)   // v216: cadangan data lokal selalu objek JSON
       : x === '.webp' ? (buf.length > 12 && buf.slice(0, 4).toString('latin1') === 'RIFF' && buf.slice(8, 12).toString('latin1') === 'WEBP')
       : (buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4b);   // .docx dan .zip sama-sama berawalan PK
     if (!okMagic) return { ok: false, error: 'isi berkas tidak cocok dengan jenisnya' };
-    const file = writeUniqueFile(app.getPath('downloads'), safeBaseName(name, 'Dokumen-Iris', /\.(pdf|docx|zip|jpe?g|png|webp)$/i), x, buf);
+    const file = writeUniqueFile(app.getPath('downloads'), safeBaseName(name, 'Dokumen-Iris', /\.(pdf|docx|zip|jpe?g|png|webp|json)$/i), x, buf);
     return { ok: true, path: file };
   } catch (err) {
     return { ok: false, error: String((err && err.message) || err) };
   }
+});
+// v216: /pulihkan. Dialog pilih berkas cadangan (.json) lalu isinya dibaca di sini; path tidak datang dari renderer. Maks 20 MB.
+ipcMain.handle('pick-backup', async (e) => {
+  if (!fromOverlay(e)) return { ok: false, error: 'ditolak' };
+  try {
+    const r = await dialog.showOpenDialog(win && !win.isDestroyed() ? win : undefined, { title: 'Pilih berkas cadangan Iris', defaultPath: app.getPath('downloads'), properties: ['openFile'], filters: [{ name: 'Cadangan Iris', extensions: ['json'] }] });
+    if (r.canceled || !r.filePaths[0]) return { ok: false, cancelled: true };
+    const st = fs.statSync(r.filePaths[0]);
+    if (!st.isFile() || st.size > 20e6) return { ok: false, error: 'berkas terlalu besar atau bukan berkas biasa' };
+    return { ok: true, name: path.basename(r.filePaths[0]), text: fs.readFileSync(r.filePaths[0], 'utf8') };
+  } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
 });
 // Tampilkan file hasil ekspor di Explorer (hanya file di dalam folder Downloads)
 ipcMain.handle('reveal-file', (e, p) => {

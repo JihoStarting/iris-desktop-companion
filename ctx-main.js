@@ -256,6 +256,28 @@ module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE
       return { ok: true, events: parseICS(fs.readFileSync(icsPath, 'utf8'), Date.now()), path: path.basename(icsPath) };
     } catch { return { ok: false, error: 'file .ics tidak bisa dibaca (dipindah atau dihapus?)' }; }
   }
+  // ---------- 4. v215: Penyimpanan dan jaringan (kartu 'sys') ----------
+  // Hanya angka: sisa / total ruang tiap drive (fs.statfs) dan waktu sambung TCP ke dua alamat TETAP (server Iris di komputer ini dan 1.1.1.1:443). Tidak membaca isi drive, tidak mengirim data apa pun.
+  // Huruf drive dari renderer hanya diterima bila A-Z; bawaan = C dan drive tempat aplikasi berada. Tiap pembacaan dibatasi 1,5 dtk supaya drive jaringan yang putus tidak menggantung.
+  const tcpMs = (host, port) => new Promise((res) => {
+    const t0 = Date.now(); let done = false, sock = null;
+    const fin = (v) => { if (done) return; done = true; try { if (sock) sock.destroy(); } catch { /* abaikan */ } res(v); };
+    try { sock = require('net').connect({ host, port }); sock.setTimeout(1500); sock.on('connect', () => fin(Date.now() - t0)); sock.on('timeout', () => fin(null)); sock.on('error', () => fin(null)); } catch { fin(null); }
+  });
+  const withTimeout = (p, ms) => Promise.race([p, new Promise((res) => setTimeout(() => res(null), ms))]);
+  ipcMain.handle('ctx-sys', async (e, q) => {
+    if (!fromOverlay(e)) return { ok: false, error: 'ditolak' };
+    try {
+      let L = (q && Array.isArray(q.drives) ? q.drives : []).map((x) => String(x).toUpperCase()).filter((x) => /^[A-Z]$/.test(x));
+      if (!L.length) { L = ['C']; try { const m = String(app.getAppPath()).match(/^([A-Za-z]):/); if (m && m[1].toUpperCase() !== 'C') L.push(m[1].toUpperCase()); } catch { /* abaikan */ } }
+      L = Array.from(new Set(L)).slice(0, 4);
+      const disks = (await Promise.all(L.map(async (d) => {
+        try { if (typeof fs.promises.statfs !== 'function') return null; const r = await withTimeout(fs.promises.statfs(d + ':\\'), 1500); if (!r) return null; return { d: d + ':', free: Number(r.bavail) * Number(r.bsize), total: Number(r.blocks) * Number(r.bsize) }; } catch { return null; }
+      }))).filter(Boolean);
+      const [srv, inet] = await Promise.all([tcpMs('127.0.0.1', 8765), tcpMs('1.1.1.1', 443)]);
+      return { ok: true, disks, net: { server: srv, internet: inet }, statfs: typeof fs.promises.statfs === 'function' };
+    } catch (err) { return { ok: false, error: clean(err && err.message, 120) }; }
+  });
   ipcMain.handle('ctx-pick-ics', async (e) => {
     if (!fromOverlay(e)) return { ok: false, error: 'ditolak' };
     try {

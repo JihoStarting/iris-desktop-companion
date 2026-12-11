@@ -1,5 +1,5 @@
 """Pembuat arsip sintetis untuk menguji plugin REA (Ren'Py RPA dan KiriKiri XP3). Dibuat dari pemahaman spesifikasi, BUKAN dari game nyata."""
-import pickle, struct, zlib
+import hashlib, pickle, struct, zlib
 
 SIG_XP3 = b"XP3\r\n \n\x1a\x8b\x67\x01"
 
@@ -53,4 +53,30 @@ def buat_demo(entri, jumlah=None, potong=0, sisa=b"", ubah_panjang=None):
     for i, e in enumerate(entri):
         d += struct.pack("<I", (ubah_panjang or {}).get(i, len(e))) + e
     d += sisa
+    return d[:len(d) - potong] if potong else d
+
+
+def buat_pck(berkas, awalan="res://", ubah_jumlah=None, potong=0, md5_rusak=None, ubah_ukuran=None, versi_godot=(3, 5, 0)):
+    """Paket Godot PCK format 1 (Godot 3.x) sintetis, ditulis dari pemahaman spesifikasi, BUKAN dari game nyata
+    (tata letak: "GDPC", versi format uint32 = 1, versi mesin 3 x uint32, 16 x uint32 cadangan, jumlah berkas uint32,
+    lalu per berkas: panjang path uint32 (dibulatkan ke kelipatan 4), path + nol, offset uint64 (dihitung dari awal
+    berkas), ukuran uint64, md5 16 byte; data berkas menyusul setelah tabel).
+    berkas = {nama: bytes}; awalan = diawali ke nama (path asli biasanya "res://..."); ubah_jumlah = jumlah berkas palsu di
+    header; potong = buang sekian byte dari akhir; md5_rusak = {nama} yang md5-nya dibuat salah; ubah_ukuran = {nama: ukuran_palsu}."""
+    nama_b = []
+    for n in berkas:
+        b = (awalan + n).encode("utf-8")
+        nama_b.append(b + b"\0" * ((-len(b)) % 4))
+    tabel_len = sum(4 + len(b) + 8 + 8 + 16 for b in nama_b)
+    kepala = b"GDPC" + struct.pack("<I", 1) + struct.pack("<III", *versi_godot) + b"\0" * 64 + struct.pack("<I", len(berkas) if ubah_jumlah is None else ubah_jumlah)
+    pos = len(kepala) + tabel_len
+    tabel, data = b"", b""
+    for (n, isi), b in zip(berkas.items(), nama_b):
+        md5 = hashlib.md5(isi).digest()
+        if md5_rusak and n in md5_rusak:
+            md5 = bytes(x ^ 0xFF for x in md5)
+        ukuran = (ubah_ukuran or {}).get(n, len(isi))
+        tabel += struct.pack("<I", len(b)) + b + struct.pack("<QQ", pos + len(data), ukuran) + md5
+        data += isi
+    d = kepala + tabel + data
     return d[:len(d) - potong] if potong else d

@@ -67,6 +67,8 @@ contextBridge.exposeInMainWorld('companion', {
   revealFile: (p) => ipcRenderer.invoke('reveal-file', p),
   // v135 (by: KangJiho): simpan berkas biner hasil /pdf /docx /gabung ke Downloads. ext hanya '.pdf' atau '.docx'; b64 = isi berkas. Mengembalikan {ok, path} atau {ok:false, error}
   saveFile: (name, ext, b64) => ipcRenderer.invoke('save-file', { name, ext, b64 }),
+  // v216: /pulihkan: dialog pilih berkas cadangan .json, dibaca di main.js. Mengembalikan {ok, name, text} atau {ok:false, cancelled|error}
+  pickBackup: () => ipcRenderer.invoke('pick-backup'),
   // v35: perintah suara lokal tanpa LLM (handler 'local-cmd' ada di main.js)
   localCmd: (c) => ipcRenderer.invoke('local-cmd', c),
   // v19: seret karakter langsung (main.js menggerakkan jendela mengikuti kursor sampai dimatikan) dan saklar selalu-di-atas
@@ -99,8 +101,10 @@ contextBridge.exposeInMainWorld('companion', {
   // v120: VOICEVOX sengaja tidur (hemat RAM) / bangun. onVoiceSleep menerima {on}; selama on, pil status tidak melaporkan VOICEVOX mati
   onVoiceSleep: (cb) => listen('voice-sleep', cb),
   // v80: tawaran aksi saat teks disalin (bawaan mati). setClipWatch(true) = main.js memeriksa teks clipboard tiap ~1,5 dtk; onClipOffer menerima teksnya
-  setClipWatch: (on) => ipcRenderer.send('clip-watch', !!on),
+  setClipWatch: (on, hist) => ipcRenderer.send('clip-watch', !!on, !!hist),   // hist = riwayat clipboard lokal (opt-in terpisah dari tawaran aksi)
   onClipOffer: (cb) => listen('clip-offer', cb),
+  // riwayat clipboard: teks yang lolos penyaring rahasia ketat di main.js (hanya dikirim bila hist nyala)
+  onClipHist: (cb) => listen('clip-hist', cb),
   // v81: teks halaman yang sedang terbuka di panel /chrome (untuk /rangkum halaman); hanya atas perintah pengguna. {ok, url, host, title, text, truncated} atau {ok:false, error}
   webPageText: () => ipcRenderer.invoke('web-page-text'),
   // v134: Konteks & Widget HUD (handler 'ctx-*' ada di ctx-main.js). ctxWeather({name|lat,lon,place,force}) -> {ok, place, lat, lon, data}; ctxProbe({app, media}) menyalakan pembaca NAMA program jendela depan / lagu; onCtxProbe menerima {app} | {media, mediaSeen} | {error} | {ended}
@@ -110,4 +114,6 @@ contextBridge.exposeInMainWorld('companion', {
   // kalender .ics: ctxPickIcs() = dialog pilih file; ctxIcs() = baca ulang file yang sama; ctxIcs(true) = lepas
   ctxPickIcs: () => ipcRenderer.invoke('ctx-pick-ics'),
   ctxIcs: (clear) => ipcRenderer.invoke('ctx-ics', clear === true),
+  // v215: kartu Penyimpanan & jaringan (handler 'ctx-sys' ada di ctx-main.js). q = {drives: ['C','Z']} atau kosong. Mengembalikan {ok, disks:[{d, free, total}], net:{server, internet}} (ms atau null)
+  ctxSys: (q) => ipcRenderer.invoke('ctx-sys', { drives: q && Array.isArray(q.drives) ? q.drives.map((x) => String(x).slice(0, 1)).slice(0, 4) : [] }),
 });

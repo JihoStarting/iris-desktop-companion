@@ -40,7 +40,7 @@ const dueLabel = (ms) => { const dl = dayLabel(ms); if (dl === 'Hari ini') retur
 
 // ---------- penyimpanan ----------
 const DEF = () => ({
-  rail: true, w: { clock: true, next: true, todo: true, music: true, app: true },
+  rail: true, w: { clock: true, next: true, todo: true, music: true, sys: true, app: true }, drives: [],
   nudge: true, appTrack: false, media: true, battery: true, toLlm: false,
   place: '', lat: null, lon: null, wx: null, todos: [], events: [], ics: [], icsName: '', appTime: { day: '', cats: {} }, sent: {},
 });
@@ -52,6 +52,7 @@ function load() {
     for (const k of ['rail', 'nudge', 'appTrack', 'media', 'battery', 'toLlm']) if (typeof o[k] === 'boolean') d[k] = o[k];
     if (o.w && typeof o.w === 'object') for (const k of Object.keys(d.w)) if (typeof o.w[k] === 'boolean') d.w[k] = o.w[k];
     d.place = cl(o.place, 80);
+    d.drives = (Array.isArray(o.drives) ? o.drives : []).map((x) => String(x).toUpperCase()).filter((x) => /^[A-Z]$/.test(x)).slice(0, 4);   // v215
     if (typeof o.lat === 'number' && typeof o.lon === 'number' && Math.abs(o.lat) <= 90 && Math.abs(o.lon) <= 180) { d.lat = o.lat; d.lon = o.lon; }
     if (o.wx && typeof o.wx === 'object' && typeof o.wx.at === 'number' && o.wx.data && typeof o.wx.data === 'object' && Array.isArray(o.wx.data.days)) d.wx = o.wx;
     const arr = (x, n) => (Array.isArray(x) ? x : []).filter((e) => e && typeof e === 'object').slice(0, n);
@@ -370,6 +371,18 @@ const CSS = `
 @media (prefers-reduced-motion: reduce) { .cxChip, #cxPop.open { animation: none !important; transition: none; } .cxChip .b.mq > span { animation: none; } }
 `;
 
+// ---------- v215: Penyimpanan dan jaringan (kartu 'sys') ----------
+// Angka dari main.js (ctx-sys): sisa / total tiap drive dan waktu sambung ke server Iris lokal + 1.1.1.1:443. Dibaca tiap 30 dtk selama kartu tampil, dan sekali tiap kartu dibuka. Tidak ada data yang dikirim.
+let sysInfo = null, sysAt = 0, sysBusy = false;
+function fmtB(n) { if (!(n >= 0)) return '?'; const g = n / 1073741824; return g >= 1000 ? (g / 1024).toFixed(1) + 'T' : g >= 100 ? Math.round(g) + 'G' : g.toFixed(g >= 10 ? 0 : 1) + 'G'; }
+async function refreshSys() {
+  if (sysBusy) return; sysBusy = true;
+  try { if (!window.companion || typeof window.companion.ctxSys !== 'function') return; const r = await window.companion.ctxSys({ drives: S.drives }); if (r && r.ok) { sysInfo = r; sysAt = Date.now(); } } catch { /* abaikan */ }
+  finally { sysBusy = false; }
+  try { tick(true); if (popW === 'sys' && pop.classList.contains('open') && !popBusy) renderPop(false); } catch { /* abaikan */ }
+}
+const lowDisk = (d) => d.total > 0 && (d.free / d.total < 0.1 || d.free < 10 * 1073741824);
+const batShow = () => !!(bat && S.battery !== false && !(bat.charging && bat.level >= 1));
 // ---------- chip ----------
 const chip = (w, a1, a2, b, tip, cls) => '<div class="cxChip' + (cls ? ' ' + cls : '') + (pingW === w && Date.now() < pingUntil ? ' ping' : '') + '" data-w="' + w + '" title="' + esc(tip || '') + '"><div class="a"><span>' + a1 + '</span><span class="r">' + a2 + '</span></div><div class="b">' + b + '</div></div>';
 function railHtml() {
@@ -393,6 +406,16 @@ function railHtml() {
   if (S.media && S.w.music) {
     const pl = mediaPlaying();
     out.push(chip('music', '♪', media ? (pl ? '▶' : '⏸') : '—', media ? '<span>' + esc((media.t || '?') + (media.a ? ' — ' + media.a : '')) + '</span>' : (mediaSeen ? 'tidak ada lagu' : 'membaca…'), 'Sedang diputar', pl ? 'live' : '').replace('class="b"', 'class="b' + (media ? ' mq' : '') + '"'));
+  }
+  if (S.w.sys) {
+    const I = sysInfo, ds = I && I.disks ? I.disks : [];
+    if (!I) out.push(chip('sys', '💾 Sistem', '', 'membaca…', 'Penyimpanan dan jaringan'));
+    else if (!ds.length) out.push(chip('sys', '💾 Sistem', I.net && I.net.internet != null ? I.net.internet + 'ms' : 'offline', I.statfs === false ? 'drive tidak terbaca' : 'drive tidak terbaca · klik', 'Penyimpanan dan jaringan'));
+    else {
+      const lo = ds.slice().sort((x, y) => x.free / x.total - y.free / y.total)[0], bad = lowDisk(lo), net = I.net || {};
+      out.push(chip('sys', (bad ? '<span style="color:var(--danger)">' : '<span>') + '💾 ' + esc(lo.d) + ' ' + fmtB(lo.free) + '</span>', batShow() ? (bat.charging ? '⚡' : '🔋') + Math.round(bat.level * 100) + '%' : (net.internet != null ? net.internet + 'ms' : 'offline'),
+        esc(ds.map((x) => x.d + fmtB(x.free)).join(' ')) + ' · ' + (net.internet != null ? 'net ok' : 'net putus'), 'Penyimpanan dan jaringan'));
+    }
   }
   if (S.appTrack && S.w.app) {
     const c = run.cat ? CAT_LABEL[run.cat] : (curApp ? (catOf(curApp) || {}).label : '');
@@ -603,7 +626,23 @@ function vApp() {
     '<div class="cxs">Hanya NAMA PROGRAM yang dibaca (mis. "chrome"), tidak ada judul jendela atau isi layar, dan tidak dikirim ke mana pun. Dipakai untuk nudge istirahat.</div>' + hideBtn('app', 'chip ini');
   return h;
 }
-const VIEWS = { clock: vClock, next: vNext, todo: vTodo, music: vMusic, app: vApp };
+function vSys() {
+  const I = sysInfo, ds = I && I.disks ? I.disks : [], net = (I && I.net) || {}, cs = (A.conn && A.conn()) || null;
+  let h = head('Sistem', sysAt ? 'diperbarui ' + hhmm(sysAt) : 'membaca…');
+  h += '<div class="cxg">Penyimpanan</div>';
+  if (!I) h += '<div class="cxe">Membaca drive…</div>';
+  else if (!ds.length) h += '<div class="cxe">' + (I.statfs === false ? 'Versi Electron ini belum bisa membaca ruang drive.' : 'Drive tidak terbaca. Atur dengan /konteks disk C Z.') + '</div>';
+  else h += ds.map((x) => { const used = x.total > 0 ? Math.round(100 * (1 - x.free / x.total)) : 0; return '<div class="cxbar" title="Total ' + fmtB(x.total) + '"><span>' + esc(x.d) + '</span><i><u style="width:' + Math.max(3, used) + '%' + (lowDisk(x) ? ';background:var(--danger)' : '') + '"></u></i><span' + (lowDisk(x) ? ' style="color:var(--danger)"' : '') + '>sisa ' + fmtB(x.free) + '</span></div>'; }).join('');
+  h += '<div class="cxg">Jaringan</div>';
+  const ms = (v) => (v == null ? '<span style="color:var(--danger)">tidak menjawab</span>' : v + ' ms');
+  h += I ? '<div class="cxr"><span>Server Iris (lokal)</span><span>' + ms(net.server) + '</span></div><div class="cxr"><span>Internet (1.1.1.1)</span><span>' + ms(net.internet) + '</span></div>' : '';
+  if (cs) { const L = { ok: '✅ aktif', warn: '⚠ bermasalah', down: '❌ mati' }; h += [['voicevox', 'VOICEVOX'], ['ninerouter', '9Router'], ['hermes', 'Hermes']].map(([k, n]) => '<div class="cxr"><span>' + n + '</span><span>' + (L[cs[k]] || '—') + '</span></div>').join(''); }
+  if (bat) h += '<div class="cxg">Baterai</div><div class="cxr"><span>' + (bat.charging ? 'Mengisi' : 'Memakai baterai') + '</span><span>' + Math.round(bat.level * 100) + '%</span></div>';
+  h += '<div class="cxf"><button class="cxbtn" data-act="sysr">Perbarui</button></div>' +
+    '<div class="cxs">Hanya angka: ruang drive dan waktu sambung ke server Iris lokal serta 1.1.1.1. Tidak ada isi drive yang dibaca dan tidak ada data yang dikirim. Pilih drive: /konteks disk C Z (auto = C + drive aplikasi).</div>' + hideBtn('sys', 'chip ini');
+  return h;
+}
+const VIEWS = { clock: vClock, next: vNext, todo: vTodo, music: vMusic, sys: vSys, app: vApp };
 function renderPop(focus) {
   if (!popW || !VIEWS[popW]) return;
   const keep = {};
@@ -656,7 +695,7 @@ function openPop(w) {
   if (!VIEWS[w]) return;
   try { A.closePops(); } catch { /* abaikan */ }
   if (popW === w && pop.classList.contains('open')) { closePop(); return; }
-  popW = w; pop.classList.add('open'); renderPop(true);
+  popW = w; pop.classList.add('open'); renderPop(true); if (w === 'sys') refreshSys();
   try { api().setIgnoreMouse(false); } catch { /* abaikan */ }
   armClose(); try { A.hudSoon(); } catch { /* abaikan */ }
 }
@@ -682,6 +721,7 @@ async function popAct(act, el) {
     else if (act === 'ics') { const r = await pickIcs(); if (r && !r.ok && !r.cancelled) note('Gagal membaca .ics: ' + (r.error || '?'), 'worried'); }
     else if (act === 'icsx') await clearIcs();
     else if (act === 'city') { const v = cl((pop.querySelector('#cxCity') || {}).value, 80); if (v) { const r = await refreshWx(true, v); if (!r.ok) note('Cuaca: ' + (r.error || 'gagal'), 'worried'); else { const ci = pop.querySelector('#cxCity'); if (ci) ci.value = ''; } } }
+    else if (act === 'sysr') { await refreshSys(); }
     else if (act === 'mk') { try { await api().localCmd({ type: 'media', key: el.dataset.k }); } catch { /* abaikan */ } }
     else if (act === 'appreset') { S.appTime = { day: dayKey(), cats: {} }; touch(); save(); }
     else if (act === 'appoff') { S.appTrack = false; touch(); save(); applyProbe(); closePop(); tick(true); return; }
@@ -719,11 +759,11 @@ function cmd(name, arg) {
   const low = arg.toLowerCase(), [w1, ...rest] = low.split(/\s+/), restRaw = arg.replace(/^\S+\s*/, '');
   switch (name) {
     case 'widget': {
-      const map = { jam: 'clock', cuaca: 'clock', agenda: 'next', todo: 'todo', tugas: 'todo', lagu: 'music', musik: 'music', app: 'app', aplikasi: 'app' };
+      const map = { jam: 'clock', cuaca: 'clock', agenda: 'next', todo: 'todo', tugas: 'todo', lagu: 'music', musik: 'music', disk: 'sys', jaringan: 'sys', sistem: 'sys', app: 'app', aplikasi: 'app' };
       if (!arg) { S.rail = !S.rail; }
-      else if (onoff(w1) !== undefined || w1 === 'semua') { S.rail = w1 === 'semua' ? true : onoff(w1); if (S.rail) { S.w.clock = S.w.next = S.w.todo = S.w.music = S.w.app = true; S.media = true; } }   // v170: /widget nyala (atau semua, atau nyala semua) = semua widget menyala lagi; chip aplikasi tetap butuh /konteks app nyala
+      else if (onoff(w1) !== undefined || w1 === 'semua') { S.rail = w1 === 'semua' ? true : onoff(w1); if (S.rail) { S.w.clock = S.w.next = S.w.todo = S.w.music = S.w.sys = S.w.app = true; S.media = true; } }   // v170: /widget nyala (atau semua, atau nyala semua) = semua widget menyala lagi; chip aplikasi tetap butuh /konteks app nyala
       else if (map[w1]) { const k = map[w1], v = onoff(rest[0]); S.w[k] = v === undefined ? !S.w[k] : v; if (k === 'music' && S.w[k]) S.media = true; if (k === 'app' && S.w[k] && !S.appTrack) note('Chip aplikasi butuh pelacak: /konteks app nyala', 'neutral'); }
-      else { report(['Format: /widget [nyala|mati]  atau  /widget <jam|agenda|todo|lagu|app> [nyala|mati]']); return true; }
+      else { report(['Format: /widget [nyala|mati]  atau  /widget <jam|agenda|todo|lagu|disk|app> [nyala|mati]']); return true; }
       touch(); save(); applyProbe(); tick(true); railPlace();
       note('Widget: ' + (S.rail ? 'tampil' : 'disembunyikan') + '.', 'neutral'); return true;
     }
@@ -778,6 +818,11 @@ function cmd(name, arg) {
       const sub = w1, v = onoff(rest[0] || '');
       const set = (k, val, lab) => { S[k] = val; touch(); save(); applyProbe(); tick(true); note(lab + (val ? ' nyala.' : ' mati.'), 'neutral'); return true; };
       if (sub === 'app') { if (v === undefined) { report(['Format: /konteks app nyala|mati  (membaca NAMA PROGRAM jendela depan saja, bukan judul atau isinya)']); return true; } return set('appTrack', v, 'Pelacak aplikasi aktif'); }
+      if (sub === 'disk') {   // v215
+        const L = rest.map((x) => x.replace(/:$/, '').toUpperCase()).filter((x) => /^[A-Z]$/.test(x));
+        if (rest[0] === 'auto') S.drives = []; else if (L.length) S.drives = Array.from(new Set(L)).slice(0, 4); else { report(['Format: /konteks disk C Z  (maks 4 huruf drive)  atau  /konteks disk auto']); return true; }
+        touch(); save(); sysInfo = null; refreshSys(); note('Kartu sistem membaca drive: ' + (S.drives.length ? S.drives.map((x) => x + ':').join(' ') : 'otomatis (C + drive aplikasi)') + '.', 'neutral'); return true;
+      }
       if (sub === 'sapa' || sub === 'nudge') { if (v === undefined) { report(['Format: /konteks sapa nyala|mati']); return true; } return set('nudge', v, 'Nudge pintar Iris'); }
       if (sub === 'baterai') { if (v === undefined) { report(['Format: /konteks baterai nyala|mati']); return true; } return set('battery', v, 'Peringatan baterai'); }
       if (sub === 'kirim') { if (v === undefined) { report(['Format: /konteks kirim nyala|mati  (menyertakan jam, agenda, tugas, cuaca ke pertanyaan chat yang relevan)']); return true; } return set('toLlm', v, 'Konteks ikut ke chat'); }
@@ -786,7 +831,7 @@ function cmd(name, arg) {
       report(['Konteks Iris sekarang:', '• ' + summary(),
         '• Nudge pintar: ' + (S.nudge ? 'nyala' : 'mati') + ' | baterai: ' + (S.battery ? 'nyala' : 'mati') + ' | lagu: ' + (S.media ? 'nyala' : 'mati') + ' | pelacak app: ' + (S.appTrack ? 'nyala' : 'mati') + ' | konteks ke chat: ' + (S.toLlm ? 'nyala' : 'mati'),
         '• Waktu hari ini: ' + (Object.keys(T).length ? Object.entries(T).sort((a, b) => b[1] - a[1]).map(([k, x]) => (CAT_LABEL[k] || k) + ' ' + dur(x * 1000)).join(', ') : '(belum ada)'),
-        'Atur: /konteks app|sapa|baterai|kirim nyala|mati   /widget   /todo   /agenda   /cuaca   /lagu']);
+        'Atur: /konteks app|sapa|baterai|kirim nyala|mati   /konteks disk C Z   /widget   /todo   /agenda   /cuaca   /lagu']);
       return true;
     }
   }
@@ -839,10 +884,12 @@ export function init(a) {
   setInterval(engine, 15000);
   setInterval(() => refreshWx(false), 30 * 60000);
   setInterval(refreshIcs, 60 * 60000);
+  setInterval(() => { if (S.rail && S.w.sys && !document.hidden) refreshSys(); }, 30000);   // v215
   setInterval(() => { if (dirty) save(); }, 60000);
   window.addEventListener('beforeunload', () => { if (dirty) save(); });
   window.addEventListener('resize', railPlace);
   setTimeout(() => { refreshWx(true); refreshIcs(); }, 3000);
+  setTimeout(refreshSys, 4000);   // v215
   (async () => {
     try {
       if (!navigator.getBattery) return;

@@ -692,7 +692,7 @@ function animate(now) {
 
 let talk = 0;   // 0..1, naik saat Iris sedang bicara
 // ---- Pengaturan (disimpan di localStorage) + keadaan interaksi; dipakai frame() dan blok 'v6' di bawah ----
-const SET = { tlLang: 'auto', vol: 100, op: 100, follow: true, idle: true, fx: true, sleep: true, sleepMin: 5, sleepMax: 20, arms: false, voiceTimer: true, breakOn: false, breakMin: 60, mood: true, top: true, hourly: false, greetOn: false, shadow: true, sit: false, dragChar: true, dragGrip: true, watchOn: false, watchMin: 5, watchMax: 60, funOn: true, localCmd: true, funMin: 5, funMax: 60, peekHide: 3, fullBody: true, funGen: true, funTopic: '', theme: 'hud', outfitSeason: false, outfitSituasi: false, seasonFx: true, connPill: false, sysReact: true, persona: 'santai', jadwalOn: true, thoughts: true, clipOffer: false, menuStyle: 'panel' };
+const SET = { tlLang: 'auto', vol: 100, op: 100, follow: true, idle: true, fx: true, sleep: true, sleepMin: 5, sleepMax: 20, arms: false, voiceTimer: true, breakOn: false, breakMin: 60, mood: true, top: true, hourly: false, greetOn: false, shadow: true, sit: false, dragChar: true, dragGrip: true, watchOn: false, watchMin: 5, watchMax: 60, funOn: true, localCmd: true, funMin: 5, funMax: 60, peekHide: 3, fullBody: true, funGen: true, funTopic: '', theme: 'bsod', outfitSeason: false, outfitSituasi: false, seasonFx: true, connPill: false, sysReact: true, persona: 'santai', jadwalOn: true, thoughts: true, clipOffer: false, clipHist: false, menuStyle: 'panel' };
 const SET_DEFAULT = Object.assign({}, SET);
 let clipSelf = '';   // v80: teks yang baru disalin oleh Iris sendiri (tombol salin), tidak ditawarkan lagi
 let peekTalkUntil = 0;   // v35: sampai kapan ucapan otomatis (fun fact, istirahat, jam) boleh keluar dari tepi layar tanpa memunculkan Iris
@@ -709,8 +709,8 @@ try {   // disaring: hanya nama kunci aman dan nilai primitif (boolean / angka h
       SET[k] = v;
     }
   }
-  // v113: sekali saja, pengguna yang masih memakai tema iris bawaan lama dipindah ke tema hud. Pilihan tema lain tidak disentuh; bisa kembali lewat /tema iris.
-  if (!SET.hudMig) { if (SET.theme === 'iris') SET.theme = 'hud'; SET.hudMig = true; const o = (saved && typeof saved === 'object' && !Array.isArray(saved)) ? saved : {}; o.theme = SET.theme; o.hudMig = true; localStorage.setItem('iris.set', JSON.stringify(o)); }
+  // v216: tema hud / iris / ungu sudah dihapus. Yang masih memakainya dipindah ke bsod dan pilihan itu disimpan.
+  if (['hud', 'iris', 'ungu'].includes(SET.theme)) { SET.theme = 'bsod'; const o = (saved && typeof saved === 'object' && !Array.isArray(saved)) ? saved : {}; o.theme = 'bsod'; localStorage.setItem('iris.set', JSON.stringify(o)); }
 } catch { /* abaikan */ }
 try { document.documentElement.dataset.theme = themeResolved(); } catch { /* abaikan */ }
 try { document.getElementById('root').classList.toggle('half', SET.fullBody === false); } catch { /* abaikan */ }   // v38: tema dipasang sebelum panel tampil
@@ -3418,22 +3418,19 @@ bind('sTop', 'top', applyTop);
 applyTop();
 function applyShadow() { rootEl.classList.toggle('noshadow', SET.shadow === false); }
 bind('sShadow', 'shadow', applyShadow); applyShadow();
-/* v38: tema warna panel. iris = warna dari karakter (bawaan), teal = tampilan lama. Tambah tema = satu baris di sini + satu blok html[data-theme] di CSS. */
+/* v38: tema warna panel. Tambah tema = satu baris di sini + satu blok html[data-theme] di CSS. v216: tema hud / iris / ungu dihapus; bawaan sekarang bsod (yang masih memakainya dipindah otomatis). */
 const THEMES = [
-  { id: 'hud', name: 'HUD Launcher (bawaan)', alias: ['hud', 'launcher', 'teal', 'cyan', 'futuristik', 'default', 'bawaan'] },
-  { id: 'iris', name: 'Iris (biru lama)', alias: ['iris', 'biru'] },
   { id: 'auto', name: 'Otomatis (ikut bulan)', alias: ['auto', 'otomatis', 'ikut bulan'] },
   { id: 'semi', name: 'Musim semi', alias: ['semi', 'spring', 'haru', 'sakura', 'pink'] },
   { id: 'panas', name: 'Musim panas', alias: ['panas', 'summer', 'natsu'] },
   { id: 'gugur', name: 'Musim gugur', alias: ['gugur', 'autumn', 'fall', 'aki', 'oranye'] },
   { id: 'dingin', name: 'Musim dingin', alias: ['dingin', 'winter', 'fuyu', 'salju'] },
-  { id: 'ungu', name: 'Ungu', alias: ['ungu', 'purple', 'violet', 'indigo'] },
-  { id: 'bsod', name: 'Layar Biru (BSOD)', alias: ['bsod', 'layar biru', 'blue screen', 'bluescreen', 'glitch', 'laut', 'underwater', 'biru listrik'] },
+  { id: 'bsod', name: 'Layar Biru (BSOD)', alias: ['bsod', 'bawaan', 'default', 'layar biru', 'blue screen', 'bluescreen', 'glitch', 'laut', 'underwater', 'biru listrik'] },
   { id: 'bsodgelap', name: 'Layar Biru Gelap (BSOD)', alias: ['bsodgelap', 'bsod gelap', 'bsod dark', 'bsod hitam', 'layar biru gelap', 'gelap', 'dark', 'hitam', 'malam', 'night'] },
 ];
 // Otomatis: Mar-Mei semi, Jun-Agu panas, Sep-Nov gugur, Des-Feb dingin (hanya dihitung saat overlay dibuka atau tema diganti)
 function themeResolved() {
-  if (SET.theme !== 'auto') return SET.theme || 'hud';
+  if (SET.theme !== 'auto') return SET.theme || 'bsod';
   const m = new Date().getMonth();
   return m >= 2 && m <= 4 ? 'semi' : m >= 5 && m <= 7 ? 'panas' : m >= 8 && m <= 10 ? 'gugur' : 'dingin';
 }
@@ -3448,8 +3445,6 @@ const SEASON_FX = {
   panas: { g: ['✦', '✧', '✦'], n: 11, d: [7, 12], s: [10, 17], c: '#ffe08a', up: true },
   gugur: { g: ['🍁', '🍂', '🍂'], n: 11, d: [9, 14], s: [14, 22] },
   dingin: { g: ['❄', '❅', '❆'], n: 16, d: [8, 14], s: [10, 18], c: '#eaf6ff' },
-  // ungu: bintang kelip dan bulan sabit melayang naik, warna lavender-violet (cs = warna bergantian per elemen)
-  ungu: { g: ['✦', '✧', '⋆', '✦', '✧', '☾'], n: 14, d: [9, 15], s: [10, 19], cs: ['#d6c8ff', '#b9a4ff', '#9db0ff', '#e9e0ff'], up: true },
   // v169: bsod: gelembung air naik bergoyang (ikut wallpaper bawah laut) + serpihan glitch magenta / cyan yang berkedip dan meloncat ke samping (cl = kelas per elemen)
   bsod: { g: ['▬'], n: 0, cs: ['#ff2bd6'], cl: ['gl'] },
   bsodgelap: { g: ['▬'], n: 0, cs: ['#b04dff'], cl: ['gl'] },   // v174: pasangan gelap bsod (glitch yang sama, warna ungu)
@@ -3591,7 +3586,7 @@ function bsodGlitchLoop() {
 }
 bsodGlitchLoop();
 function applyTheme() {
-  if (!THEMES.some((t) => t.id === SET.theme)) SET.theme = 'hud';
+  if (!THEMES.some((t) => t.id === SET.theme)) SET.theme = 'bsod';
   document.documentElement.dataset.theme = themeResolved();
   try { applySeasonFx(); } catch { /* abaikan */ }
   try { if (window.companion && window.companion.themeChanged) window.companion.themeChanged(); } catch { /* abaikan */ }
@@ -3621,6 +3616,7 @@ bind('sSeasonFx', 'seasonFx', applySeasonFx);
 bind('sConnPill', 'connPill', connRender);
 bind('sSysReact', 'sysReact');   // v125
 bind('sClipOffer', 'clipOffer', () => clipWatchApply());
+bind('sClipHist', 'clipHist', () => clipHistApply());
 dot.addEventListener('click', askConn); gid('conn').addEventListener('click', askConn);
 applyTheme();
 bind('sOutfitSeason', 'outfitSeason', syncSeasonOutfit);
@@ -3906,7 +3902,7 @@ function cardsLoad() {
     const a = JSON.parse(localStorage.getItem(CARD_KEY) || '[]');
     if (!Array.isArray(a)) return [];
     return a.filter((c) => c && typeof c === 'object' && typeof c.o === 'string' && typeof c.t === 'string' && c.o && c.t).slice(0, CARD_MAX)
-      .map((c) => ({ o: c.o.slice(0, 240), t: c.t.slice(0, 240), l: c.l === 'en' ? 'en' : 'ja', at: Number(c.at) || 0, due: Number(c.due) || 0, s: Math.max(0, Math.min(5, Math.floor(Number(c.s)) || 0)), x: Math.max(0, Math.floor(Number(c.x)) || 0) }));
+      .map((c) => ({ o: c.o.slice(0, 240), t: c.t.slice(0, 240), l: c.l === 'en' || c.l === 'id' ? c.l : 'ja', at: Number(c.at) || 0, due: Number(c.due) || 0, s: Math.max(0, Math.min(5, Math.floor(Number(c.s)) || 0)), x: Math.max(0, Math.floor(Number(c.x)) || 0) }));
   } catch { return []; }
 }
 function cardsSave(a) { try { localStorage.setItem(CARD_KEY, JSON.stringify(a.slice(0, CARD_MAX))); return true; } catch { return false; } }
@@ -3931,7 +3927,7 @@ function tlCardUi(d, m, open) {
     if (o.length >= 2 && t) rows.push({ o, t });
   }
   if (!rows.length) return;
-  const lang = m.lang === 'en' ? 'en' : 'ja', have = new Set(cardsLoad().map((c) => cardNorm(c.o)));
+  const lang = m.lang === 'en' || m.lang === 'id' ? m.lang : 'ja', have = new Set(cardsLoad().map((c) => cardNorm(c.o)));
   const box = document.createElement('details'); box.className = 'tlcards'; if (open) box.open = true;   // v131: hasil /kartu dari langsung terbuka
   const sum = document.createElement('summary'); sum.textContent = '💾 Simpan ke kartu (' + rows.length + ')'; box.appendChild(sum);
   const items = [];
@@ -4257,7 +4253,7 @@ function submitText(body, shown, imgs = []) {
 const CLIP_OFFER_GAP = 90 * 1000, CLIP_OFFER_SHOW = 15000;
 const CLIP_JP_RE = /[\u3040-\u30ff\u4e00-\u9fff]/;
 let clipOfferAt = 0, clipOfferText = '';
-function clipWatchApply() { try { if (window.companion && typeof window.companion.setClipWatch === 'function') window.companion.setClipWatch(!!SET.clipOffer); } catch { /* abaikan */ } }
+function clipWatchApply() { try { if (window.companion && typeof window.companion.setClipWatch === 'function') window.companion.setClipWatch(!!SET.clipOffer, !!SET.clipHist); } catch { /* abaikan */ } }
 function clipOfferChips(t) {
   const jp = CLIP_JP_RE.test(t), long = t.length >= 200;
   const L = [['Terjemah', 'Terjemahkan teks ini ke bahasa Indonesia (kalau sudah berbahasa Indonesia, terjemahkan ke Inggris).']];
@@ -4290,6 +4286,34 @@ function onClipOffer(raw) {
 }
 if (window.companion && typeof window.companion.onClipOffer === 'function') window.companion.onClipOffer(onClipOffer);
 clipWatchApply();
+
+/* ---- Riwayat clipboard lokal (opt-in, bawaan MATI; Pengaturan "Riwayat clipboard" atau /salinan) ----
+   20 salinan teks terakhir, dicari lewat Ctrl+K (tab Klip, atau ketik langsung di tab Semua). HANYA di memori renderer: tidak ditulis ke disk,
+   localStorage, atau server, dan hilang saat overlay ditutup / dimuat ulang. Penyaring rahasia ada di main.js (clipLooksSecretStrict): teks yang tersaring
+   tidak pernah sampai ke sini. Dimatikan = buffer langsung dikosongkan. Kosong tidak ditampilkan di Ctrl+K sebelum kamu mengetik atau membuka tab Klip. */
+const CLIP_HIST_MAX = 20;
+let clipHist = [];   // [{t, at}], terbaru di depan
+function clipHistApply() { if (!SET.clipHist) clipHist = []; clipWatchApply(); }
+function onClipHist(raw) {
+  if (!SET.clipHist) return;
+  const t = String(raw || '').trim();
+  if (!t || t === clipSelf) return;   // salinan dari tombol Iris sendiri tidak dicatat
+  clipHist = clipHist.filter((x) => x.t !== t);   // salinan yang sama naik ke atas, tidak menggandakan
+  clipHist.unshift({ t, at: Date.now() });
+  if (clipHist.length > CLIP_HIST_MAX) clipHist.length = CLIP_HIST_MAX;
+}
+if (window.companion && typeof window.companion.onClipHist === 'function') window.companion.onClipHist(onClipHist);
+function clipAgo(at) {
+  const m = Math.floor((Date.now() - at) / 60000);
+  return m < 1 ? 'baru saja' : m < 60 ? m + ' mnt lalu' : Math.floor(m / 60) + ' jam lalu';
+}
+function clipHistCopy(t) {   // salin ulang item riwayat ke clipboard, lalu naikkan ke atas
+  const it = clipHist.find((x) => x.t === t); if (it) { it.at = Date.now(); clipHist = [it, ...clipHist.filter((x) => x !== it)]; }
+  clipSelf = t;
+  const ok = () => logAdd('task', '📋 Disalin dari riwayat (' + t.length + ' huruf).');
+  const fb = () => { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); ok(); } catch { /* abaikan */ } ta.remove(); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, fb); else fb();
+}
 
 async function askClipboard() {
   let c = { text: '', image: null };
@@ -5718,11 +5742,30 @@ function onCardsExtract(m) {
   tlCardUi(d, { pairs, lang: m.lang }, true); addStamp(d);
 }
 
+/* ---- Kartu istilah-definisi dari hasil /ocr ----
+   Tombol "📇 Kartu" di hasil OCR (atau /ocr kartu) mengirim TEKS hasil OCR yang sudah tampil di chat ke server (type 'cards_terms'); model memilih istilah yang
+   dijelaskan di teks itu. Balasannya jalur yang sama dengan /kartu dari: panel "Simpan ke kartu" terbuka, kamu centang yang mau disimpan. Istilah harus persis
+   ada di teks, definisi disusun model dan dicek terhadap isi teks di server, tetapi salah baca OCR tidak diperbaiki: periksa dulu. Kuis /kartu menilai jawaban
+   lewat kata kunci, jadi untuk definisi panjang sering salah-negatif: /kartu betul mengoreksi. */
+let ocrAutoCards = false;
+function cardsFromText(text) {
+  openChat();
+  const t = String(text || '').trim();
+  if (t.length < 40) { addStamp(logAdd('err', 'Teks OCR terlalu pendek untuk dijadikan kartu.')); return; }
+  if (!(ws && ws.readyState === WebSocket.OPEN)) { addStamp(logAdd('err', 'Server tidak tersambung. Jalankan server.py lalu coba lagi.')); return; }
+  if (serverCaps !== null && !serverCaps.includes('cardterms')) { addStamp(logAdd('err', 'server.py belum versi terbaru (belum bisa membuat kartu dari teks OCR). Ganti server.py bersama app.js, lalu mulai ulang.')); return; }
+  if (cardsXBusy) { addStamp(logAdd('err', 'Masih memproses permintaan kartu sebelumnya. Tunggu sebentar.')); return; }
+  cardsXBusy = true; clearTimeout(cardsXTimer);
+  cardsXTimer = setTimeout(() => { if (cardsXBusy) { cardsXBusy = false; addStamp(logAdd('err', 'Server tidak menjawab dalam ' + (CARDS_X_WAIT / 1000) + ' detik. Cek jendela server.')); } }, CARDS_X_WAIT);
+  send({ type: 'cards_terms', text: t.slice(0, 20000), n: 12 });
+  addStamp(logAdd('task', 'Memilih istilah dari teks OCR (sampai 12). Ini bisa memakan beberapa puluh detik.'));
+}
+
 /* ---- v129: /uji, pemeriksaan mandiri ----
    /uji          laporan satu layar: berkas sepaket (index.html dan server.py cocok dengan app.js), klip reaksi, penyimpanan, data kartu / jadwal / alarm, jembatan Electron
    /uji reaksi   memutar semua reaksi sistem (taskDone, svcDown, ...) satu per satu supaya kamu bisa melihat avatarnya
    Hanya MEMBACA keadaan (kecuali menulis dan menghapus satu kunci uji di localStorage); tidak mengirim apa pun ke server dan tidak memanggil model. */
-const UJI_NEED_IDS = ['sSysReact', 'sPersona'], UJI_NEED_CAPS = ['persona', 'pairs', 'cards'], UJI_BRIDGE = ['snipRegion', 'captureScreen', 'listAnims', 'setQuiet'];
+const UJI_NEED_IDS = ['sSysReact', 'sPersona'], UJI_NEED_CAPS = ['persona', 'pairs', 'cards', 'cardterms'], UJI_BRIDGE = ['snipRegion', 'captureScreen', 'listAnims', 'setQuiet'];
 const UJI_GAP = 1800, UJI_POLL = 700, UJI_POLL_MAX = 40;
 function ujiRows() {
   const rows = [], add = (st, t) => rows.push([st, t]);
@@ -5768,9 +5811,50 @@ function ujiReaksi() {
   };
   next();
 }
+/* ---- /uji pc: daftar cek uji manual di PC (fitur yang masih "Belum diuji" di README) ----
+   /uji pc                 tampilkan daftar dengan tanda ☐ / ☑
+   /uji pc centang 2 5     tandai nomor 2 dan 5 lulus (centang lagi = batal)
+   /uji pc reset           kosongkan semua tanda
+   Hanya menyimpan nomor yang dicentang di localStorage 'iris.ujipc'; tidak mengirim apa pun ke server dan tidak memanggil model. */
+const UJI_PC_KEY = 'iris.ujipc';
+const UJI_PC = [
+  'Tampilan v144 sampai v146 (Aurora Edge, Halo Core hanya saat panel chat terbuka, Live Header saat /agen bekerja)',
+  '/nari dan /nari stop, lalu /duduk: pose duduk pas di tepi jendela, klip tidak bertumpuk gerak idle',
+  '/animasi untuk tiap klip Animation Pack 2, lalu /uji reaksi',
+  '/ocr dengan foto atau tangkapan layar (teks dan Word), dan /pdf scan dengan foto kertas dari HP',
+  '/pisah 2-3, /rotasi kanan 1, /kompres tinggi, /pdf2img pada PDF beberapa halaman (juga PDF rusak)',
+  '/kecilkan dan /ubah webp sisi 1200 (satu foto HEIC, banyak foto jadi .zip)',
+  '/notulen dengan transkrip .srt, lalu audio pendek',
+  '/berkas (nama berspasi, lokasi terlarang dilewati) dan tombol aksi di hasilnya',
+  '/surat keempat jenis, keluaran pdf, simpan dan pakai template',
+  '/catat dan /todo: tambah, centang, hapus, teks berisi HTML tampil sebagai teks biasa',
+  '/statistik minggu dan /timer biasa tercatat',
+  '/tekateki: ronde, /petunjuk, /menyerah, suara dan klip',
+  'Terjemah layar pilih area, tempelan, dan /terjemah ulang di layar berskala DPI lain',
+  'Launcher: build.bat, menu Cadangan, cadangan mingguan, Update server.py tidak macet',
+  '/vv tidur dan /vv bangun, lepas model STT saat tidak dipakai',
+  '/usul (rangkuman memori) dengan 9Router sungguhan',
+  '/gerakan daftar, nod, semua, stop',
+  'Mini-browser: tombol – dan ✕ menutup semua tab, pil akun, hemat RAM'
+];
+function ujiPcLoad() { try { const a = JSON.parse(localStorage.getItem(UJI_PC_KEY) || '[]'); return new Set((Array.isArray(a) ? a : []).filter((i) => Number.isInteger(i) && i >= 1 && i <= UJI_PC.length)); } catch { return new Set(); } }
+function ujiPcSave(set) { try { localStorage.setItem(UJI_PC_KEY, JSON.stringify([...set].sort((a, b) => a - b))); return true; } catch { return false; } }
+function ujiPcCmd(rest) {
+  openChat();
+  const set = ujiPcLoad(), m = String(rest || '').trim().toLowerCase().match(/^(\S+)\s*([\s\S]*)$/), w = m ? m[1] : '';
+  if (w === 'reset') { logAdd('task', ujiPcSave(new Set()) ? 'Semua tanda uji PC dikosongkan.' : 'Penyimpanan penuh atau ditolak; tanda tidak berubah.'); return; }
+  if (w === 'centang') {
+    const nums = [...new Set((m[2].match(/\d+/g) || []).map(Number))].filter((i) => i >= 1 && i <= UJI_PC.length);
+    if (!nums.length) { logAdd('task', 'Format: /uji pc centang <nomor ...> (1 sampai ' + UJI_PC.length + ').'); return; }
+    nums.forEach((i) => { if (set.has(i)) set.delete(i); else set.add(i); });
+    if (!ujiPcSave(set)) { logAdd('task', 'Penyimpanan penuh atau ditolak; tanda tidak tersimpan.'); return; }
+  } else if (w) { logAdd('task', 'Pakai: /uji pc, /uji pc centang <nomor ...>, atau /uji pc reset.'); return; }
+  logAdd('task', 'Uji manual di PC (' + set.size + ' dari ' + UJI_PC.length + ' lulus):\n' + UJI_PC.map((t, i) => (set.has(i + 1) ? '☑ ' : '☐ ') + (i + 1) + '. ' + t).join('\n') + '\n\n/uji pc centang <nomor> setelah tiap uji berhasil.');
+}
 function ujiCmd(arg) {
   const q = String(arg || '').trim().toLowerCase();
   if (q === 'reaksi') { ujiReaksi(); return; }
+  if (q === 'pc' || q.startsWith('pc ')) { ujiPcCmd(q.slice(2)); return; }
   openChat();
   const rows = ujiRows(), n = { ok: 0, warn: 0, bad: 0 }; rows.forEach((r) => { n[r[0]]++; });
   const ic = { ok: '✓', warn: '⚠', bad: '✗' };
@@ -6247,6 +6331,7 @@ const HELP = [
   '/statistik [minggu|reset]  jam fokus 7 hari terakhir dari sesi Pomodoro yang selesai, plus /timer biasa; minggu = rekap 4 minggu (disimpan lokal; reset = hapus catatan)',
   '/clip             tanya isi clipboard (teks atau gambar)',
   '/tawar [nyala|mati]  tawarkan Terjemah / Rangkum / Perbaiki saat kamu menyalin teks (bawaan mati; kata sandi dan token diabaikan)',
+  '/salinan [nyala|mati|hapus]  riwayat 20 salinan teks terakhir, dicari lewat Ctrl+K tab Klip (bawaan mati; hanya di memori; kata sandi dan token diabaikan)',
   '/ekspor           simpan percakapan sebagai HTML ke Downloads',
   '/salin            salin balasan Iris terakhir ke clipboard',
   '/ulang            kirim ulang pesan chat terakhir (mis. setelah model galat)',
@@ -6262,9 +6347,9 @@ const HELP = [
   '/pdf2img [halaman] [dpi 150] [png]  halaman PDF jadi gambar: satu halaman = satu gambar, lebih = satu .zip (tanpa pypdfium2 hanya gambar tertanam yang diambil)',
   '/kecilkan [rendah|sedang|tinggi] [sisi 1600] [kualitas 70]  kompres foto (satu atau banyak, lampiran atau path / folder): format tetap, HEIC jadi JPG, data EXIF dibuang; banyak gambar = satu .zip',
   '/ubah jpg|png|webp [sisi 1200 | 50%] [kualitas 80]  ganti format dan / atau ukuran gambar (HEIC / PNG ke JPG, dst.); lampiran atau path / folder',
-  '/ocr [word] [id|en|ja] [baris] [nama "x"] ["folder|file" ...]  baca teks dari foto atau tangkapan layar (lampirkan, tempel, atau seret gambar; tanpa lampiran = gambar di clipboard): hasilnya tampil di chat dengan tombol Salin; word = simpan jadi Word (.docx) yang bisa diedit di Downloads; baris = pertahankan pemenggalan baris asli; bahasa bawaan id (cadangan en)',
+  '/ocr [word|kartu] [id|en|ja] [baris] [nama "x"] ["folder|file" ...]  baca teks dari foto atau tangkapan layar (lampirkan, tempel, atau seret gambar; tanpa lampiran = gambar di clipboard): hasilnya tampil di chat dengan tombol Salin; word = simpan jadi Word (.docx) yang bisa diedit di Downloads; baris = pertahankan pemenggalan baris asli; bahasa bawaan id (cadangan en); kartu = setelah dibaca, Iris memilih istilah dan definisinya untuk kamu centang dan simpan ke /kartu (tombol "📇 Kartu" di hasil juga bisa)',
   '/surat <permohonan|izin|undangan|pengantar> kepada "x" isi "paragraf 1 | paragraf 2" [perihal "x"] [nomor "x"] [tanggal "x"] [kota "x"] [instansi "x"] [alamat "x"] [rincian "Hari: Senin | Tempat: Aula"] [lampiran "x"] [tempat "x"] [jabatan "x"] [ttd "x"] [tembusan "a | b"] [berkas "x"]  surat resmi jadi Word, atau tambah kata pdf (tanpa tanda kutip) untuk PDF, butuh pip install reportlab (tanpa model, tanggal bawaan hari ini; ketik /surat saja untuk contoh). Template: /surat simpan <nama> <jenis> ...isian ({penampung} boleh), /surat pakai <nama> [isian] [set penampung "nilai"], /surat template, /surat hapus <nama>',
-  '/notulen [judul "x"] [peserta "A, B"] [tanggal "x"] [transkrip] [nama "x"] ["rekaman" ...]  rekaman rapat (audio / video yang dilampirkan atau path; atau transkrip .txt .srt .vtt) jadi notulen Word: ringkasan, keputusan, tabel tugas (siapa, tenggat). transkrip = sertakan transkrip lengkap sebagai lampiran. Butuh faster-whisper; rapat panjang diproses lama',
+  '/notulen [judul "x"] [peserta "A, B"] [tanggal "x"] [transkrip] [nama "x"] ["rekaman" ...]  rekaman rapat (audio / video yang dilampirkan atau path; atau transkrip .txt .srt .vtt) jadi notulen Word; tugas tindak lanjutnya bisa dimasukkan ke /todo satu per satu: ringkasan, keputusan, tabel tugas (siapa, tenggat). transkrip = sertakan transkrip lengkap sebagai lampiran. Butuh faster-whisper; rapat panjang diproses lama',
   '/berkas <nama> [.pdf] [di "folder"] [maks 20] [urut nama]  cari file lokal menurut NAMA (isi tidak dibaca; bawaan: Documents, Downloads, Desktop, Pictures, Videos, Music; lokasi terlarang dilewati). Hasil: Tampilkan, Lampirkan (lalu /gabung), Salin path, dan tombol langsung menurut jenis file: Rangkum (dokumen / teks), Notulen (audio / video), Kompres dan Ke gambar (PDF), Ke PDF dan Kecilkan (gambar). Bukan /cari: itu Google',
   '/vv tidur|bangun  tidurkan / bangunkan VOICEVOX sekarang (hemat RAM); /vv pantau nyala|mati = titik kuning + tawaran saat RAM >= 90%',
   '/layar [tanya]    foto layar lalu langsung tanya',
@@ -6282,7 +6367,7 @@ const HELP = [
   '/kualitas [auto|tinggi|normal|hemat]  kualitas gambar; pilih hemat kalau laptop lag',
   '/baju [nomor|nama]  daftar baju atau ganti baju Iris',
   '/status           cek VOICEVOX, 9Router, dan Hermes (juga klik titik di bar)',
-  '/tema [nomor|nama]  ganti warna tampilan (Iris, Otomatis, Semi, Panas, Gugur, Dingin)',
+  '/tema [nomor|nama]  ganti warna tampilan (BSOD, BSOD gelap, Otomatis, Semi, Panas, Gugur, Dingin)',
   '/angkat [mati|nyala]  boleh tidaknya karakter diangkat (tekan dan geser); tombol ✥ tetap bisa memindahkan',
   '/duduk [mati|nyala|sini]  Iris duduk di tepi atas jendela lain (lepas dia di tepi atas jendela; hanya posisi jendela yang dibaca)',
   '/duduk cek        laporan kenapa Iris mau atau tidak mau duduk (hanya angka posisi)',
@@ -6299,7 +6384,7 @@ const HELP = [
   '/funfact [sekarang|10-30|mati]  Iris menyebut fun fact di waktu acak (5-60 menit, bawaan nyala; bisa juga diatur di Pengaturan)',
   '/funfact topik <topik>  fakta dibuat model sesuai topik (game, luar angkasa, ...); /funfact bawaan = hanya daftar bawaan; /funfact model = kembali ke buatan model',
   '/kana [hira|kata|campur] [lengkap] [kombinasi]  kuis kana lokal: Iris menampilkan satu huruf, kamu ketik romaji-nya (10 soal per ronde; ? = lihat jawaban; /kana stop = selesai; lengkap = ikut dakuten; kombinasi = ikut きゃ, しゅ, ちょ dst.)',
-  '/kartu [mulai [jumlah]|daftar|hapus <nomor>|betul|salah|stop|dari [jumlah]]  latihan dari kartu yang kamu simpan lewat hasil /terjemah (tombol "Simpan ke kartu"); /kartu dari = lampirkan SATU file subtitle atau teks (.srt .vtt .ass .txt .md .csv) lalu ketik itu, model memilih frasa untuk kamu centang: Iris menampilkan teks asli, kamu ketik artinya; jadwal ulang berkotak (1, 3, 7, 16, 35 hari), salah muncul lagi 10 menit kemudian',
+  '/kartu [mulai [jumlah]|daftar|hapus <nomor>|betul|salah|stop|dari [jumlah]]  latihan dari kartu yang kamu simpan lewat hasil /terjemah (tombol "Simpan ke kartu"); /kartu dari = lampirkan SATU file subtitle atau teks (.srt .vtt .ass .txt .md .csv) lalu ketik itu, model memilih frasa untuk kamu centang: Iris menampilkan teks asli, kamu ketik artinya; jadwal ulang berkotak (1, 3, 7, 16, 35 hari), salah muncul lagi 10 menit kemudian; hasil /ocr bisa dijadikan kartu istilah-definisi (tombol "📇 Kartu" atau /ocr kartu)',
   '/tekateki [id|jp|campur]  main teka-teki (なぞなぞ): Iris memberi teka-teki, ketik jawabanmu; /petunjuk, /menyerah, /tekateki lewati|skor|stop',
   '/belajar [topik]  latihan Jepang: Iris mengucapkan satu kalimat, kamu menebak artinya',
   '/mode [santai|guru|serius]  gaya bicara Iris (bawaan santai; guru = sabar dan menjelaskan, serius = tanpa godaan dan singkat); berlaku mulai pesan berikutnya, tanpa argumen = lihat yang aktif',
@@ -6321,7 +6406,7 @@ const HELP = [
   '/muncul           keluar dari tepi layar dan matikan mode mengintip',
   '/agen <tugas>     suruh Hermes mengerjakan tugas',
   '/pagi  ringkasan hari ini dari data lokal (juga /rekap): kartu jatuh tempo, jadwal dan alarm tersisa, fokus hari ini / kemarin / 7 hari, tugas terbuka, lalu usulan memori yang menunggu',
-  '/uji [reaksi]  pemeriksaan mandiri: apakah index.html, server.py, klip animasi, penyimpanan, dan preload.js cocok dengan app.js; /uji reaksi memutar semua reaksi sistem satu per satu',
+  '/uji [reaksi|pc]  pemeriksaan mandiri: apakah index.html, server.py, klip animasi, penyimpanan, dan preload.js cocok dengan app.js; /uji reaksi memutar semua reaksi sistem satu per satu; /uji pc daftar cek uji manual di PC dengan tanda centang',
   '/jadwal [harian|kerja] HH:MM <tugas>  jadwalkan tugas agen (sekali, harian, atau Sen sampai Jum); jalan hanya saat overlay aktif lewat jalur /agen yang sama; /jadwal = daftar, batal <no|semua>, jalan <no>, mati|nyala',
   '/chrome [nomor|nama|sembunyi|tutup|reset|daftar|perintah|ram|baca|elemen|jembatan|mundur|maju|muat|beranda]  mini-browser di sebelah karakter: buka akun bernomor itu di link awalnya, bawaan halaman tab baru (akun lama ditutup); /chrome 3 <alamat> = alamat lain; Ctrl+Alt+W = buka/tutup; di panel: Alt+Panah kiri = mundur, F5 = muat ulang; /chrome perintah = daftar lengkap',
   '/web elemen | klik <n> | isi <n> <teks> | ketik <teks> | enter | tab | esc | gulir bawah|atas [kali] | tunggu <detik> | ya | tidak | stop  kendali panel /chrome lewat ketikan (nomor n dari /web elemen; kolom kata sandi ditolak, klik sensitif minta /web ya)',
@@ -6335,6 +6420,8 @@ const HELP = [
   '/lagu [nyala|mati|jeda|lanjut|balik]  kartu lagu yang sedang diputar (kontrol media Windows) + tombol media; dibutuhkan /nari musik',
   '/konteks [app|sapa|baterai|kirim nyala|mati|reset]  ringkasan konteks perangkat dan saklar interaksi pintar (pelacak NAMA program, nudge, peringatan baterai, sertakan konteks ke chat)',
   '/makro [daftar|simpan <nama> = <perintah> ; <perintah>|hapus <nama>|<nama>]  urutan perintah web tersimpan (maks 12 langkah), mis. /makro simpan pagi = /chrome 1 ; /web tunggu 3 ; /putar lofi',
+  '/cadangan  simpan semua data lokal (tugas, agenda, catatan, kartu belajar, pengaturan, dll.) ke satu berkas JSON di Downloads',
+  '/pulihkan  muat berkas cadangan (.json) dari /cadangan: pilih berkas, lihat ringkasan, lalu konfirmasi; overlay dimuat ulang setelahnya',
   '/catat [<teks>|tambah <teks>|cari <kata>|hapus <nomor...>|hapus semua ya]  catatan singkat, disimpan lokal (maks 200, tidak dikirim ke server atau model); /catat saja = daftar',
   '/todo [<teks> [besok|jumat|HH:MM]|daftar|selesai <no...>|buka <no...>|hapus <no...|selesai|semua>|bersih]  satu daftar tugas (dulu /todo dan /tugas terpisah): bisa bertenggat, tampil di kartu widget, Iris mengingatkan saat tenggat; tanpa argumen = buka kartunya; daftar = tampil di chat (maks 60)',
   '/akun [daftar|tambah <nama> [link]|nama <nomor|nama> <baru>|link <nomor|semua> <url|baru>|hapus <nama>]  atur sepuluh akun mini-browser (tiap akun punya sesi login sendiri)',
@@ -6369,6 +6456,62 @@ function itemNums(arg, n) {   // "2", "1 3", "2,4" -> nomor unik yang valid (1..
   return { out, bad };
 }
 const itemBad = (bad) => bad.length ? ' (nomor ' + bad.join(', ') + ' tidak ada, dilewati)' : '';
+/* v216: /cadangan dan /pulihkan. Semua kunci localStorage berawalan 'iris.' (tugas, agenda, catatan, kartu belajar, pengaturan, dll.) disimpan ke satu JSON di Downloads.
+   Murni lokal: tidak ke server atau model. Pulihkan MENIMPA kunci yang ada di berkas (kunci lain dibiarkan), meminta konfirmasi dulu, lalu memuat ulang overlay. */
+const BK_FORMAT = 'iris-backup', BK_SKIP = new Set(['iris.uji']), BK_MAX_KEY = 80, BK_MAX_TOTAL = 15e6;
+function backupCollect() {
+  const data = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith('iris.') && !BK_SKIP.has(k)) { const v = localStorage.getItem(k); if (typeof v === 'string') data[k] = v; }
+  }
+  return data;
+}
+async function backupCmd() {
+  openChat();
+  let data; try { data = backupCollect(); } catch (e) { addStamp(logAdd('err', 'Gagal membaca data lokal: ' + (e.message || e))); return; }
+  const n = Object.keys(data).length;
+  if (!n) { logAdd('task', 'Belum ada data lokal untuk dicadangkan.'); return; }
+  const d = new Date(), p = (x) => String(x).padStart(2, '0');
+  const stamp = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes());
+  const json = JSON.stringify({ format: BK_FORMAT, version: 1, at: d.toISOString(), data }, null, 1);
+  const bytes = new TextEncoder().encode(json);
+  if (!window.companion || typeof window.companion.saveFile !== 'function') { addStamp(logAdd('err', 'main.js / preload.js lama tanpa saveFile. Perbarui keduanya lalu restart overlay.')); return; }
+  let b64 = ''; for (let i = 0; i < bytes.length; i += 0x8000) b64 += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  try {
+    const r = await window.companion.saveFile('Cadangan-Iris-' + stamp, '.json', btoa(b64));
+    if (!r || !r.ok) throw new Error((r && r.error) || 'gagal menyimpan');
+    logDocCard('Cadangan (' + n + ' kunci, ' + Math.ceil(bytes.length / 1024) + ' KB)', r.path, { name: 'Cadangan-Iris-' + stamp, ext: '.json' });
+  } catch (e) { addStamp(logAdd('err', 'Cadangan gagal disimpan: ' + (e.message || e))); }
+}
+async function restoreCmd() {
+  openChat();
+  if (!window.companion || typeof window.companion.pickBackup !== 'function') { addStamp(logAdd('err', 'main.js / preload.js lama tanpa pickBackup. Perbarui keduanya lalu restart overlay.')); return; }
+  let r; try { r = await window.companion.pickBackup(); } catch (e) { r = { ok: false, error: e.message || String(e) }; }
+  if (!r || !r.ok) { if (!(r && r.cancelled)) addStamp(logAdd('err', 'Gagal membuka cadangan: ' + ((r && r.error) || 'tidak diketahui'))); else logAdd('task', 'Pemulihan dibatalkan.'); return; }
+  let o; try { o = JSON.parse(r.text); } catch { addStamp(logAdd('err', 'Berkas bukan JSON yang valid.')); return; }
+  if (!o || o.format !== BK_FORMAT || !o.data || typeof o.data !== 'object' || Array.isArray(o.data)) { addStamp(logAdd('err', 'Ini bukan berkas cadangan Iris (format tidak dikenal).')); return; }
+  const items = []; let total = 0;
+  for (const [k, v] of Object.entries(o.data)) {
+    if (typeof v !== 'string' || !k.startsWith('iris.') || k.length > BK_MAX_KEY || BK_SKIP.has(k) || /[\u0000-\u001f]/.test(k)) continue;
+    total += v.length; if (total > BK_MAX_TOTAL) { addStamp(logAdd('err', 'Cadangan terlalu besar.')); return; }
+    items.push([k, v]);
+  }
+  if (!items.length) { addStamp(logAdd('err', 'Berkas tidak berisi data yang bisa dipulihkan.')); return; }
+  const when = o.at ? new Date(o.at) : null, whenTxt = when && !isNaN(when) ? itemTime(when.getTime()) : 'tanggal tidak diketahui';
+  logAdd('task', '♻️ ' + r.name + ' (dibuat ' + whenTxt + '): ' + items.length + ' kunci data.\nPemulihan MENIMPA data yang sama di overlay ini, lalu overlay dimuat ulang.\n1. Pulihkan\n2. Batal');
+  offerChoices([
+    { key: ['ya', 'pulihkan', 'ok'], run: () => {
+      try {
+        for (const [k, v] of items) localStorage.setItem(k, v);
+        // ctx.js menyimpan keadaannya sendiri saat beforeunload; tulis ulang setelahnya supaya data pulihan yang menang
+        window.addEventListener('beforeunload', () => { try { for (const [k, v] of items) localStorage.setItem(k, v); } catch { /* abaikan */ } });
+      } catch (e) { addStamp(logAdd('err', 'Gagal menulis data (penyimpanan penuh?): ' + (e.message || e))); return; }
+      logAdd('task', 'Data dipulihkan. Memuat ulang…'); setTimeout(() => location.reload(), 900);
+    } },
+    { key: ['batal', 'tidak', 'no'], run: () => { logAdd('task', 'Pemulihan dibatalkan.'); } },
+  ]);
+}
 function notesCmd(arg) {
   const a = itemsLoad(NOTE_KEY), m = arg.match(/^(\S+)\s*([\s\S]*)$/), w = m ? m[1].toLowerCase() : '', rest = m ? m[2].trim() : '';
   const show = (idx, head) => head + '\n' + idx.map((i) => (i + 1) + '. ' + a[i].t + (a[i].at ? '  [' + itemTime(a[i].at) + ']' : '')).join('\n');
@@ -6533,6 +6676,8 @@ function slashCmd(text) {
     }
     case 'tanya': case 'cari': case 'putar': webLine('chrome ' + cmd + ' ' + arg); return true;   // v113: adapter claude.ai / Google / YouTube di panel /chrome
     case 'makro': macroCmd(arg); return true;
+    case 'cadangan': case 'backup': backupCmd(); return true;   // v216
+    case 'pulihkan': case 'restore': restoreCmd(); return true;   // v216
     case 'catat': case 'note': case 'notes': openChat(); logAdd('task', notesCmd(arg)); return true;   // v160
     case 'baju': case 'outfit': {   // v168: alias /ganti dibuang (terlalu umum: ganti tema? mode? baju?)
       const q = arg.trim();
@@ -6671,6 +6816,15 @@ function slashCmd(text) {
       saveSet(); const cb = gid('sClipOffer'); if (cb) cb.checked = SET.clipOffer; clipWatchApply();
       if (SET.clipOffer) say('Oke, kalau kamu menyalin teks, Iris tawarkan terjemah, rangkum, atau perbaiki. Kata sandi dan token diabaikan. /tawar mati untuk berhenti.', 'happy', 6500, 'うん、コピーしたら手伝おうか聞くね。');
       else say('Tawaran saat menyalin dimatikan.', 'neutral', 3000, 'もう聞かないね。');
+      return true;
+    }
+    case 'salinan': {   // riwayat clipboard lokal (opt-in)
+      const a = String(arg || '').trim().toLowerCase();
+      if (/^(hapus|bersih|clear|reset)/.test(a)) { clipHist = []; say('Riwayat salinan dihapus.', 'neutral', 3000, 'コピーの履歴を消したよ。'); return true; }
+      if (/^(nyala|on|ya|hidup)/.test(a)) SET.clipHist = true; else if (/^(mati|off|tidak|matikan)/.test(a)) SET.clipHist = false; else SET.clipHist = !SET.clipHist;
+      saveSet(); const cb = gid('sClipHist'); if (cb) cb.checked = SET.clipHist; clipHistApply();
+      if (SET.clipHist) say('Oke, Iris ingat 20 salinan teks terakhir, hanya di memori. Cari lewat Ctrl+K. Kata sandi dan token diabaikan. /salinan mati untuk berhenti.', 'happy', 7000, 'コピーした内容を二十件まで覚えておくね。');
+      else say('Riwayat salinan dimatikan dan dikosongkan.', 'neutral', 3000, '履歴は消したよ。');
       return true;
     }
     case 'ringkas': case 'summarize': ringkasVideo(arg); return true;
@@ -6993,6 +7147,40 @@ async function docCmd(fmt, arg) {
   }, 180000);
   send({ type: 'make_doc', fmt, items, mode: o.mode, size: o.size, name: o.name || undefined, title: o.title || undefined, target: (fmt === 'docx' && o.target) ? o.target : undefined, straighten: o.straight === false ? false : undefined, searchable: (fmt === 'pdf' && o.searchable) ? true : undefined, ocr_lang: o.searchable && o.lang ? String(o.lang).toLowerCase() : undefined });
 }
+/* ---- Butir tindak lanjut /notulen -> /todo, satu per satu ----
+   Server mengirim m.items = [{apa, siapa, tenggat}]: hasil ekstraksi model dari transkrip suara, bisa keliru; siapa / tenggat kosong bila tidak disebut jelas
+   (tidak ditebak). Tidak ada tombol "masukkan semua": tiap butir dibaca dulu, lalu dimasukkan sendiri. Hanya ke /todo, TIDAK ke /jadwal: /jadwal menjalankan
+   teksnya sebagai tugas AGEN pada jam itu (bukan pengingat), dan teks butir berasal dari transkrip yang tidak tepercaya. */
+function notulenTodoText(it) {
+  const apa = itemClean(it && it.apa), siapa = itemClean(it && it.siapa), teng = itemClean(it && it.tenggat);
+  if (!apa) return '';
+  const meta = [siapa && 'PJ: ' + siapa, teng && 'tenggat: ' + teng].filter(Boolean).join('; ');
+  return (apa + (meta ? ' (' + meta + ')' : '')).slice(0, ITEM_LEN);
+}
+function todoAddItem(text) {   // -> {ok, n} atau {ok:false, why, final}; final = tombolnya tidak perlu dicoba lagi
+  const a = itemsLoad(TODO_KEY), key = text.toLowerCase();
+  if (a.some((x) => x.t.toLowerCase() === key)) return { ok: false, why: 'Sudah ada di /todo', final: true };
+  if (a.length >= TODO_MAX) return { ok: false, why: 'Daftar /todo penuh (/todo bersih)', final: false };
+  a.push({ t: text, at: Date.now(), done: false });
+  return itemsSave(TODO_KEY, a) ? { ok: true, n: a.length } : { ok: false, why: 'Gagal menyimpan', final: false };
+}
+function notulenItemsBlock(items) {
+  const box = document.createElement('div');
+  const h = document.createElement('div'); h.textContent = 'Tugas tindak lanjut. Periksa dulu, lalu masukkan ke /todo satu per satu:'; box.appendChild(h);
+  for (const it of items.slice(0, 40)) {
+    const text = notulenTodoText(it); if (!text) continue;
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:4px';
+    const tx = document.createElement('span'); tx.style.flex = '1'; tx.textContent = text + (itemClean(it.siapa) ? '' : '  [PJ belum disebut]');   // textContent: isi dari model tidak pernah jadi HTML
+    const b = document.createElement('button'); b.className = 'pill'; b.textContent = '+ /todo';
+    b.addEventListener('click', () => {
+      const r = todoAddItem(text);
+      b.textContent = r.ok ? '✓ #' + r.n : r.why;
+      if (r.ok || r.final) b.disabled = true;
+    });
+    row.append(tx, b); box.appendChild(row);
+  }
+  return box;
+}
 function logDocCard(label, p, m) {
   irisBlock = null;
   const d = document.createElement('div'); d.className = 'msg task'; d.dataset.noexport = '1';
@@ -7017,6 +7205,7 @@ function logDocCard(label, p, m) {
     const inf = document.createElement('div'); inf.textContent = String(t).slice(0, 200);
     d.appendChild(inf);
   }
+  if (m.fmt === 'notulen' && Array.isArray(m.items) && m.items.length) d.appendChild(notulenItemsBlock(m.items));
   addStamp(d); logBody.appendChild(d); logScroll();
 }
 async function onMakeDoc(m) {
@@ -7317,7 +7506,7 @@ function suratTplCmd(sub, rest) {
    Hasil teks tampil di chat dengan tombol Salin; word = berkas .docx di Downloads (main.js 'save-file', lewat jalur make_doc_result). Server: handle_ocr. */
 let ocrBusy = false;
 function ocrParse(arg) {
-  const o = { out: 'teks', lang: 'id', keep: false, name: '', title: '', paths: [], bad: '' };
+  const o = { out: 'teks', lang: 'id', keep: false, name: '', title: '', paths: [], bad: '', cards: false };
   const toks = [];
   String(arg || '').replace(/"([^"]*)"|\u201c([^\u201d]*)\u201d|(\S+)/g, (m, a, b, c) => { toks.push({ q: a !== undefined || b !== undefined, v: a !== undefined ? a : b !== undefined ? b : c }); return m; });
   let want = '';
@@ -7331,12 +7520,14 @@ function ocrParse(arg) {
     else if (w === 'en' || w === 'inggris') o.lang = 'en';
     else if (w === 'ja' || w === 'jp' || w === 'jepang') o.lang = 'ja';
     else if (w === 'baris') o.keep = true;
+    else if (w === 'kartu') o.cards = true;
     else if (w === 'nama') want = 'name';
     else if (w === 'judul') want = 'title';
     else if (/^[A-Za-z]:[\\/]/.test(t.v) || t.v.startsWith('/')) o.paths.push(t.v);
     else { o.bad = t.v.slice(0, 40); break; }
   }
   if (want) o.bad = want;
+  if (o.cards) o.out = 'teks';   // kartu dibuat dari teks yang tampil di chat, bukan dari berkas Word
   return o;
 }
 function ocrClear() {
@@ -7369,9 +7560,11 @@ async function ocrCmd(arg) {
     ocrClear();
     addStamp(logAdd('err', 'Pembacaan teks terlalu lama (lebih dari 5 menit). Cek terminal server.'));
   }, 300000);
+  ocrAutoCards = !!o.cards;
   send({ type: 'ocr', out: o.out, lang: o.lang, keep: o.keep, items, name: o.name || undefined, title: o.title || undefined });
 }
 function onOcr(m) {
+  const autoCards = ocrAutoCards; ocrAutoCards = false;
   ocrClear();
   openChat();
   if (!m || !m.ok) { addStamp(logAdd('err', (m && m.message) || 'Gagal membaca teks.')); return; }
@@ -7384,6 +7577,11 @@ function onOcr(m) {
   const b = document.createElement('button'); b.className = 'pill'; b.textContent = 'Salin';
   b.addEventListener('click', () => copyText(text, b));
   cap.append(t, b);
+  if (text.trim().length >= 40) {
+    const bk = document.createElement('button'); bk.className = 'pill'; bk.textContent = '📇 Kartu'; bk.title = 'Pilih istilah dan definisinya dari teks ini untuk latihan /kartu';
+    bk.addEventListener('click', () => cardsFromText(text));
+    cap.appendChild(bk);
+  }
   const body = document.createElement('div');
   body.style.whiteSpace = 'pre-wrap';
   const SHOW = 6000;
@@ -7394,6 +7592,7 @@ function onOcr(m) {
     d.appendChild(sk);
   }
   addStamp(d); logBody.appendChild(d); logScroll();
+  if (autoCards) cardsFromText(text);   // /ocr kartu: lanjut otomatis setelah teksnya tampil
 }
 async function exportChat() {
   if (![...logBody.querySelectorAll('.msg')].some((m) => !m.dataset.noexport)) {
@@ -7578,18 +7777,23 @@ function palBuild() {
   all.push({ k: 'aksi', ic: 'cmd', n: 'Cek animasi', d: 'daftar klip VRMA, klik untuk memutar', run: () => animToggle(), key: 'animasi klip vrma gerakan cek tes' });
   all.push({ k: 'aksi', ic: 'aura', n: 'Aura karakter nyala / mati', d: 'partikel dan cahaya tepi', run: () => { SET.aura = SET.aura === false; saveSet(); }, key: 'aura partikel cahaya' });
   for (const c of getSlashCmds()) all.push({ k: 'perintah', ic: 'cmd', n: c.name, a: c.args, d: c.desc.split(/\s*[(;]\s*/)[0], run: () => palRunCmd(c), key: c.name + ' ' + (SLASH_ALIAS_OF[c.name] || []).join(' ') + ' ' + c.desc, use: slashUse[c.name] || 0 });
+  if (SET.clipHist) for (const c of clipHist) {   // riwayat clipboard: hanya muncul bila diketik / di tab Klip
+    const one = c.t.replace(/\s+/g, ' ');
+    all.push({ k: 'klip', ic: 'clip', n: one.length > 80 ? one.slice(0, 80) + '…' : one, d: clipAgo(c.at) + ' · ' + c.t.length + ' huruf · Enter = salin lagi', run: () => clipHistCopy(c.t), key: one });
+  }
   const pool = all.filter((it) => palFilter === 'all' || it.k === palFilter);
   let groups;
   if (q) {
     const scored = [];
-    for (const it of pool) { const sc = Math.max(palFuzzy(q, it.n), palFuzzy(q, it.key) - 8); if (sc >= 0) scored.push([sc + (it.use || 0) * 0.2, it]); }
+    for (const it of pool) { const sc = it.k === 'klip' ? (it.key.toLowerCase().includes(q.toLowerCase()) ? 30 : -1) : Math.max(palFuzzy(q, it.n), palFuzzy(q, it.key) - 8); if (sc >= 0) scored.push([sc + (it.use || 0) * 0.2, it]); }   // klip: hanya cocok-persis (subteks), bukan fuzzy, supaya teks panjang tidak mencemari hasil perintah
     scored.sort((a, b) => b[0] - a[0]);
     groups = [['', scored.slice(0, 50).map((x) => x[1])]];
   } else {
     const used = pool.filter((it) => it.use > 0).sort((a, b) => b.use - a.use).slice(0, 4);
     const acts = pool.filter((it) => it.k === 'aksi');
     const cmds = pool.filter((it) => it.k === 'perintah' && !used.includes(it));
-    groups = [['Sering dipakai', used], ['Aksi cepat', acts], ['Perintah', cmds]].filter((g) => g[1].length);
+    const clips = palFilter === 'klip' ? pool.filter((it) => it.k === 'klip') : [];
+    groups = [['Sering dipakai', used], ['Aksi cepat', acts], ['Perintah', cmds], ['Salinan terakhir', clips]].filter((g) => g[1].length);
   }
   palItems = groups.flatMap((g) => g[1]);
   if (palSel >= palItems.length) palSel = 0;
@@ -7597,6 +7801,7 @@ function palBuild() {
   gid('palCount').textContent = palItems.length + (q ? ' hasil' : ' item');
   if (!palItems.length) {
     const e = document.createElement('div'); e.className = 'pe';
+    if (palFilter === 'klip' && !q) { e.textContent = SET.clipHist ? 'Belum ada salinan yang tercatat. Salin teks dulu; kata sandi dan token diabaikan.' : 'Riwayat clipboard mati. Nyalakan di Pengaturan atau ketik /salinan nyala.'; palList.appendChild(e); return; }
     e.innerHTML = 'Tidak ada yang cocok dengan <b></b>.<br>Tekan <span class="kbd">Enter</span> untuk mengirimnya ke Iris sebagai pesan.';
     e.querySelector('b').textContent = '“' + q + '”'; palList.appendChild(e); return;
   }
@@ -8192,7 +8397,7 @@ connect();
    Baris import ini hilang di versi app.js sebelumnya, jadi ctx.js tidak pernah jalan dan /cuaca /agenda /widget /lagu /konteks /tugas jatuh ke server sebagai chat.
    main.js sudah mengizinkan /ctx.js (APP_ALLOW_FILES) dan memuat ctx-main.js. Gagal dimuat = overlay tetap jalan tanpa widget. */
 import('/ctx.js').then((m) => m.init({
-  SET, gid, say, logAdd, logAuto, openChat, closePops, hudSoon,
+  SET, gid, say, logAdd, logAuto, openChat, closePops, hudSoon, conn: () => connState,
   state: () => ({ quiet, asleep, playing, muted, peeking, translating, rec: !!rec,
     typing: document.activeElement === input && !!input.value.trim(), chatOpen: logEl.classList.contains('open') }),
 })).catch((e) => console.warn('ctx.js gagal dimuat:', e));
