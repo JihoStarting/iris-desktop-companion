@@ -53,4 +53,4 @@
 <text x="1025" y="378" text-anchor="middle" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14" fill="#8FEDE2">tangan dan layanan pendukung</text>
 <path d="M12 30V12H30 M1170 12H1188V30 M1188 390V408H1170 M30 408H12V390" fill="none" stroke="#8B7CFF" stroke-opacity="0.6" stroke-width="1.6" stroke-linecap="round"/>
 <rect x=".5" y=".5" width="1199" height="419" rx="16" fill="none" stroke="#FFFFFF" stroke-opacity=".08"/>
-</svg>
+<circle r="4.5" fill="#FFF"><animateMotion path="M300 190H468" dur="2.4s" begin="-0.00s" repeatCount="indefinite"/></circle><circle r="4.5" fill="#FFF"><animateMotion path="M468 214H300" dur="2.4s" begin="-0.45s" repeatCount="indefinite"/></circle><circle r="4.5" fill="#FFF"><animateMotion path="M720 176L810 100H898" dur="2.4s" begin="-0.90s" repeatCount="indefinite"/></circle><circle r="4.5" fill="#FFF"><animateMotion path="M720 200H898" dur="2.4s" begin="-1.35s" repeatCount="indefinite"/></circle><circle r="4.5" fill="#FFF"><animateMotion path="M720 224L810 300H898" dur="2.4s" begin="-1.80s" repeatCount="indefinite"/></circle></svg>
