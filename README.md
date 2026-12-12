@@ -1,29 +1,26 @@
 <p align="center">
-  <img src="docs/img/iris-launcher-logo.png" alt="Logo IRIS" width="200">
-</p>
-
-<h1 align="center">IRIS</h1>
-
-<p align="center">
-  Asisten AI berbentuk avatar 3D yang tinggal di desktop Windows.<br>
-  Bisa ngobrol dengan suara, dan bisa mengerjakan tugas di komputer lewat Hermes Agent.
+  <img src="docs/img/banner.svg" alt="IRIS, teman AI di desktop Windows" width="100%">
 </p>
 
 <p align="center">
-  <img alt="Versi" src="https://img.shields.io/badge/versi-v1.4.0-blue?style=flat-square">
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%2B%20WSL2-lightgrey?style=flat-square">
-  <img alt="Electron" src="https://img.shields.io/badge/Electron-47848F?style=flat-square&logo=electron&logoColor=white">
-  <img alt="Python" src="https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white">
-  <img alt="Lisensi" src="https://img.shields.io/badge/lisensi-All%20rights%20reserved-red?style=flat-square">
+  <img alt="Versi" src="https://img.shields.io/badge/versi-v1.4.0-8B7CFF?style=for-the-badge&labelColor=12142A">
+  <img alt="Platform" src="https://img.shields.io/badge/Windows%20%2B%20WSL2-3DD6C6?style=for-the-badge&labelColor=12142A">
+  <img alt="Electron" src="https://img.shields.io/badge/Electron-overlay-8B7CFF?style=for-the-badge&logo=electron&logoColor=white&labelColor=12142A">
+  <img alt="Python" src="https://img.shields.io/badge/Python-FastAPI-3DD6C6?style=for-the-badge&logo=python&logoColor=white&labelColor=12142A">
+  <img alt="Lisensi" src="https://img.shields.io/badge/lisensi-all%20rights%20reserved-555B7A?style=for-the-badge&labelColor=12142A">
 </p>
 
 <p align="center">
-  <a href="#tentang">Tentang</a> |
-  <a href="#fitur">Fitur</a> |
-  <a href="#mulai-cepat">Mulai cepat</a> |
-  <a href="#arsitektur">Arsitektur</a> |
-  <a href="#keamanan">Keamanan</a> |
-  <a href="#dokumentasi">Dokumentasi</a>
+  <a href="#tentang"><b>Tentang</b></a> &nbsp;|&nbsp;
+  <a href="#fitur"><b>Fitur</b></a> &nbsp;|&nbsp;
+  <a href="#mulai-cepat"><b>Mulai cepat</b></a> &nbsp;|&nbsp;
+  <a href="#arsitektur"><b>Arsitektur</b></a> &nbsp;|&nbsp;
+  <a href="#keamanan"><b>Keamanan</b></a> &nbsp;|&nbsp;
+  <a href="#dokumentasi"><b>Dokumentasi</b></a>
+</p>
+
+<p align="center">
+  <img src="docs/img/stats.svg" alt="v1.4.0, sekitar 20 klip gerak, 10 akun mini-browser, 0 jaringan di sandbox agen" width="100%">
 </p>
 
 <!--
@@ -32,37 +29,20 @@
   <p align="center"><img src="docs/img/demo.gif" alt="Demo IRIS" width="720"></p>
 -->
 
----
-
 ## Tentang
 
-IRIS adalah proyek pribadi: asisten AI yang punya wujud, bukan sekadar kotak chat. Avatar 3D (VRM) melayang di atas aplikasi lain, bisa dicolek, diseret, dan diajak ngobrol. Suaranya dari VOICEVOX, dengan nada yang mengikuti emosi. Untuk tugas yang butuh akses ke komputer, IRIS meneruskannya ke Hermes Agent, dengan beberapa lapis pengaman.
+IRIS adalah asisten AI yang punya wujud, bukan sekadar kotak chat. Avatar 3D (VRM) melayang di atas aplikasi lain, bisa dicolek, diseret, dan diajak ngobrol. Suaranya dari VOICEVOX, dengan nada yang mengikuti emosi. Untuk tugas yang butuh akses ke komputer, IRIS meneruskannya ke Hermes Agent, dengan beberapa lapis pengaman.
 
-Cara kerjanya dibagi tiga:
-
-| Bagian | Teknologi | Tugas |
-|---|---|---|
-| Overlay | Electron | Avatar, bubble, kotak input, dan suara |
-| Server | Python, FastAPI | Obrolan, memori, dan penghubung ke semua layanan |
-| Agen | Hermes Agent di WSL2 | Mengerjakan tugas di sandbox Docker tanpa jaringan |
-
-Proyek ini masih terus dikembangkan. Sebagian fitur sudah diuji di PC pengembang, sebagian lain baru ditulis dan ditandai *(eksperimental)*. Daftarnya ada di [Status pengujian](docs/STATUS.md).
+Proyek ini dibuat pribadi dan masih terus dikembangkan. Sebagian fitur sudah diuji di PC pengembang, sebagian lain baru ditulis dan ditandai *(eksperimental)*. Daftarnya ada di [Status pengujian](docs/STATUS.md).
 
 ## Fitur
 
-| Area | Isi |
-|---|---|
-| Karakter | Ekspresi, mood yang bertahan antarhari, ganti baju, tema musiman, Iris Aura, sekitar 20 klip gerak. Bisa dicolek, diseret, duduk di tepi jendela, dan mengintip dari tepi layar |
-| Suara | VOICEVOX dengan nada dan kecepatan mengikuti emosi, lip-sync, dukungan GPU (DirectML). Bicara lewat mikrofon dengan faster-whisper (opsional) |
-| Agen | `/agen` menjalankan tugas di sandbox Docker tanpa jaringan. Tindakan berisiko ditahan dengan kartu Izinkan sekali / Tolak. Tugas terjadwal lewat `/jadwal` |
-| Bedah file | `/rea` membedah exe, dll, apk, jar, dan firmware tanpa menjalankannya |
-| Terjemah layar | OCR Jepang atau Inggris, hasil terjemahan digambar di atas teks asli. Ada mode pantau otomatis dan subtitle live |
-| Dokumen | Foto jadi PDF atau Word, `/ocr`, alat PDF, kecilkan atau ubah format gambar, notulen rapat jadi Word, surat resmi, cari file lokal |
-| Widget HUD | Jam, cuaca, agenda (`.ics`), tugas, lagu, penyimpanan, dan jaringan di sisi karakter |
-| Mini-browser | Panel browser dengan sepuluh akun terpisah, dan jembatan baca-saja untuk Hermes |
-| Catatan dan fokus | `/catat`, `/todo` dengan tenggat, Pomodoro, timer, `/statistik`, dan `/cadangan` untuk menyimpan semua data lokal |
-| Belajar Jepang | Mode belajar, kuis kana (diperiksa lokal tanpa model), kartu dari hasil terjemah, game teka-teki |
-| Peluncur | `IrisLauncher.exe` menyalakan semua layanan berurutan dan aman dijalankan berulang. `Ctrl+K` membuka palet perintah |
+<table>
+<tr><td width="33%" valign="top"><img src="docs/img/icons/karakter.svg" width="34" alt=""><br><b>Karakter</b><br><sub>Ekspresi, mood yang bertahan antarhari, ganti baju, tema musiman, Iris Aura, dan sekitar 20 klip gerak.</sub></td><td width="33%" valign="top"><img src="docs/img/icons/suara.svg" width="34" alt=""><br><b>Suara</b><br><sub>VOICEVOX dengan nada mengikuti emosi, lip-sync, GPU (DirectML), dan bicara lewat mikrofon.</sub></td><td width="33%" valign="top"><img src="docs/img/icons/agen.svg" width="34" alt=""><br><b>Agen</b><br><sub><code>/agen</code> bekerja di sandbox Docker tanpa jaringan. Tindakan berisiko menunggu kartu izin.</sub></td></tr>
+<tr><td width="33%" valign="top"><img src="docs/img/icons/bedah.svg" width="34" alt=""><br><b>Bedah file</b><br><sub><code>/rea</code> membedah exe, dll, apk, jar, dan firmware tanpa menjalankannya.</sub></td><td width="33%" valign="top"><img src="docs/img/icons/terjemah.svg" width="34" alt=""><br><b>Terjemah layar</b><br><sub>OCR Jepang atau Inggris, hasil digambar di atas teks asli. Ada mode pantau dan subtitle live.</sub></td><td width="33%" valign="top"><img src="docs/img/icons/dokumen.svg" width="34" alt=""><br><b>Dokumen</b><br><sub>Foto jadi PDF atau Word, alat PDF, notulen rapat, surat resmi, dan cari file lokal.</sub></td></tr>
+<tr><td width="33%" valign="top"><img src="docs/img/icons/hud.svg" width="34" alt=""><br><b>Widget HUD</b><br><sub>Jam, cuaca, agenda, tugas, lagu, penyimpanan, dan jaringan di sisi karakter.</sub></td><td width="33%" valign="top"><img src="docs/img/icons/browser.svg" width="34" alt=""><br><b>Mini-browser</b><br><sub>Panel browser dengan sepuluh akun terpisah dan jembatan baca-saja untuk Hermes.</sub></td><td width="33%" valign="top"><img src="docs/img/icons/catatan.svg" width="34" alt=""><br><b>Catatan dan fokus</b><br><sub><code>/catat</code>, <code>/todo</code> bertenggat, Pomodoro, statistik, dan cadangan data lokal.</sub></td></tr>
+<tr><td width="33%" valign="top"><img src="docs/img/icons/jepang.svg" width="34" alt=""><br><b>Belajar Jepang</b><br><sub>Mode belajar, kuis kana tanpa model, kartu dari hasil terjemah, dan game teka-teki.</sub></td><td width="33%" valign="top"><img src="docs/img/icons/palet.svg" width="34" alt=""><br><b>Palet perintah</b><br><sub><code>Ctrl+K</code> mencari semua perintah dan aksi dalam satu kotak.</sub></td><td width="33%" valign="top"><img src="docs/img/icons/peluncur.svg" width="34" alt=""><br><b>Satu klik</b><br><sub><code>IrisLauncher.exe</code> menyalakan semua layanan berurutan dan aman dijalankan berulang.</sub></td></tr>
+</table>
 
 Daftar lengkapnya ada di [docs/FITUR.md](docs/FITUR.md).
 
@@ -83,7 +63,9 @@ Ketik di kotak input overlay, atau tekan `Ctrl+K` untuk mencari perintah.
 /aura nyala                             cincin partikel di sekeliling karakter
 ```
 
-### Pintasan keyboard
+<details>
+<summary><b>Pintasan keyboard</b></summary>
+<br>
 
 | Pintasan | Fungsi |
 |---|---|
@@ -99,6 +81,30 @@ Ketik di kotak input overlay, atau tekan `Ctrl+K` untuk mencari perintah.
 | `Ctrl+Alt+Q` | Keluar darurat |
 
 Daftar lengkapnya ada di [docs/PERINTAH.md](docs/PERINTAH.md).
+
+</details>
+
+## Arsitektur
+
+<p align="center">
+  <img src="docs/img/architecture.svg" alt="Diagram arsitektur: overlay Electron terhubung lewat WebSocket ke server.py, yang menghubungi 9Router, VOICEVOX, dan Hermes Agent lewat HTTP" width="100%">
+</p>
+
+Overlay adalah wajah dan suara, `server.py` adalah otak, dan Hermes adalah tangan. Penjelasan per komponen ada di [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md).
+
+## Keamanan
+
+Memberi agen akses ke komputer itu serius, jadi IRIS tidak mengandalkan satu pagar saja:
+
+| Lapisan | Cara kerjanya |
+|---|---|
+| Jaringan | Server hanya mendengar di `127.0.0.1`, dan `COMPANION_TOKEN` wajib diisi |
+| Isolasi | Terminal agen berjalan di sandbox Docker tanpa jaringan, hanya bisa menulis di folder kerja |
+| Persetujuan | Tindakan berisiko ditahan dulu dengan kartu Izinkan sekali / Tolak (dua klik); tanpa jawaban berarti ditolak |
+| Isi tidak tepercaya | Isi web, file, dan dokumen diperlakukan sebagai data, bukan perintah (perlindungan terhadap injeksi prompt) |
+| Privasi | Fitur yang menyentuh privasi mati secara bawaan |
+
+Tiap pengaman punya batas, dan itu dijelaskan terus terang di [docs/KEAMANAN.md](docs/KEAMANAN.md). Untuk melaporkan celah keamanan, mohon jangan buka issue publik; hubungi pemilik repositori secara langsung.
 
 ## Mulai cepat
 
@@ -118,6 +124,7 @@ Panduan langkah demi langkah dari nol ada di [docs/QUICKSTART.md](docs/QUICKSTAR
 
 <details>
 <summary>Catatan soal VOICEVOX dan memori</summary>
+<br>
 
 Peluncur menjalankan `vv-engine\run.exe` (build DirectML, mis. versi 0.25.2) dengan GPU yang mendukung DirectX 12; tanpa folder itu ia memakai unit `voicevox` di WSL (CPU). Folder `vv-engine` tidak ada di repositori, letakkan sendiri di folder proyek.
 
@@ -160,6 +167,7 @@ Cara paling mudah adalah lewat peluncur. `IrisLauncher.exe` menyalakan WSL, laya
 
 <details>
 <summary>Menjalankan manual (dua terminal di folder proyek)</summary>
+<br>
 
 Terminal 1, server:
 
@@ -178,32 +186,6 @@ Cek kesehatan layanan di `http://127.0.0.1:8765/health`. Untuk sekadar memastika
 Karena `COMPANION_TOKEN` wajib, halaman `http://127.0.0.1:8765` di browser tidak bisa dipakai untuk chat (browser tidak dapat mengirim header token). Gunakan overlay Electron. Halaman tes `dev/test_client.html` hanya tersedia bila server sengaja dijalankan dengan `COMPANION_ALLOW_NO_TOKEN=1` dan token kosong.
 
 </details>
-
-## Arsitektur
-
-```mermaid
-flowchart LR
-    A["Overlay Electron<br/>avatar VRM, bubble, input"] <-->|"WebSocket + token"| B["server.py<br/>FastAPI"]
-    B -->|"API kompatibel OpenAI"| C["9Router<br/>LLM"]
-    B -->|"HTTP"| D["VOICEVOX<br/>suara"]
-    B -->|"HTTP"| E["Hermes Agent<br/>WSL2, sandbox Docker"]
-```
-
-Penjelasan per komponen ada di [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md).
-
-## Keamanan
-
-Memberi agen akses ke komputer itu serius, jadi IRIS tidak mengandalkan satu pagar saja:
-
-- Server hanya mendengar di `127.0.0.1`, dan `COMPANION_TOKEN` wajib diisi.
-- Terminal agen berjalan di sandbox Docker tanpa jaringan, dan hanya bisa menulis di folder kerja.
-- Tindakan berisiko ditahan dulu dengan kartu Izinkan sekali / Tolak (dua klik). Tanpa jawaban berarti ditolak.
-- Isi web, file, dan dokumen diperlakukan sebagai data, bukan perintah, sebagai perlindungan terhadap injeksi prompt.
-- Fitur yang menyentuh privasi mati secara bawaan.
-
-Tiap pengaman punya batas, dan itu dijelaskan terus terang di [docs/KEAMANAN.md](docs/KEAMANAN.md).
-
-Untuk melaporkan celah keamanan, mohon jangan buka issue publik; hubungi pemilik repositori secara langsung.
 
 ## Dokumentasi
 
@@ -238,8 +220,6 @@ README ini sengaja ringkas. Detailnya ada di folder [`docs/`](docs/):
 
 Repositori ini dapat dilihat publik, tetapi hak cipta dilindungi (All rights reserved): kode tidak boleh disalin, dimodifikasi, disebarkan, atau dipakai ulang tanpa izin tertulis, lihat [LICENSE](LICENSE). Aset pihak ketiga (model, suara, gambar karakter) mengikuti lisensi masing-masing pembuatnya.
 
----
-
 <p align="center">
-  by: KangJiho
+  <sub>by: KangJiho</sub>
 </p>
