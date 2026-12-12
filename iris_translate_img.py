@@ -1559,15 +1559,142 @@ def _reflow(rows: list[str]) -> str:
     return out
 
 
-def lines_to_text(lines: list[Line], keep_breaks: bool = False) -> str:
-    """Urutan baca: atas ke bawah. Jarak antar baris > 0,9x tinggi baris tipikal = paragraf baru (baris kosong).
-    keep_breaks=True mempertahankan pemenggalan baris asli (catatan, papan tulis, kode); bawaan menyambung baris dalam paragraf.
-    Batas: halaman dua kolom terbaca melintang (kolom kiri dan kanan selang-seling); potong per kolom dulu."""
+# ---- Halaman dua / tiga kolom (v217, by: KangJiho): baca satu kolom sampai habis, baru kolom berikutnya ----
+# Tanpa ini, potongan kiri dan kanan yang sebaris digabung jadi satu baris bertab, sehingga isi kedua kolom terbaca selang-seling.
+# Cara kerja: celah vertikal (talang) dicari dari seberapa banyak baris sempit yang menutupi tiap posisi x; baris yang melintasi
+# talang (judul, nomor halaman) memisahkan halaman jadi pita-pita; di tiap pita kolom dibaca kiri ke kanan. Sengaja konservatif:
+# tabel, formulir, dan halaman satu kolom TIDAK dipecah (tiap kolom harus berisi baris-baris teks yang panjang dan berderet).
+OCR_COLUMNS = os.getenv("IRIS_OCR_COLUMNS", "auto").strip().lower() != "off"   # off = jangan pernah mendeteksi kolom
+_COL_MIN_LINES = 4       # baris minimal per kolom
+_COL_MIN_CHARS = 12      # median huruf per baris dalam kolom (sel tabel dan label biasanya lebih pendek)
+_COL_MIN_FILL = 0.6      # median lebar baris / lebar kolom (teks mengalir mengisi kolomnya; sel tabel tidak)
+
+
+def _median(xs):
+    xs = sorted(xs)
+    return xs[len(xs) // 2] if xs else 0
+
+
+def _find_gutters(lines: list[Line]) -> list[tuple[int, int, int, int]] | None:
+    """Talang antar kolom sebagai [(inti_awal, inti_akhir, zona_awal, zona_akhir)] urut kiri ke kanan (1 talang = 2 kolom), atau None bila bukan halaman berkolom.
+    Inti = bagian paling kosong; zona = celah yang menoleransi beberapa baris yang menyeberang (pusat baris di zona = bukan isi kolom)."""
+    ls = [l for l in lines if l.text and l.text.strip() and l.w > 0 and l.h > 0]
+    if len(ls) < 8:
+        return None
+    x0 = min(l.x for l in ls)
+    W = max(l.x + l.w for l in ls) - x0
+    med_h = _median([l.h for l in ls]) or 1
+    if W < 15 * med_h:   # terlalu sempit untuk dua kolom yang masing-masing berisi kalimat
+        return None
+    narrow = [l for l in ls if l.w < 0.6 * W]   # baris selebar lebih dari 60% halaman = judul / paragraf satu kolom, bukan isi kolom
+    if len(narrow) < 8 or len(narrow) < 0.6 * len(ls):
+        return None
+    diff = [0] * (W + 2)
+    for l in narrow:
+        a, b = max(0, l.x - x0), min(W, l.x + l.w - x0)
+        if b > a:
+            diff[a] += 1
+            diff[b] -= 1
+    tol = max(1, int(0.06 * len(narrow)))   # beberapa baris sempit yang kebetulan melintasi talang (nomor halaman di tengah) ditoleransi
+    lo, hi = int(0.15 * W), int(0.85 * W)
+    min_gap = max(int(1.2 * med_h), int(0.015 * W))
+    cv, cov = [], 0
+    for x in range(W + 1):
+        cov += diff[x]
+        cv.append(cov)
+    gaps: list[tuple[int, int, int, int]] = []
+
+    def _core(a: int, b: int) -> None:
+        """Celah toleran [a, b) melebar sampai ke tepi kanan kolom yang bergerigi; talang sebenarnya = bagian terlebar yang paling kosong di dalamnya
+        (kalau ada nomor halaman di tengah, itu bagian yang tidak tertutup). Hanya baris yang menutupi INTI ini dianggap melintasi talang."""
+        mc = min(cv[a:b])
+        best, run = (0, 0), None
+        for x in range(a, b + 1):
+            if x < b and cv[x] == mc:
+                run = x if run is None else run
+            elif run is not None:
+                if x - run > best[1] - best[0]:
+                    best = (run, x)
+                run = None
+        if best[1] - best[0] >= min_gap:
+            gaps.append((best[0] + x0, best[1] + x0, a + x0, b + x0))
+
+    start = None
+    for x in range(W + 1):
+        free = cv[x] <= tol and lo <= x <= hi
+        if free and start is None:
+            start = x
+        elif not free and start is not None:
+            _core(start, x)
+            start = None
+    if start is not None:
+        _core(start, min(W, hi) + 1)
+    if not gaps or len(gaps) > 2:   # lebih dari 3 kolom atau pola ambigu: biarkan seperti biasa
+        return None
+    cols, spans = _assign_columns(ls, gaps, W)
+    if sum(len(c) for c in cols) < 0.6 * len(ls):
+        return None
+    for c in cols:
+        if len(c) < _COL_MIN_LINES:
+            return None
+        if _median([len(l.text.strip()) for l in c]) < _COL_MIN_CHARS:
+            return None
+        width = max(l.x + l.w for l in c) - min(l.x for l in c)
+        if width <= 0 or _median([l.w for l in c]) < _COL_MIN_FILL * width:
+            return None
+    for a, b in zip(cols, cols[1:]):   # kolom yang bersebelahan harus berada di ketinggian yang sama (bukan atas-bawah)
+        a0, a1 = min(l.y for l in a), max(l.y + l.h for l in a)
+        b0, b1 = min(l.y for l in b), max(l.y + l.h for l in b)
+        if min(a1, b1) - max(a0, b0) < 0.5 * min(a1 - a0, b1 - b0):
+            return None
+    return gaps
+
+
+def _crosses(l: Line, gaps, W: int) -> bool:
+    cx = l.x + l.w / 2
+    return l.w >= 0.6 * W or any((l.x < g1 and l.x + l.w > g0) or z0 <= cx <= z1 for g0, g1, z0, z1 in gaps)
+
+
+def _col_index(l: Line, gaps) -> int:
+    cx = l.x + l.w / 2
+    return sum(1 for g0, g1, _z0, _z1 in gaps if cx > (g0 + g1) / 2)
+
+
+def _assign_columns(ls: list[Line], gaps, W: int):
+    cols: list[list[Line]] = [[] for _ in range(len(gaps) + 1)]
+    spans: list[Line] = []
+    for l in ls:
+        (spans if _crosses(l, gaps, W) else cols[_col_index(l, gaps)]).append(l)
+    return cols, spans
+
+
+def _column_units(lines: list[Line], gaps) -> list[list[Line]]:
+    """Satuan baca berurutan: tiap pita = kolom 1, kolom 2, ...; baris yang melintasi talang (judul) jadi satuan sendiri di antara pita."""
+    ls = [l for l in lines if l.text and l.text.strip()]
+    W = max(l.x + l.w for l in ls) - min(l.x for l in ls)
+    units: list[list[Line]] = []
+    cur: list[list[Line]] = [[] for _ in range(len(gaps) + 1)]
+    last_span = False
+    for l in sorted(ls, key=lambda l: (l.y + l.h / 2, l.x)):
+        if _crosses(l, gaps, W):
+            if not last_span:
+                units.extend(c for c in cur if c)
+                cur = [[] for _ in range(len(gaps) + 1)]
+                units.append([])
+            units[-1].append(l)
+            last_span = True
+        else:
+            cur[_col_index(l, gaps)].append(l)
+            last_span = False
+    units.extend(c for c in cur if c)
+    return units
+
+
+def _paragraphs(lines: list[Line], keep_breaks: bool) -> list[str]:
     rows = _rows_from_lines([l for l in lines if l.text and l.text.strip()])
     if not rows:
-        return ""
-    hs = sorted(h for _, h, _ in rows)
-    med = hs[len(hs) // 2] or 1
+        return []
+    med = _median([h for _, h, _ in rows]) or 1
     paras: list[list[str]] = [[]]
     last_bottom = None
     for y, h, t in rows:
@@ -1575,8 +1702,26 @@ def lines_to_text(lines: list[Line], keep_breaks: bool = False) -> str:
             paras.append([])
         paras[-1].append(t)
         last_bottom = y + h
-    parts = ["\n".join(p) if keep_breaks else _reflow(p) for p in paras if p]
-    return "\n\n".join(parts)
+    return ["\n".join(p) if keep_breaks else _reflow(p) for p in paras if p]
+
+
+def lines_to_text(lines: list[Line], keep_breaks: bool = False, columns: bool = True, info: dict | None = None) -> str:
+    """Urutan baca: atas ke bawah. Jarak antar baris > 0,9x tinggi baris tipikal = paragraf baru (baris kosong).
+    keep_breaks=True mempertahankan pemenggalan baris asli (catatan, papan tulis, kode); bawaan menyambung baris dalam paragraf.
+    columns=True (dan IRIS_OCR_COLUMNS tidak off): halaman dua / tiga kolom dibaca kolom demi kolom; info['columns'] diisi jumlah kolomnya.
+    Kolom yang teksnya mengalir ke kolom sebelahnya tetap terpisah paragraf (aliran lintas kolom tidak bisa diketahui dari posisi saja)."""
+    lines = [l for l in lines if l.text and l.text.strip()]
+    if columns and OCR_COLUMNS:
+        gaps = _find_gutters(lines)
+        if gaps:
+            parts: list[str] = []
+            for unit in _column_units(lines, gaps):
+                parts += _paragraphs(unit, keep_breaks)
+            if parts:
+                if info is not None:
+                    info["columns"] = len(gaps) + 1
+                return "\n\n".join(parts)
+    return "\n\n".join(_paragraphs(lines, keep_breaks))
 
 
 def _bytes_to_data_url(raw: bytes) -> str:
@@ -1584,8 +1729,9 @@ def _bytes_to_data_url(raw: bytes) -> str:
     return "data:" + mime + ";base64," + base64.b64encode(raw).decode("ascii")
 
 
-async def ocr_text(image, lang: str = "id", keep_breaks: bool = False) -> OcrText:
+async def ocr_text(image, lang: str = "id", keep_breaks: bool = False, columns: bool = True) -> OcrText:
     """image: data URL atau bytes (JPEG / PNG / WEBP / BMP / GIF; format lain dinormalkan dulu oleh pemanggil, lihat iris_docs.prepare_page).
+    columns: False = jangan deteksi halaman berkolom (/ocr satukolom).
     lang: id | en | ja. id memakai OCR Indonesia dan jatuh ke Inggris bila paket bahasa Indonesia belum terpasang (huruf Latin sama).
     Melempar TranslateImageError: bad_image | ocr_missing | no_text."""
     if lang not in LANGS:
@@ -1609,7 +1755,10 @@ async def ocr_text(image, lang: str = "id", keep_breaks: bool = False) -> OcrTex
         break
     else:
         raise last or TranslateImageError("ocr_missing", "OCR belum siap.")
-    text = lines_to_text(lines, keep_breaks)
+    info: dict = {}
+    text = lines_to_text(lines, keep_breaks, columns, info)
+    if info.get("columns"):
+        notes.append("Halaman terdeteksi %d kolom: dibaca kolom kiri sampai habis, baru kolom berikutnya. Kalau urutannya keliru, ulangi dengan /ocr satukolom." % info["columns"])
     if not text.strip():
         raise TranslateImageError("no_text", "Tidak ada teks yang terbaca di gambar ini.")
     if len(text) > OCR_MAX_CHARS:

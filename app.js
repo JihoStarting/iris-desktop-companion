@@ -6347,7 +6347,7 @@ const HELP = [
   '/pdf2img [halaman] [dpi 150] [png]  halaman PDF jadi gambar: satu halaman = satu gambar, lebih = satu .zip (tanpa pypdfium2 hanya gambar tertanam yang diambil)',
   '/kecilkan [rendah|sedang|tinggi] [sisi 1600] [kualitas 70]  kompres foto (satu atau banyak, lampiran atau path / folder): format tetap, HEIC jadi JPG, data EXIF dibuang; banyak gambar = satu .zip',
   '/ubah jpg|png|webp [sisi 1200 | 50%] [kualitas 80]  ganti format dan / atau ukuran gambar (HEIC / PNG ke JPG, dst.); lampiran atau path / folder',
-  '/ocr [word|kartu] [id|en|ja] [baris] [nama "x"] ["folder|file" ...]  baca teks dari foto atau tangkapan layar (lampirkan, tempel, atau seret gambar; tanpa lampiran = gambar di clipboard): hasilnya tampil di chat dengan tombol Salin; word = simpan jadi Word (.docx) yang bisa diedit di Downloads; baris = pertahankan pemenggalan baris asli; bahasa bawaan id (cadangan en); kartu = setelah dibaca, Iris memilih istilah dan definisinya untuk kamu centang dan simpan ke /kartu (tombol "📇 Kartu" di hasil juga bisa)',
+  '/ocr [word|kartu] [id|en|ja] [baris] [satukolom] [nama "x"] ["folder|file" ...]  baca teks dari foto atau tangkapan layar (lampirkan, tempel, atau seret gambar; tanpa lampiran = gambar di clipboard): hasilnya tampil di chat dengan tombol Salin; word = simpan jadi Word (.docx) yang bisa diedit di Downloads; baris = pertahankan pemenggalan baris asli; halaman dua / tiga kolom otomatis dibaca kolom demi kolom, satukolom = matikan itu; bahasa bawaan id (cadangan en); kartu = setelah dibaca, Iris memilih istilah dan definisinya untuk kamu centang dan simpan ke /kartu (tombol "📇 Kartu" di hasil juga bisa)',
   '/surat <permohonan|izin|undangan|pengantar> kepada "x" isi "paragraf 1 | paragraf 2" [perihal "x"] [nomor "x"] [tanggal "x"] [kota "x"] [instansi "x"] [alamat "x"] [rincian "Hari: Senin | Tempat: Aula"] [lampiran "x"] [tempat "x"] [jabatan "x"] [ttd "x"] [tembusan "a | b"] [berkas "x"]  surat resmi jadi Word, atau tambah kata pdf (tanpa tanda kutip) untuk PDF, butuh pip install reportlab (tanpa model, tanggal bawaan hari ini; ketik /surat saja untuk contoh). Template: /surat simpan <nama> <jenis> ...isian ({penampung} boleh), /surat pakai <nama> [isian] [set penampung "nilai"], /surat template, /surat hapus <nama>',
   '/notulen [judul "x"] [peserta "A, B"] [tanggal "x"] [transkrip] [nama "x"] ["rekaman" ...]  rekaman rapat (audio / video yang dilampirkan atau path; atau transkrip .txt .srt .vtt) jadi notulen Word; tugas tindak lanjutnya bisa dimasukkan ke /todo satu per satu: ringkasan, keputusan, tabel tugas (siapa, tenggat). transkrip = sertakan transkrip lengkap sebagai lampiran. Butuh faster-whisper; rapat panjang diproses lama',
   '/berkas <nama> [.pdf] [di "folder"] [maks 20] [urut nama]  cari file lokal menurut NAMA (isi tidak dibaca; bawaan: Documents, Downloads, Desktop, Pictures, Videos, Music; lokasi terlarang dilewati). Hasil: Tampilkan, Lampirkan (lalu /gabung), Salin path, dan tombol langsung menurut jenis file: Rangkum (dokumen / teks), Notulen (audio / video), Kompres dan Ke gambar (PDF), Ke PDF dan Kecilkan (gambar). Bukan /cari: itu Google',
@@ -6423,6 +6423,7 @@ const HELP = [
   '/cadangan  simpan semua data lokal (tugas, agenda, catatan, kartu belajar, pengaturan, dll.) ke satu berkas JSON di Downloads',
   '/pulihkan  muat berkas cadangan (.json) dari /cadangan: pilih berkas, lihat ringkasan, lalu konfirmasi; overlay dimuat ulang setelahnya',
   '/catat [<teks>|tambah <teks>|cari <kata>|hapus <nomor...>|hapus semua ya]  catatan singkat, disimpan lokal (maks 200, tidak dikirim ke server atau model); /catat saja = daftar',
+  '/catatcari [catatan|tugas|agenda|kartu] <kata ...>  cari di semua data lokal sekaligus: catatan, tugas, agenda, dan kartu belajar (beberapa kata = semuanya harus ada; "frasa utuh" pakai tanda kutip; huruf besar-kecil dan aksen diabaikan; tidak ke server atau model)',
   '/todo [<teks> [besok|jumat|HH:MM]|daftar|selesai <no...>|buka <no...>|hapus <no...|selesai|semua>|bersih]  satu daftar tugas (dulu /todo dan /tugas terpisah): bisa bertenggat, tampil di kartu widget, Iris mengingatkan saat tenggat; tanpa argumen = buka kartunya; daftar = tampil di chat (maks 60)',
   '/akun [daftar|tambah <nama> [link]|nama <nomor|nama> <baru>|link <nomor|semua> <url|baru>|hapus <nama>]  atur sepuluh akun mini-browser (tiap akun punya sesi login sendiri)',
   '/lokal [daftar|nyala|mati|<teks>]  perintah lokal tanpa LLM lewat suara (pause, volume, buka aplikasi daftar putih, aksi Iris); /lokal pause = uji tanpa mic',
@@ -6540,6 +6541,60 @@ function notesCmd(arg) {
   if (a.length >= NOTE_MAX) return 'Catatan sudah penuh (' + NOTE_MAX + '). Hapus yang lama dulu: /catat hapus <nomor>.';
   a.push({ t: text, at: Date.now() });
   return itemsSave(NOTE_KEY, a) ? '📝 Dicatat #' + a.length + (arg.length > ITEM_LEN ? ' (dipotong ' + ITEM_LEN + ' karakter)' : '') + '.' : 'Gagal menyimpan (penyimpanan overlay penuh atau diblokir).';
+}
+/* v217 (by: KangJiho): /catatcari  cari satu kata (atau beberapa) di semua data lokal: catatan (/catat), tugas dan agenda (widget ctx.js), kartu belajar (/kartu).
+   /catatcari [catatan|tugas|agenda|kartu] <kata ...> ["frasa utuh"]. Beberapa kata = SEMUANYA harus ada (urutan bebas); huruf besar-kecil dan aksen diabaikan.
+   Kata pertama yang kebetulan nama cakupan dianggap cakupan; beri tanda kutip ("tugas") bila itu memang yang dicari. Murni lokal: tidak ke server atau model.
+   Bukan /cari: nama itu dipakai Google di panel /chrome. Tanpa indeks terpisah: datanya kecil (ratusan butir), jadi dipindai langsung dan selalu terbaru. */
+const SRCH_MAX = 15;
+const SRCH_SCOPE = { catatan: 'n', catat: 'n', note: 'n', notes: 'n', tugas: 't', todo: 't', agenda: 'a', jadwal: 'a', kartu: 'k', card: 'k', cards: 'k', semua: '*', all: '*' };
+const srchNorm = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function srchTerms(q) {
+  const out = [];
+  String(q).replace(/"([^"]+)"|\u201c([^\u201d]+)\u201d|(\S+)/g, (m, a, b, c) => { const t = srchNorm(a || b || c || '').replace(/\s+/g, ' ').trim(); if (t && !out.includes(t)) out.push(t); return m; });
+  return out.slice(0, 8);
+}
+function srchScore(text, terms) {   // 0 = ada istilah yang tidak ditemukan; kata utuh bernilai lebih tinggi dari potongan kata
+  const n = srchNorm(text).replace(/\s+/g, ' ');
+  const isW = (ch) => !!ch && /[a-z0-9\u0080-\uffff]/.test(ch);
+  let sc = 0;
+  for (const t of terms) {
+    const i = n.indexOf(t);
+    if (i < 0) return 0;
+    sc += (!isW(n[i - 1]) && !isW(n[i + t.length])) ? 3 : 1;
+  }
+  return sc;
+}
+function searchCmd(arg) {
+  const m = String(arg || '').match(/^(\S+)\s*([\s\S]*)$/);
+  let scope = '*', q = String(arg || '');
+  if (m && SRCH_SCOPE[m[1].toLowerCase()]) { scope = SRCH_SCOPE[m[1].toLowerCase()]; q = m[2]; }
+  const terms = srchTerms(q);
+  if (!terms.length) return 'Format: /catatcari [catatan|tugas|agenda|kartu] <kata ...>\nBeberapa kata = semuanya harus ada; "frasa utuh" pakai tanda kutip. Mencari di catatan, tugas, agenda, dan kartu belajar (semua lokal).';
+  const hits = [], cut = (s) => (s.length > 260 ? s.slice(0, 257) + '…' : s);
+  const add = (src, text, at, line) => { const sc = srchScore(text, terms); if (sc) hits.push({ src, sc, at: Number(at) || 0, line: cut(line) }); };
+  const skipped = [];
+  if (scope === '*' || scope === 'n') itemsLoad(NOTE_KEY).forEach((x, i) => add('n', x.t, x.at, '📝 catatan #' + (i + 1) + (x.at ? '  [' + itemTime(x.at) + ']' : '') + ': ' + x.t));
+  if (scope === '*' || scope === 't' || scope === 'a') {
+    const st = window.irisCtx && window.irisCtx.state;
+    if (!st) skipped.push('tugas dan agenda dilewati (ctx.js belum termuat)');
+    else {
+      if (scope !== 'a') (Array.isArray(st.todos) ? st.todos : []).forEach((x) => add('t', String(x.t || ''), x.at, (x.done ? '☑' : '☐') + ' tugas' + (x.due ? '  [tenggat ' + itemTime(x.due) + ']' : '') + ': ' + x.t));
+      if (scope !== 't') {
+        (Array.isArray(st.events) ? st.events : []).forEach((x) => add('a', String(x.title || ''), x.at, '📅 agenda  [' + itemTime(x.at) + ']: ' + x.title));
+        (Array.isArray(st.ics) ? st.ics : []).forEach((x) => add('a', String(x.title || ''), x.at, '📅 kalender .ics  [' + itemTime(x.at) + ']: ' + x.title));
+      }
+    }
+  }
+  if (scope === '*' || scope === 'k') { try { cardsLoad().forEach((c) => add('k', c.o + ' ' + c.t, c.at, '📇 kartu: ' + c.o + ' → ' + c.t)); } catch { /* abaikan */ } }
+  const label = { n: 'catatan', t: 'tugas', a: 'agenda', k: 'kartu' }, cnt = {};
+  for (const h of hits) cnt[h.src] = (cnt[h.src] || 0) + 1;
+  const tail = skipped.length ? '\nCatatan: ' + skipped.join('; ') + '.' : '';
+  const shown = terms.map((t) => (/\s/.test(t) ? '"' + t + '"' : t)).join(' ');
+  if (!hits.length) return 'Tidak ada yang memuat ' + shown + (scope === '*' ? '' : ' di ' + label[scope === '*' ? 'n' : scope]) + '.' + tail;
+  hits.sort((x, y) => y.sc - x.sc || y.at - x.at);
+  const parts = Object.keys(label).filter((k) => cnt[k]).map((k) => label[k] + ' ' + cnt[k]);
+  return '🔎 ' + hits.length + ' hasil untuk ' + shown + ' (' + parts.join(', ') + '):\n' + hits.slice(0, SRCH_MAX).map((h) => h.line).join('\n') + (hits.length > SRCH_MAX ? '\n… dan ' + (hits.length - SRCH_MAX) + ' lagi, persempit dengan kata tambahan atau cakupan (mis. /catatcari catatan ' + terms[0] + ').' : '') + tail;
 }
 function todoCmd(arg) {
   const a = itemsLoad(TODO_KEY), m = arg.match(/^(\S+)\s*([\s\S]*)$/), w = m ? m[1].toLowerCase() : '', rest = m ? m[2].trim() : '';
@@ -6679,6 +6734,7 @@ function slashCmd(text) {
     case 'cadangan': case 'backup': backupCmd(); return true;   // v216
     case 'pulihkan': case 'restore': restoreCmd(); return true;   // v216
     case 'catat': case 'note': case 'notes': openChat(); logAdd('task', notesCmd(arg)); return true;   // v160
+    case 'catatcari': openChat(); logAdd('task', searchCmd(arg)); return true;   // v217: cari di catatan, tugas, agenda, kartu
     case 'baju': case 'outfit': {   // v168: alias /ganti dibuang (terlalu umum: ganti tema? mode? baju?)
       const q = arg.trim();
       if (!q) {
@@ -6965,7 +7021,7 @@ function logExportCard(p) {
    /pdf [scan] [tanpa-lurus] [pas] [nama "x"] ["folder atau file" ...]   foto jadi PDF (v148: scan meluruskan foto kertas bila OpenCV terpasang)
    /docx [scan] [tanpa-lurus] [nama "x"] [ke "tujuan.docx"] ["folder atau file"]  foto jadi Word, atau ditambahkan ke salinan .docx yang ada
    /gabung ["a.pdf" "b.pdf" ...]                                    gabung PDF (PDF yang dilampirkan ikut)
-   /ocr [word] [id|en|ja] [baris] ["folder atau file"]            v147: foto jadi teks atau Word (lihat blok /ocr di bawah)
+   /ocr [word] [id|en|ja] [baris] [satukolom] ["folder atau file"]            v147: foto jadi teks atau Word (lihat blok /ocr di bawah)
    v150: /kecilkan /ubah (alat gambar, lihat imgToolParse di bawah). v149: /pisah /rotasi /kompres /pdf2img (alat PDF, lihat pdfToolParse di bawah). Satu pesan make_doc, hasil lewat jalur yang sama.
    Sumber, urut: lampiran gambar di kotak chat (seret / tempel / klip / kamera), lalu path dalam tanda kutip (folder = semua gambarnya, urut angka);
    tanpa keduanya = gambar di clipboard. Server (iris_docs.py) membuat berkasnya; main.js menyimpannya ke Downloads. Lampiran gambar maksimal 4;
@@ -7506,7 +7562,7 @@ function suratTplCmd(sub, rest) {
    Hasil teks tampil di chat dengan tombol Salin; word = berkas .docx di Downloads (main.js 'save-file', lewat jalur make_doc_result). Server: handle_ocr. */
 let ocrBusy = false;
 function ocrParse(arg) {
-  const o = { out: 'teks', lang: 'id', keep: false, name: '', title: '', paths: [], bad: '', cards: false };
+  const o = { out: 'teks', lang: 'id', keep: false, name: '', title: '', paths: [], bad: '', cards: false, cols: true };
   const toks = [];
   String(arg || '').replace(/"([^"]*)"|\u201c([^\u201d]*)\u201d|(\S+)/g, (m, a, b, c) => { toks.push({ q: a !== undefined || b !== undefined, v: a !== undefined ? a : b !== undefined ? b : c }); return m; });
   let want = '';
@@ -7520,6 +7576,7 @@ function ocrParse(arg) {
     else if (w === 'en' || w === 'inggris') o.lang = 'en';
     else if (w === 'ja' || w === 'jp' || w === 'jepang') o.lang = 'ja';
     else if (w === 'baris') o.keep = true;
+    else if (w === 'satukolom') o.cols = false;   // v217: jangan deteksi halaman dua kolom
     else if (w === 'kartu') o.cards = true;
     else if (w === 'nama') want = 'name';
     else if (w === 'judul') want = 'title';
@@ -7561,7 +7618,7 @@ async function ocrCmd(arg) {
     addStamp(logAdd('err', 'Pembacaan teks terlalu lama (lebih dari 5 menit). Cek terminal server.'));
   }, 300000);
   ocrAutoCards = !!o.cards;
-  send({ type: 'ocr', out: o.out, lang: o.lang, keep: o.keep, items, name: o.name || undefined, title: o.title || undefined });
+  send({ type: 'ocr', out: o.out, lang: o.lang, keep: o.keep, cols: o.cols === false ? false : undefined, items, name: o.name || undefined, title: o.title || undefined });
 }
 function onOcr(m) {
   const autoCards = ocrAutoCards; ocrAutoCards = false;

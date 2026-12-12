@@ -4743,7 +4743,7 @@ def _ocr_context(text: str, limit: int = 1500) -> str:
 
 
 async def handle_ocr(ws: WebSocket, client: httpx.AsyncClient, msg: dict, history=None) -> None:
-    """Pesan {"type":"ocr","out":"teks|word","lang":"id|en|ja","keep":bool,"items":[{path?,url?,name?}],"name","title"}.
+    """Pesan {"type":"ocr","out":"teks|word","lang":"id|en|ja","keep":bool,"cols":false?,"items":[{path?,url?,name?}],"name","title"}.
     Galat selalu dikirim sebagai make_doc_result ok:false (satu jalur galat di overlay). Sukses: "ocr_result" (teks) atau "make_doc_result" fmt "ocr" (Word)."""
     def fail(code: str, message: str) -> dict:
         return {"type": "make_doc_result", "ok": False, "code": code, "message": message}
@@ -4759,6 +4759,7 @@ async def handle_ocr(ws: WebSocket, client: httpx.AsyncClient, msg: dict, histor
     out = "word" if msg.get("out") == "word" else "teks"
     lang = msg.get("lang") if msg.get("lang") in ("id", "en", "ja") else "id"
     keep = bool(msg.get("keep"))
+    columns = msg.get("cols") is not False   # v217: /ocr satukolom mengirim cols:false; bawaan deteksi halaman berkolom
     title = _INVIS_RE.sub("", str(msg.get("title") or "")).strip()[:120]
     t0 = time.time()
     intro = None
@@ -4775,7 +4776,7 @@ async def handle_ocr(ws: WebSocket, client: httpx.AsyncClient, msg: dict, histor
         for label, blob in imgs:
             try:
                 page = await asyncio.to_thread(idocs.prepare_page, blob, label, "asli")   # EXIF, alfa, HEIC / TIFF dinormalkan jadi JPEG
-                r = await asyncio.wait_for(tlimg.ocr_text(page.jpeg, lang, keep), OCR_TIMEOUT)
+                r = await asyncio.wait_for(tlimg.ocr_text(page.jpeg, lang, keep, columns), OCR_TIMEOUT)
                 results.append((label, r))
             except asyncio.TimeoutError:
                 last_exc = idocs.DocError("timeout", f"{label}: OCR lebih dari {int(OCR_TIMEOUT)} detik (IRIS_OCR_TIMEOUT).")
