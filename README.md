@@ -83,6 +83,12 @@ Daftar lengkapnya ada di [docs/FITUR.md](docs/FITUR.md).
 
 Ketik di kotak input overlay, atau tekan `Ctrl+K` untuk mencari perintah.
 
+<p align="center"><img src="docs/img/palette.svg" width="100%" alt="Palet perintah Ctrl+K"></p>
+
+<details>
+<summary><b>Tabel perintah (bisa disalin)</b></summary>
+<br>
+
 | Perintah | Fungsi |
 |---|---|
 | `/agen sebutkan isi folder Download` | Hermes bekerja, Iris melapor dan memverifikasi hasilnya |
@@ -95,6 +101,8 @@ Ketik di kotak input overlay, atau tekan `Ctrl+K` untuk mencari perintah.
 | `/todo kirim laporan jumat 09:00` | Daftar tugas dengan tenggat |
 | `/kana` | Kuis kana |
 | `/aura nyala` | Cincin partikel di sekeliling karakter |
+
+</details>
 
 <details>
 <summary><b>Pintasan keyboard</b></summary>
@@ -260,6 +268,12 @@ README ini sengaja ringkas. Detailnya ada di folder [`docs/`](docs/):
 <a id="status"></a>
 <h2><img src="docs/img/sec/status.svg" width="100%" alt="Status proyek"></h2>
 
+<p align="center"><img src="docs/img/timeline.svg" width="100%" alt="Linimasa proyek IRIS"></p>
+
+<details>
+<summary><b>Rincian status</b></summary>
+<br>
+
 | | |
 |---|---|
 | Hermes Agent dipasang | 28 September 2026 |
@@ -267,6 +281,8 @@ README ini sengaja ringkas. Detailnya ada di folder [`docs/`](docs/):
 | Dipublikasikan di GitHub | 5 November 2026 |
 | Versi terbaru | v1.4.0 (peluncur `IrisLauncher.exe`; sesuai `AssemblyVersion` di `IrisLauncher.cs`) |
 | Terakhir diperbarui | 12 Desember 2026 |
+
+</details>
 
 <a id="lisensi"></a>
 <h2><img src="docs/img/sec/lisensi.svg" width="100%" alt="Lisensi"></h2>
