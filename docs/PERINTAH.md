@@ -1,0 +1,148 @@
+# Perintah chat dan pintasan keyboard
+
+[← Kembali ke README](../README.md)
+
+---
+
+## Perintah chat
+
+Ketik di kotak input overlay. Ketik `/help` untuk daftar lengkap di aplikasi. Perintah yang tidak dikenal diteruskan ke server.
+
+### Agen dan sistem
+
+| Perintah | Fungsi |
+|---|---|
+| `/agen <tugas>` (alias `/agent`, `/h`) | Beri tugas ke Hermes Agent, misalnya `/agen sebutkan isi folder Download` |
+| `/rea [cepat\|dalam] <path> [fokus]` (alias `/reverse`) | Bedah file atau folder secara statis lewat Hermes; `cepat` hanya triase lokal tanpa Hermes. Lihat [Membedah file dengan `/rea`](PANDUAN.md#membedah-file-dengan-rea) |
+| `/rea xref <path> <API, string, atau alamat>` dan `/rea disasm <path> [entry\|0xAlamat] [baris]` | Alat RE Lab lokal untuk PE x86 / x64, tanpa Hermes (v99). Seret file apa pun (bukan gambar) ke overlay = `/rea cepat` |
+| `/chrome`, `/akun` | Mini-browser multi-akun, lihat [bagiannya](PANDUAN.md#mini-browser-chrome) |
+| `/lokal daftar` | Daftar aplikasi yang boleh dibuka; ketik nomor atau nama untuk membukanya |
+| `/ringkas <link video> [fokus]` (alias `/summarize`) | Hermes mengambil transkrip video lalu merangkumnya; tanpa link memakai link di clipboard |
+| `/vagen [nyala\|mati]` (alias `/suara`) | Ucapan berbentuk perintah (timer, tema, layar, dan sebagainya) atau tugas (buka, cari, cek, dan sebagainya) otomatis dijalankan; tanpa argumen menampilkan daftar contoh. Kalimat tanya tetap jadi obrolan biasa |
+| `/status` | Tampilkan hasil `/health` (VOICEVOX, 9Router, Hermes, token) |
+| `/kualitas [auto\|tinggi\|normal\|hemat]` | Atur kualitas gambar; tanpa argumen melaporkan tingkat sekarang. Perintah ini juga mengosongkan batas bawah otomatis yang dinaikkan setelah WebGL hilang |
+
+### Waktu dan fokus
+
+| Perintah | Fungsi |
+|---|---|
+| `/timer N [nama]` | Timer N menit |
+| `/pomodoro` | Sesi pomodoro 25/5 |
+| `/batal` | Batalkan timer |
+| `/alarm HH:MM [nama]` | Pasang alarm (`/alarm` untuk daftar, `/alarm batal <no\|semua>` untuk menghapus) |
+| `/pagi` (alias `/ringkasan`) | Ringkasan pagi lokal (v130, belum dites di overlay): tanggal, kartu yang jatuh tempo, jadwal dan alarm yang masih tersisa hari ini, fokus kemarin dan 7 hari terakhir |
+| `/uji [reaksi\|pc]` | Pemeriksaan mandiri (v129, belum dites di overlay): apakah `index.html`, `server.py`, `preload.js`, klip animasi, dan penyimpanan lokal cocok dengan `app.js`; `/uji reaksi` memutar semua reaksi sistem satu per satu. `/uji pc` menampilkan daftar cek uji manual di PC (18 butir, dari fitur yang masih "Belum diuji"); `/uji pc centang <nomor ...>` menandai lulus (centang lagi = batal), `/uji pc reset` mengosongkan. Hanya menyimpan nomor di localStorage `iris.ujipc` (v161, belum dites di overlay) |
+| `/jadwal [harian\|kerja] HH:MM <tugas>` | Jadwalkan tugas agen (v128, belum dites di overlay): sekali (bawaan), harian, atau hari kerja Sen sampai Jum. `/jadwal` = daftar, `/jadwal batal <no\|semua>`, `/jadwal jalan <no>` (jalankan sekarang, jadwal tidak berubah), `/jadwal mati\|nyala` (saklar semua jadwal) |
+| `/jam` | Iris mengucapkan jam (`/jam nyala` untuk tiap jam) |
+| `/istirahat N` | Pengingat istirahat tiap N menit aktif (15 sampai 240; `/istirahat mati` untuk mematikan) |
+| `/statistik [minggu\|reset]` (alias `/stat`, `/stats`) | Statistik sesi Pomodoro 7 hari terakhir, ditambah baris `/timer` biasa yang selesai penuh (v158; tidak masuk total fokus dan rantai); `minggu` = rekap 4 minggu Senin sampai Minggu dengan selisih minggu ini dan minggu lalu (v158); `reset` menghapus catatan |
+| `/catat [<teks>\|tambah <teks>\|cari <kata>\|hapus <nomor...>\|hapus semua ya]` (alias `/note`, `/notes`) | Catatan singkat (v160): `/catat <teks>` menambah, `/catat` saja menampilkan 30 terbaru, `cari` mencari kata, `hapus 2 4` menghapus menurut nomor, `hapus semua ya` mengosongkan. `tambah` memaksa menambah walau teksnya diawali kata perintah (`/catat tambah hapus sampah`). Maksimal 200 catatan @ 500 karakter; penuh = ditolak, tidak ada yang dibuang diam-diam. Disimpan di localStorage overlay (`iris.catat`); **tidak dikirim ke server atau model** dan tidak dibaca Iris |
+| `/todo [<teks>\|selesai <nomor...>\|buka <nomor...>\|hapus <nomor...>\|bersih]` (alias `/tugasku`) | Daftar tugas dengan centang ☐ / ☑ (v160): `/todo <teks>` menambah, `/todo` saja menampilkan daftar, `selesai 1 3` mencentang (alias `done`), `buka 3` membatalkan centang, `hapus 2` menghapus, `bersih` membuang yang selesai. Maksimal 100 tugas, lokal (`iris.todo`), tanpa server atau model. Nomor bergeser setelah penghapusan, jadi cek daftar dulu. Tidak bentrok dengan `/agen` (tugas Hermes) maupun `/cari` (Google di panel `/chrome`) |
+| `/sapa [nyala\|mati\|sekarang]` | Sapaan sesuai waktu (bawaan mati); `sekarang` memaksa satu sapaan untuk slot saat ini tanpa mencatatnya |
+| `/funfact [sekarang\|10-30\|20\|mati\|nyala]` (alias `/ff`, `/tahukah`) | Atur fun fact acak; `/funfact topik <topik>`, `/funfact bawaan`, `/funfact model` |
+| `/fokus` | Mode fokus (karakter dan bubble hilang) |
+| `/bisu` | Matikan suara |
+| `/tidur` | Iris tidur (bangun: klik dia). `/tidur [5-20\|10\|mati\|nyala]` mengatur tidur otomatis di waktu acak antara dua angka itu (menit diam) |
+
+### Layar dan belajar
+
+| Perintah | Fungsi |
+|---|---|
+| `/layar [tanya]` | Ambil screenshot lalu bertanya |
+| `/terjemah [auto\|ja\|en\|teks]` (alias `/tl`, `/translate`) | Pilih area layar dengan menyeret, lalu terjemahkan teks di area itu; tanpa argumen memakai pilihan bahasa di menu. Tambahan: `ulang` (pakai lagi area terakhir), `penuh` (seluruh layar), `teks` (balasan teks saja), `tutup` (lepas terjemahan yang menempel), `tempel nyala\|mati`. Lihat [Terjemah layar](PANDUAN.md#terjemah-layar-ocr) |
+| `/rangkum [halaman] [fokus]` | Rangkum halaman yang terbuka di `/chrome` |
+| `/rangkum <link> [fokus]` | Rangkum sebuah link lewat Hermes (link lokal dan jaringan pribadi ditolak) |
+| `/rangkum <path penuh> [fokus]` | Rangkum sebuah file lewat Hermes (path berspasi diapit tanda kutip; di sandbox praktis hanya folder kerja agen) |
+| `/tawar [nyala\|mati]` | Tawaran aksi saat menyalin teks (bawaan mati) |
+| `/clip` | Tanya isi clipboard |
+| `/ocr [word] [id\|en\|ja] [baris] [nama "x"] ["folder\|file" ...]` | Baca teks dari foto atau tangkapan layar (lampiran gambar, path dalam tanda kutip, atau gambar di clipboard). Hasilnya tampil di chat dengan tombol Salin; `word` menyimpannya sebagai berkas Word yang bisa diedit di Downloads. Lihat [Foto jadi teks atau Word](PANDUAN.md#foto-jadi-teks-atau-word-ocr) |
+| `/pantau` | Komentar layar otomatis (ditandai 👁) |
+| `/belajar [topik]` | Mode belajar bahasa Jepang, mis. `/belajar makanan` |
+| `/kana [hira\|kata\|campur] [lengkap] [kombinasi]` | Kuis kana lokal; `stop` atau `/kana stop` mengakhiri |
+| `/tekateki [id\|jp\|campur]` (alias `/riddle`, `/nazonazo`) | Mulai game teka-teki; `/tekateki lewati`, `/tekateki skor`, `/tekateki stop` |
+| `/petunjuk` (alias `/hint`, `/clue`) | Minta petunjuk pada ronde berjalan |
+| `/menyerah` (alias `/nyerah`, `/giveup`) | Menyerah dan lihat jawabannya |
+| `/skip` | Lewati teka-teki ini (sama dengan `/tekateki lewati`) dan mulai yang baru |
+
+### Dokumen dan berkas
+
+Belum dites di overlay (lihat [Status pengujian](STATUS.md#status-pengujian)). Hasil berkas disimpan ke Downloads dan ditampilkan di kartu hasil. Alat PDF memakai `pypdf` + Pillow; yang lain opsional (tabel dependensi di bawah).
+
+| Perintah | Fungsi |
+|---|---|
+| `/ocr [word] [id\|en\|ja] [baris] [nama "x"] ["folder\|file" ...]` | Foto atau tangkapan layar jadi teks atau Word (v147). Lihat [Foto jadi teks atau Word](PANDUAN.md#foto-jadi-teks-atau-word-ocr) |
+| `/pdf [scan\|abu\|bw\|warna] [dicari] [bahasa id\|en\|ja] [tanpa-lurus] [pas] [nama "x"] ["folder\|file" ...]` | Foto jadi PDF, satu gambar per halaman. `scan` = ala pemindai; bila OpenCV terpasang tepi kertas dicari lalu foto diluruskan dan cahaya diratakan (v148, v151); `abu`, `bw`, `warna` = mode scan dengan hasil abu-abu, hitam-putih, atau warna; `dicari` = PDF dengan lapisan teks tak terlihat (butuh Tesseract) |
+| `/docx [scan] [tanpa-lurus] [nama "x"] [ke "tujuan.docx"] ["folder\|file" ...]` | Foto jadi dokumen Word; `ke "file.docx"` menambahkan ke akhir salinan file Word itu (aslinya tidak diubah; butuh `python-docx`) |
+| `/gabung ["a.pdf" "b.pdf" ...]` | Gabung beberapa PDF jadi satu (PDF yang dilampirkan ikut; butuh `pypdf`) |
+| `/pisah <halaman> [nama "x"]` | Ambil halaman tertentu dari satu PDF: `3-5`, `1,4,7`, `3-` (sampai akhir), `terakhir` (v149) |
+| `/rotasi [kiri\|kanan\|balik\|90\|180\|270] [halaman]` | Putar halaman PDF (bawaan semua halaman, 90 searah jarum jam). Bukan `/putar`, karena itu sudah dipakai YouTube di panel `/chrome` (v149) |
+| `/kompres [rendah\|sedang\|tinggi]` | Kecilkan ukuran PDF untuk WA atau email: gambar di dalamnya dikodekan ulang, teks tidak disentuh (v149) |
+| `/pdf2img [halaman] [dpi 150] [png]` | Halaman PDF jadi gambar; satu halaman = satu gambar, lebih = satu `.zip`. Tanpa `pypdfium2` hanya gambar tertanam yang diambil (v149) |
+| `/kecilkan [rendah\|sedang\|tinggi] [sisi 1600] [kualitas 70]` | Kompres foto (satu atau banyak): format tetap, HEIC jadi JPG, data EXIF dibuang; banyak gambar = satu `.zip` (v150) |
+| `/ubah jpg\|png\|webp [sisi 1200 \| 50%] [kualitas 80]` | Ganti format dan atau ukuran gambar (v150) |
+| `/notulen [judul "x"] [peserta "A, B"] [tanggal "x"] [transkrip] [nama "x"] ["rekaman" ...]` | Rekaman rapat (audio atau video, lampiran atau path; atau transkrip `.txt` `.srt` `.vtt` `.md` `.log`) jadi notulen Word: ringkasan, keputusan, tabel tugas (siapa, tenggat). `transkrip` menyertakan transkrip lengkap sebagai lampiran. Butuh faster-whisper untuk audio; paling banyak 3 file sekali jalan; rapat panjang diproses lama dan tombol berhenti membatalkannya (v151) |
+| `/surat <permohonan\|izin\|undangan\|pengantar> kepada "x" isi "paragraf 1 \| paragraf 2" [perihal "x"] [nomor "x"] [tanggal "x"] [kota "x"] [instansi "x"] [alamat "x"] [rincian "Hari: Senin \| Tempat: Aula"] [lampiran "x"] [tempat "x"] [jabatan "x"] [ttd "x"] [tembusan "a \| b"] [berkas "x"]` | Surat resmi jadi Word satu halaman A4 dari isian, **tanpa model** dan tanpa jaringan; tanggal bawaan hari ini; `/surat` saja menampilkan contoh (v153) **v154:** tambah kata `pdf` (tanpa tanda kutip, mis. `/surat izin pdf kepada "x" isi "y"`) untuk keluaran PDF; tata letaknya sama dengan Word. Butuh `pip install reportlab` di server; tanpanya muncul pesan yang menyebut paketnya, dan Word tetap bisa dibuat. Karakter di luar WinAnsi (cp1252) diganti `?` di PDF. **v155, template:** `/surat simpan <nama> <jenis> ...isian` menyimpan isian (kop, kota, jabatan, ttd, tembusan, isi, dst.; nilai boleh berisi penampung `{kunci}`); `/surat pakai <nama> [isian baru] [set kunci "nilai" ...] [pdf\|word]` membuat surat (isian baru menimpa isian template, `set` mengisi penampung, penampung yang belum diisi ditolak); `/surat template` (alias `daftar`) dan `/surat hapus <nama>`. Maksimal 20 template, disimpan di localStorage overlay (`iris.suratTpl`) seperti macro, jadi tidak ikut terbawa bila data overlay dihapus. |
+| `/berkas <nama> [.pdf] [di "folder"] [maks 20] [urut nama]` (alias `/file`, `/files`) | Cari file lokal menurut **nama** (isi tidak dibaca). Bawaan: Documents, Downloads, Desktop, Pictures, Videos, Music; lokasi terlarang dilewati; `maks` 1 sampai 50. Hasil bisa ditampilkan, dilampirkan (lalu `/rangkum`, `/notulen`, `/gabung`), atau path-nya disalin untuk `/pdf "path"`. Bukan `/cari`: itu pencarian Google di panel `/chrome` (v152) **v154:** tiap hasil punya tombol langsung menurut jenis file: **Rangkum** (dokumen / teks), **Notulen** (audio / video), **Kompres** dan **Ke gambar** (PDF), **Ke PDF** dan **Kecilkan** (gambar), tanpa Lampirkan atau Salin path. Tombol memanggil perintah yang sama dengan mengetiknya (perhatikan: alat PDF dan gambar mengosongkan lampiran yang sedang terpasang). |
+
+Alias bahasa Inggris: `/split`, `/rotate`, `/compress`, `/resize`, `/convert`, `/merge`, `/word`, `/minutes`, `/letter`.
+
+**Dependensi.** Wajib: `pillow` (dan `pypdf` untuk `/gabung` dan alat PDF). Opsional, masing-masing hanya membuka satu kemampuan: `reportlab` (`/surat ... pdf`, v154), `python-docx` (`/docx ke`), `pypdfium2` (`/pdf2img` halaman teks atau vektor), `pillow-heif` (foto HEIC), `opencv-python-headless` (pelurusan foto kertas, perataan cahaya, deteksi putar), `pytesseract` + Tesseract (`/pdf dicari`, deteksi orientasi OSD), `faster-whisper` (`/notulen` dari audio). Tanpa yang opsional, fitur terkait memberi pesan jelas atau dilewati; mode scan tetap jalan tanpa OpenCV.
+
+Variabel lingkungan untuk fitur ini ada di tabel [Opsional (`IRIS_*`)](KONFIGURASI.md#opsional-iris_).
+
+### Memori dan penampilan
+
+| Perintah | Fungsi |
+|---|---|
+| `/ingat <hal>` | Simpan sesuatu ke memori |
+| `/memori` | Lihat isi memori |
+| `/lupa <no\|semua>` | Hapus satu memori atau semuanya |
+| `/mood [reset\|mati\|nyala]` | Lihat suasana hati Iris (bertahan antarhari) |
+| `/mode [santai\|guru\|serius]` (alias `/gaya`) | Gaya bicara Iris (v127, belum dites di overlay): `santai` bawaan, `guru` sabar dan menjelaskan langkah demi langkah (koreksi lembut, balasan boleh sampai 6 baris), `serius` tanpa godaan, gosip, atau candaan dan singkat (1 sampai 2 baris, Jepang boleh bentuk sopan). Tanpa argumen menampilkan gaya aktif; bisa juga dipilih di Pengaturan, "Gaya". Berlaku mulai pesan berikutnya dan tersimpan |
+| `/baju [nomor\|nama]` | Ganti baju |
+| `/tema [nomor\|nama]` | Ganti tema warna (Otomatis, Semi, Panas, Gugur, Dingin, Layar Biru `bsod`, Layar Biru Gelap `bsodgelap`) |
+| `/badan [penuh\|setengah]` | Tampilan tubuh penuh atau setengah badan |
+| `/bayangan [nyala\|mati]` | Bayangan karakter |
+| `/angkat [nyala\|mati]` | Izinkan atau cegah mengangkat Iris dari badan |
+| `/nari [1-10\|stop]` (v156) | Iris menari memutar klip `tari_ceria` sekali atau beberapa kali berturut-turut; berhenti sendiri saat tidur, duduk, mengintip, atau mode fokus. `/nari musik [nyala\|mati]` (v157, bawaan mati): menari sekali saat lagu baru mulai (butuh pembaca lagu `/lagu nyala`), jeda minimal 5 menit |
+| `/duduk klip [mati\|nyala]` (v156) | Pakai klip duduk saat Iris duduk di jendela (bawaan nyala) dan tampilkan statusnya |
+| `/duduk [nyala\|mati\|sini]` | Iris duduk di tepi atas jendela terdekat (bawaan mati); `/duduk cek` melaporkan kenapa dia mau atau tidak mau duduk (hanya angka posisi) |
+| `/sembunyi [nyala\|mati\|detik]` (alias `/intip`, `/peek`) | Iris mengintip dari tepi layar; angka = berapa detik sebelum balik ke tepi (bawaan 3) |
+| `/muncul` | Keluar dari tepi layar dan matikan mode mengintip |
+| `/atas [nyala\|mati]` | Selalu di atas jendela lain |
+| `/ekspor` | Ekspor percakapan ke HTML |
+| `/palet` (alias `/palette`) | Buka Command Palette (sama dengan `Ctrl+K`) |
+| `/sistem [nyala\|mati]` | Monitor CPU / RAM langsung di pojok kiri atas |
+| `/fps [nyala\|mati]` | Angka FPS di dalam pil status layanan (tanpa CPU / RAM) |
+| `/animasi [nama\|daftar\|stop]` | Cek klip `.vrma`: panel daftar (klik untuk memutar, ulang, kecepatan, putar semua); `/animasi nama` memutar langsung |
+| `/gerakan [nama\|daftar\|semua\|stop\|lengan 0-1]` | Cek gerakan prosedural (kepala, mata, bahu, napas; belum dites di overlay): `daftar` menampilkan tiap gerakan dengan durasi dan emosi pemicunya, `nama` memutar satu (klip yang sedang jalan dihentikan), `semua` memutar berurutan, `stop` memudarkan, `lengan 0.4` menaikkan kekuatan gerak lengan (bawaan 0, hanya sampai overlay dimuat ulang). Alias `/gesture`, `/gest` |
+| `/aura [nyala\|mati]` | Partikel dan cahaya tepi di sekitar karakter |
+| `/cadangan` dan `/pulihkan` (v216, belum dites di overlay) | Simpan semua data lokal overlay (kunci `iris.*` di localStorage: tugas, agenda, catatan, kartu belajar, pengaturan) ke satu berkas JSON di Downloads, dan pulihkan dari berkas itu. Murni lokal; pulihkan menimpa kunci yang ada di berkas, meminta konfirmasi dulu, lalu memuat ulang overlay. Berkas hanya diterima bila berupa objek JSON, maksimal 20 MB |
+| `/catatcari [catatan\|tugas\|agenda\|kartu] <kata>` (v217, belum dites di overlay) | Cari di semua data lokal: catatan `/catat`, tugas dan agenda widget, kartu belajar `/kartu`. Beberapa kata = semuanya harus ada; huruf besar-kecil dan aksen diabaikan; `"frasa utuh"` dalam tanda kutip. Bukan `/cari` karena nama itu dipakai Google di panel `/chrome` |
+| `/widget`, `/cuaca`, `/agenda`, `/tugas`, `/lagu` (v134, v168) | Widget Konteks HUD (lihat [Konteks dan widget HUD](PANDUAN.md#konteks-dan-widget-hud)); `/widget nyala` atau `semua` menyalakan semuanya lagi |
+| `/ulang`, `/salin`, `/bersih`, `/volume [nilai\|+n\|-n]`, `/pengaturan`, `/muatulang` (v168) | Kirim ulang pesan chat terakhir, salin balasan Iris terakhir, kosongkan panel chat (riwayat server dan memori tidak tersentuh), atur volume, buka Pengaturan, dan muat ulang tampilan overlay (server tidak ikut). Alias `/suara` untuk `/vagen` dipindah ke `/volume`, dan `/rekap` digabung ke `/pagi` |
+| `/help` | Daftar perintah di aplikasi |
+
+---
+
+## Pintasan keyboard
+
+| Pintasan | Fungsi |
+|---|---|
+| `Ctrl+Alt+C` | Buka chat |
+| `Ctrl+Alt+S` | Screenshot layar |
+| `Ctrl+Alt+T` | Terjemahkan layar (pilih area dengan menyeret) |
+| `Ctrl+Alt+Y` | Ulangi terjemah di area terakhir yang dipilih, tanpa menyeret lagi (v99) |
+| `Ctrl+Alt+V` | Tanya isi clipboard |
+| `Ctrl+Alt+G` | Bicara lewat mikrofon (tekan lagi untuk berhenti, otomatis berhenti setelah 30 detik) |
+| `Ctrl+Alt+H` | Tampilkan atau sembunyikan Iris |
+| `Ctrl+Alt+B` | Bisukan suara dari sisi overlay (cadangan: `Ctrl+Alt+M`, `Ctrl+Shift+Alt+M`, atau `IRIS_MUTE_KEY`) |
+| `Ctrl+Alt+W` | Buka atau sembunyikan mini-browser (tab tetap hidup; untuk menutup semua tab pakai tombol – / ✕ atau `/chrome tutup`) |
+| `Ctrl+Alt+Q` | Keluar darurat (hanya overlay; layanan lain tidak ikut dimatikan) |
+| `Ctrl+Alt+D` | Buka DevTools overlay (hanya saat pengembangan, tidak ada di versi rilis) |
+| `Ctrl+K` | Buka atau tutup Command Palette (hanya saat overlay menerima keyboard, bukan pintasan global) |
+| `Ctrl+V` | Tempel gambar dari clipboard sebagai lampiran |
+
+Klik kanan pada karakter untuk menu aksi cepat, dan gunakan ikon tray untuk pengaturan. Menu **Keluar** di tray dan di klik kanan menutup overlay, dan bila overlay dijalankan lewat peluncur bisa sekaligus mematikan semua layanan.
+
+---

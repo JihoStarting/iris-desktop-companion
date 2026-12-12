@@ -1,0 +1,122 @@
+# Konfigurasi
+
+[← Kembali ke README](../README.md)
+
+---
+
+## Konfigurasi
+
+Semua pengaturan dibaca dari file `.env` (di folder proyek atau di folder user Windows; `~/.env` dibaca lebih dulu). Contoh lengkap ada di [`.env.example`](../.env.example). Server dan overlay hanya membaca `.env` saat start, jadi restart keduanya setelah mengubahnya.
+
+### Inti
+
+| Variabel | Fungsi | Bawaan |
+|---|---|---|
+| `NINEROUTER_URL` | Alamat endpoint LLM | `http://localhost:20128/v1` |
+| `NINEROUTER_API_KEY` | Kunci API 9Router (wajib bila "Require API key" aktif) | kosong |
+| `NINEROUTER_MODEL` | Nama model atau combo | `Iris` |
+| `NINEROUTER_VISION_MODEL` | Model untuk analisis gambar (kosong = model biasa) | kosong |
+| `NINEROUTER_VISION_READ_TIMEOUT` | Batas waktu model gambar (detik) | bawaan server |
+| `VOICEVOX_URL` | Alamat VOICEVOX | `http://127.0.0.1:50021` |
+| `VOICEVOX_SPEAKER` | ID suara VOICEVOX | `2` |
+| `VOICEVOX_SPEAKER_<EMOSI>` | ID suara khusus untuk satu emosi (opsional) | kosong |
+| `COMPANION_HOST` | Alamat server overlay. Selain `127.0.0.1` / `localhost`, server mencetak peringatan karena terbuka ke jaringan (v101) | `127.0.0.1` |
+| `COMPANION_ALLOWED_HOSTS` | Nama host tambahan yang diterima di header `Host` (pisahkan dengan koma). Penjaga ini melawan DNS rebinding (v102); `COMPANION_HOST` yang bukan loopback otomatis diizinkan | kosong |
+| `COMPANION_PORT` | Port server overlay | `8765` |
+| `COMPANION_USER_NAME` | Nama panggilan pengguna | `Rover` |
+| `COMPANION_TOKEN` | Token autentikasi `/ws`. **Wajib**, minimal 16 karakter; server tidak mau jalan tanpanya (lihat [Keamanan](KEAMANAN.md#keamanan)) | kosong (wajib diisi) |
+
+### Hermes
+
+| Variabel | Fungsi | Bawaan |
+|---|---|---|
+| `HERMES_URL` | Alamat API server Hermes | `http://127.0.0.1:8642/v1` |
+| `HERMES_API_KEY` | Kunci API Hermes (harus sama dengan `API_SERVER_KEY` di Hermes) | kosong |
+| `HERMES_TIMEOUT` | Batas waktu tugas agen (detik) | `900` |
+| `HERMES_STREAM` | `1` memakai respons stream. **Disarankan `1`**: dengan ini tombol Stop memanggil `POST /v1/runs/{id}/stop` di Hermes sebelum koneksi ditutup | `0` (isi `1` di `.env`) |
+| `HERMES_WIN_HOME` | Folder user Windows dilihat dari WSL (wajib diisi per PC) | `/mnt/c/Users/<user>` |
+| `HERMES_SANDBOX` | `1` bila terminal Hermes memakai sandbox Docker: path di luar folder kerja ditolak di Iris, path dipetakan dua arah, dan hasil diverifikasi ke disk | kosong (isi `1` bila sandbox dipakai) |
+| `REA_STAGE` | `0` mematikan penyalinan otomatis file ke folder kerja agen untuk `/rea` (aktif hanya bila `HERMES_SANDBOX=1`) | `1` |
+| `REA_STAGE_MAX_MB` | Batas ukuran file (atau total folder) yang disalin untuk `/rea` | `300` |
+| `REA_DIR_MAX_FILES` | Batas jumlah berkas saat folder dikemas jadi zip untuk `/rea` | `3000` |
+| `REA_KEEP_DAYS` | Berkas di `rea-input` yang lebih tua dari ini dihapus otomatis (`0` = jangan hapus) | `7` |
+| `REA_MAX_CHARS` | Batas karakter kartu hasil `/rea` (tugas `/agen` biasa tetap lebih pendek, 3000) | `9000` |
+| `REA_REPORT_DIR` | Folder laporan penuh `/rea` | `rea-reports` di samping `server.py` |
+| `REA_CARVE` | `1` mengekstrak payload yang tertanam (PE polos, base64, XOR) ke `rea-input\carved`. **Bawaan mati** karena hasil ekstraksi bisa memicu Windows Defender | `0` |
+| `REA_RAW_ONLY` | `0` mengembalikan ceritaan ulang oleh Iris; bawaan hasil `/rea` hanya tampil sebagai kartu mentah | `1` |
+| `REA_PLUGINS` | Folder plugin parser untuk Asset Explorer. Plugin adalah kode yang dijalankan, jadi hanya dimuat lewat variabel ini atau `--plugins`, tidak pernah lewat permintaan API agen | kosong |
+
+### Opsional (`IRIS_*`)
+
+| Variabel | Fungsi |
+|---|---|
+| `COMPANION_ALLOW_NO_TOKEN=1` | **Khusus pengembangan**: izinkan server jalan tanpa token (mis. untuk `dev/test_client.html`). Jangan dipakai untuk pemakaian sehari-hari |
+| `AGENT_CONFIRM_ALWAYS=1` | Tetap tampilkan kartu konfirmasi Iris walau gerbang persetujuan Hermes aktif (jaring cadangan) |
+| `AGENT_APPROVAL=0` | Matikan kartu izin Hermes (semua izin ditolak otomatis) |
+| `AGENT_APPROVAL_TTL` | Batas menunggu klik kartu izin (detik, bawaan 120, maksimal 280) |
+| `AGENT_APPROVAL_CMD_MAX` | Panjang maksimal perintah yang ditampilkan di kartu izin (bawaan 2000). Perintah lebih panjang ditolak otomatis, tidak dipotong (v102) |
+| `AGENT_APPROVAL_AUTO=readonly` | **Opt-in, bawaan mati.** Izinkan otomatis perintah yang terbukti hanya membaca; selebihnya tetap tampil sebagai kartu. Pemeriksanya ada di `server.py` (lihat [Keamanan](KEAMANAN.md#keamanan)) |
+| `AGENT_APPROVAL_AUTO_ROOT` / `AGENT_APPROVAL_AUTO_SCRATCH` | Akar sandbox (bawaan `/workspace`) dan folder sementara tempat perintah boleh menulis (bawaan `/tmp`) untuk pemeriksaan di atas |
+| `IRIS_MAX_AUX_TASKS` | Batas tugas pendamping per koneksi `/ws` (bawaan 64, v102) |
+| `IRIS_MAX_WS` | Batas koneksi `/ws` bersamaan (bawaan 8, v103) |
+| `AGENT_APPROVAL_MAX_PENDING` | Kartu izin Hermes yang boleh menunggu bersamaan (bawaan 3); sisanya ditolak otomatis (v103) |
+| `AGENT_CONFIRM_TTL` | Batas menunggu klik **Jalankan** atau **Batal** pada kartu konfirmasi `/agen` (detik, bawaan 120) |
+| `AGENT_CONFIRM_TASK_MAX` | Panjang maksimal tugas `/agen` yang bisa dikonfirmasi (bawaan 2000). Tugas lebih panjang ditolak, tidak dipotong (v103) |
+| `HERMES_STREAM_MAX_CHARS` | Batas teks balasan stream Hermes yang ditampung (bawaan 2 juta karakter, v103) |
+| `REA_NOTE_SUMMARY_MAX` | Batas karakter ringkasan analisis Hermes yang ikut ke catatan riwayat Iris (bawaan 1500) |
+| `IRIS_VOICE_STYLE=0` | Matikan gaya suara per emosi |
+| `IRIS_THOUGHTS=0` | Matikan pikiran batin dari sisi server |
+| `IRIS_THOUGHT_FALLBACK` | Peluang 0 sampai 1 (bawaan 0,5) server menempelkan pikiran batin cadangan saat model tidak menulisnya; `0` mematikan. Hanya obrolan biasa dengan emosi ringan (bukan sedih, marah, khawatir), tidak untuk hasil agen atau `/belajar` |
+| `IRIS_DOC_MAX_CHARS` | Total teks lampiran file per pesan (bawaan 40000, dibagi rata antar file; v105) |
+| `IRIS_DOC_DESKEW` | `0` = mode scan (`/pdf scan`, `/docx scan`) tidak meluruskan foto kertas, sama dengan menulis `tanpa-lurus` di perintah (v148; butuh `pip install opencv-python-headless`, tanpa itu langkah ini dilewati dan Iris memberi tahu) |
+| `IRIS_DOC_MAX_PAGES` | Jumlah gambar maksimum per dokumen `/pdf` atau `/docx` (bawaan 60) |
+| `IRIS_DOC_MAX_SIDE` | Sisi terpanjang gambar (piksel) sebelum dikodekan ulang (bawaan 2600) |
+| `IRIS_DOC_QUALITY` | Kualitas JPEG 1 sampai 95 (bawaan 85) |
+| `IRIS_DOC_MAX_MB` | Batas ukuran berkas hasil (MB, bawaan 40) |
+| `IRIS_DOC_ORIENT` | `0` = jangan putar halaman otomatis (v151) |
+| `IRIS_DOC_OCR_MAX_PAGES` | Batas halaman yang diberi lapisan teks di `/pdf dicari` (bawaan 40) |
+| `IRIS_DOC_VOICE` | `0` = Iris diam saat membuat dokumen (bawaan bicara) |
+| `IRIS_NOTULEN_MAX_MIN` | Rekaman `/notulen` lebih panjang dari ini (menit, bawaan 120) dipotong |
+| `IRIS_NOTULEN_MODEL` | Model untuk merapikan notulen (kosong = model utama) |
+| `IRIS_FIND_ROOTS` | Folder tambahan untuk `/berkas`, dipisah `;` (atau `:`) di samping Documents, Downloads, Desktop, Pictures, Videos, Music |
+| `IRIS_DOC_KEEP_MIN` | Berapa menit isi file terakhir diingat untuk pertanyaan lanjutan (bawaan 30; 0 = tidak diingat) |
+| `IRIS_MEDIA_MAX_MIN` | Transkrip audio / video hanya N menit pertama (bawaan 15) |
+| `IRIS_MEDIA_LANG` | Kode bahasa transkrip audio / video; kosong = deteksi otomatis |
+| `IRIS_OCR_VOICE=0` | Iris tidak bicara saat `/ocr` (bawaan bicara; v147) |
+| `IRIS_OCR_MAX_IMAGES` | Jumlah gambar maksimal per perintah `/ocr` (bawaan 20); sisanya dilewati dan dicatat |
+| `IRIS_OCR_TIMEOUT` | Batas waktu OCR per gambar untuk `/ocr`, dalam detik (bawaan 120) |
+| `IRIS_OCR_MAX_CHARS` | Batas karakter teks hasil OCR per gambar (bawaan 200000) |
+| `IRIS_HISTORY=0` | Matikan riwayat obrolan persisten |
+| `IRIS_HISTORY_DAYS` | Lama riwayat disimpan (bawaan 3 hari) |
+| `IRIS_HISTORY_FILE`, `IRIS_MEMORY_FILE` | Ganti lokasi berkas riwayat dan memori |
+| `IRIS_SAVE_SCREEN=0` | Jangan sertakan screenshot terakhir ke Hermes |
+| `IRIS_MUTE_KEY` | Paksa kombinasi pintasan bisu sendiri |
+| `IRIS_STT_MODEL`, `IRIS_STT_LANG`, `IRIS_STT_DEVICE`, `IRIS_STT_COMPUTE` | Pengaturan faster-whisper (lihat [Bicara lewat mikrofon](PANDUAN.md#bicara-lewat-mikrofon)) |
+| `IRIS_STT_PROMPT` | Kosakata bantu untuk Whisper (nama dan istilah khusus, dipisah koma) supaya tidak salah dengar |
+| `IRIS_NEWTAB_URL` | Halaman awal mini-browser untuk akun tanpa link |
+| `IRIS_WEB_BRIDGE=1` | Nyalakan jembatan baca-saja (butuh `COMPANION_TOKEN`) |
+| `IRIS_BRIDGE_HOST`, `IRIS_BRIDGE_PORT` | Alamat jembatan baca-saja (port bawaan 8767). Sejak v104 `iris_web.py` menolak `HOST` yang bukan alamat atau nama host murni dan `PORT` yang bukan angka 1 sampai 65535 |
+| `IRIS_BRIDGE_ALLOW_REMOTE=1` | Izinkan `iris_web.py` mengirim token lewat HTTP polos ke host bukan loopback (v104). Bawaan ditolak; lebih baik pakai terowongan (`ssh -L` atau VPN) ke `127.0.0.1` |
+| `IRIS_PEEK_CUT` | Seberapa banyak karakter terlihat saat mengintip |
+| `IRIS_TL_MULTIPASS=0` | Matikan OCR pass cadangan pada terjemah layar |
+| `IRIS_TL_MAX_BLOCKS` | Batas blok teks per terjemah layar (bawaan 120) |
+| `IRIS_TL_MAX_PIXELS` | Batas piksel gambar yang diterima terjemah layar (bawaan 40 juta; v101). Gambar lebih besar ditolak sebelum dimuat ke memori |
+| `IRIS_TL_FONT_JP` | Font Jepang untuk menggambar hasil (bawaan Meiryo, Yu Gothic, atau Noto CJK) |
+| `IRIS_TL_OCR_TIMEOUT` | Batas waktu satu proses OCR Tesseract (detik, bawaan 60; v104, tanpa ini Tesseract yang menggantung menahan thread selamanya) |
+| `IRIS_TL_DEBUG=1` | Simpan `iris_tl_debug.png` dan `iris_tl_debug.json` (kotak hijau diterjemahkan, merah tidak) di folder `IRIS_TL_DEBUG_DIR` (bawaan folder tempat server dijalankan). JSON memuat isi layar, jadi matikan setelah selesai |
+| `IRIS_TL_VOICE=0` | Iris tidak bicara saat terjemah layar |
+| `FUNFACT_VERIFY` | `0` mematikan verifikasi kedua fun fact buatan model (bawaan `1`; verifikasi yang timeout atau galat tetap memakai fakta) |
+| `FUNFACT_TIMEOUT` | Batas total waktu pembuatan fun fact (detik, maksimal 48) |
+| `GAME_MODEL` | Model untuk teka-teki buatan model (kosong = `NINEROUTER_MODEL`) |
+| `GAME_AUTOGEN=0` | Matikan pembuatan teka-teki otomatis oleh model |
+| `IRIS_WEB_KEEP` | Jumlah tab `/chrome` yang tetap hidup (1 sampai 10, bawaan 3; yang paling lama tidak dipakai dibuang dulu; 1 = satu akun hidup) |
+| `IRIS_LAUNCHER_EXE` | Diisi otomatis oleh peluncur. Bila ada, menu **Keluar** menawarkan "matikan semua" lewat `IrisLauncher.exe --stop-all`; tanpanya Keluar hanya menutup overlay |
+| `IRIS_SIT_FALL` | Jarak jatuh maksimum dari udara ke tepi atas jendela di bawahnya untuk `/duduk` (bawaan 700) |
+| `IRIS_SIT_BAR` | Ruang kosong di bawah karakter dalam jendela, dipakai menebak posisi dasar karakter saat dilepas (bawaan 74) |
+| `IRIS_HIT_SPEED` | Ambang kecepatan seret untuk reaksi saat menabrak pojok layar (bawaan 650) |
+| `IRIS_EDGE_SPEED` | Ambang kecepatan seret untuk reaksi saat menabrak sisi layar (bawaan 900) |
+| `IRIS_HEALTH_CONNECT` | Batas sambung (detik, bawaan 1,5) per layanan saat `/health` memeriksa VOICEVOX, 9Router, dan Hermes |
+
+Cara membuat token ada di bagian [Instalasi](../README.md#instalasi).
+
+---
