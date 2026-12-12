@@ -72,3 +72,10 @@ Downloads.lnk
 _cadangan/
 
 *.bak-*/
+
+.env
+node_modules/
+.venv/
+__pycache__/
+_cadangan/
+vv-engine.bak-*/

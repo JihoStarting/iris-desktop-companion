@@ -1,0 +1,82 @@
+# Struktur proyek dan aset
+
+[← Kembali ke README](../README.md)
+
+---
+
+## Struktur proyek
+
+```
+.
+├── main.js                  # proses utama Electron (jendela, tray, IPC)
+├── preload.js               # jembatan aman antara renderer dan main
+├── ctx-main.js              # sisi main untuk widget HUD: cuaca Open-Meteo, pembaca NAMA program depan dan lagu (PowerShell), kalender .ics, kartu penyimpanan dan jaringan; dimuat main.js lewat require
+├── ctx.js                   # Konteks dan widget HUD di renderer (jam, cuaca, agenda, tugas, lagu, penyimpanan); dimuat dari ujung app.js lewat import('/ctx.js')
+├── index.html               # markup dan CSS overlay (HUD, Command Deck, palet, monitor sistem)
+├── app.js                   # logika overlay (modul): avatar VRM, bubble, perintah /, palet, aura, monitor, lampiran
+├── server.py                # backend FastAPI + WebSocket (termasuk pemeriksa izin otomatis baca-saja, v103.1)
+├── iris_web.py              # CLI untuk membaca panel mini-browser (dipakai agen)
+├── iris_translate_img.py    # OCR dan penggambar terjemahan layar
+├── iris_docs.py             # foto -> PDF / Word, alat PDF dan gambar, /notulen, /surat (Pillow wajib; pypdf, python-docx, OpenCV, pypdfium2, reportlab, Tesseract opsional)
+├── rea_triage_split/        # kode REA di repositori: rea_triage.py (pemuat, v99.74), rea_parts/ (49 bagian, p01 sampai p49), build_single.py (menggabungkan lagi jadi satu berkas), dan tes (test_*.py). Salin rea_triage.py dan rea_parts/ ke folder yang sama dengan server.py supaya /rea jalan; keduanya wajib bersama
+├── example_plugin.py        # contoh plugin parser untuk Asset Explorer (format DEMO), dengan helper _aman() untuk nama dari data paket
+├── rea_plugins/             # plugin parser Asset Explorer: rpa_renpy.py (Ren'Py RPA-2.0 / 3.0), xp3_kirikiri.py (KiriKiri XP3, tanpa dekripsi); muat lewat REA_PLUGINS
+├── test_rea_plugins.py      # tes kedua plugin dengan host tiruan (python test_rea_plugins.py); simpan di luar folder plugin
+├── test_rea_host.py         # tes kedua plugin di host asli (python test_rea_host.py <path/rea_triage.py>)
+├── test_example_plugin.py   # tes example_plugin.py dan pembuat sampel PCK (python test_example_plugin.py; tanpa rea_triage.py)
+├── test_jadwal.js           # tes /jadwal di Node (node test_jadwal.js; membaca app.js di folder yang sama)
+├── test_uji.js              # tes /uji di Node (node test_uji.js; membaca app.js di folder yang sama)
+├── test_pagi.js             # tes /pagi di Node (node test_pagi.js; membaca app.js di folder yang sama)
+├── test_kartu_dari.js       # tes sisi overlay /kartu dari di Node (node test_kartu_dari.js)
+├── test_kartu_dari.py       # tes sisi server /kartu dari (python test_kartu_dari.py [server.py]; fungsi asli lewat ast, model palsu)
+├── rea_samples.py           # pembuat arsip RPA / XP3 / DEMO / Godot PCK sintetis untuk tes
+├── iris_games.py            # game teka-teki /tekateki (opsional)
+├── data/                    # tekateki.json (bank bawaan); tekateki_dinamis.json dan tekateki_state.json dibuat saat dipakai
+├── rea-reports/             # laporan /rea (dibuat saat dipakai; jangan di-commit)
+├── clips.json               # daftar klip (salinan; aplikasi membaca assets/animations/clips.json)
+├── requirements.txt         # dependency Python
+├── package.json             # dependency Node
+├── package-lock.json        # versi dependency Node yang terkunci
+├── .env.example             # contoh konfigurasi
+├── .gitignore               # berkas yang tidak masuk repositori
+├── LICENSE                  # lisensi
+├── README.md                # dokumen ini
+├── .github/workflows/       # CI (cek sintaks Python)
+├── IrisLauncher-src/        # kode sumber peluncur (C# dan PowerShell)
+├── vv-engine/               # engine VOICEVOX (tidak ada di repositori, letakkan sendiri)
+├── scripts/
+│   ├── buat_klip_vrma.py    # skrip pembuat klip animasi VRMA
+│   ├── cek-cancel-hermes.py # skrip ukur pembatalan tugas Hermes (tanpa stop)
+│   └── cek-stop-hermes.py   # skrip uji tombol Stop menghentikan agen Hermes
+├── dev/
+│   └── test_client.html     # halaman tes koneksi (hanya untuk pengembangan, tanpa token)
+├── tests/                   # tes otomatis (mis. test_path_berspasi.py, test_approval_gate.py, test_iris_games_web.py)
+└── docs/
+    ├── QUICKSTART.md        # panduan mulai cepat
+    └── img/                 # logo
+```
+
+---
+
+## Aset
+
+Aset (model VRM, animasi VRMA, suara) **tidak disertakan** dalam repositori karena ukuran dan lisensi. Letakkan sendiri di folder `assets/`:
+
+```
+assets/
+├── iris.vrm                 # model utama
+├── Iris_winter.vrm          # model baju (opsional)
+└── animations/
+    ├── idle_loop.vrma       # animasi idle dasar
+    ├── clips.json           # daftar klip gerak dan tag emosi (opsional)
+    ├── angguk.vrma, geleng.vrma, miring.vrma, tunduk.vrma           # klip kecil
+    ├── pose_sedih.vrma, pose_kesal.vrma, pose_miring_malu.vrma, lihat_kiri_kanan.vrma   # pose kepala (Animation Pack 2, v159)
+    ├── dagu.vrma, melambai.vrma, hormat.vrma, tari_ceria.vrma, duduk_iris.vrma   # klip seluruh badan
+    └── lompat_gembira.vrma, pose_kemenangan.vrma, mengantuk.vrma, menunjuk_depan.vrma, pose_melambaikan_kecil.vrma, membungkuk_sopan.vrma, duduk_santai.vrma   # Animation Pack 2 (v159) dan cadangan klip duduk
+```
+
+Klip gerak sederhana bisa dibuat sendiri dengan `python scripts\buat_klip_vrma.py` dari folder proyek; skrip ini menulis `.vrma` dan `clips.json` ke `assets/animations/`. Skrip itu dapat menimpa `clips.json`, jadi cadangkan dulu bila kamu sudah menyetel tag sendiri. Klip seluruh badan (`dagu`, `melambai`, `hormat`, `tari_ceria`, `duduk_iris`) bukan hasil skrip itu; pastikan kamu punya hak pakainya sebelum mempublikasikannya.
+
+Pastikan kamu memiliki hak pakai atas model dan aset yang kamu gunakan.
+
+---
