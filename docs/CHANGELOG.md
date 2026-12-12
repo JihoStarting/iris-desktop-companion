@@ -1,6 +1,24 @@
+<p align="center"><img src="img/hdr/changelog.svg" width="100%" alt="IRIS dokumentasi, Changelog"></p>
+
 # Riwayat pembaruan
 
-[← Kembali ke README](../README.md)
+<!-- iris-docs-nav:start -->
+<p align="center"><sub>
+  <a href="../README.md">⌂ Beranda</a> &nbsp;·&nbsp;
+  <a href="QUICKSTART.md">01 Quickstart</a> &nbsp;·&nbsp;
+  <a href="FITUR.md">02 Fitur</a> &nbsp;·&nbsp;
+  <a href="PERINTAH.md">03 Perintah</a> &nbsp;·&nbsp;
+  <a href="PANDUAN.md">04 Panduan</a> &nbsp;·&nbsp;
+  <a href="KONFIGURASI.md">05 Konfigurasi</a> &nbsp;·&nbsp;
+  <a href="PELUNCUR.md">06 Peluncur</a> &nbsp;·&nbsp;
+  <a href="ARSITEKTUR.md">07 Arsitektur</a> &nbsp;·&nbsp;
+  <a href="STRUKTUR.md">08 Struktur</a> &nbsp;·&nbsp;
+  <a href="KEAMANAN.md">09 Keamanan</a> &nbsp;·&nbsp;
+  <a href="STATUS.md">10 Status</a> &nbsp;·&nbsp;
+  <a href="PEMECAHAN-MASALAH.md">11 Pemecahan masalah</a> &nbsp;·&nbsp;
+  <b>12 Changelog</b>
+</sub></p>
+<!-- iris-docs-nav:end -->
 
 ---
 
@@ -8,6 +26,7 @@
 
 | Tanggal | Perubahan |
 |---|---|
+| **12 Desember 2026 (tampilan futuristik README dan docs)** | Tampilan README dan seluruh docs ditata ulang tanpa mengubah isi atau fakta. Aset di `docs/img/` dibuat ulang: banner bergerak (cincin orbit, scanline) dengan logo yang diperkecil dari 878 KB menjadi sekitar 150 KB sehingga `banner.svg` turun dari 767 KB ke sekitar 126 KB, strip angka bergaya panel HUD, diagram arsitektur dengan aliran data beranimasi, pemisah bagian (`divider.svg`), ikon fitur jadi ubin bergradien, dan header per dokumen di `docs/img/hdr/`. Metadata C2PA di SVG dibuang. README: badge gaya `flat-square`, bagian Perintah jadi tabel, tabel Keamanan dan Dokumentasi bernomor, ringkasan Tentang (wajah, otak, tangan). Tiap dokumen di `docs/` mendapat header, bilah navigasi 12 dokumen, dan tautan sebelumnya / berikutnya di bawah. `server.py` tidak berubah. Dicek dengan render di Chromium; belum dilihat langsung di GitHub |
 | **12 Desember 2026 (tampilan README)** | README ditata ulang tanpa emoji dengan aset visual buatan sendiri di `docs/img/`: banner (`banner.svg`, memuat logo Iris dari `iris-launcher-logo.png` yang ditanam langsung di SVG, karena SVG di README tidak bisa memuat berkas gambar lain), strip angka (`stats.svg`), diagram arsitektur (`architecture.svg`, menggantikan blok Mermaid), dan dua belas ikon garis di `docs/img/icons/` untuk kisi fitur. Isi dan fakta tidak berubah; hanya README dan aset gambarnya yang berubah |
 | **12 Desember 2026 (README dan docs, jumlah klip dan widget)** | README: jumlah klip gerak diperbarui (9 jadi sekitar 20), ditambah baris Catatan dan tugas (`/catat`, `/todo`) serta Fokus dan jadwal (`/statistik`, `/jadwal`, `/cadangan`), keterangan mode pantau dan subtitle di Terjemah layar, dan contoh `/catat` dan `/todo`. [Fitur](FITUR.md): klip jadi 19 (plus `duduk_santai`), butir `/catat`, `/todo`, `/cadangan`, `/pulihkan` ditambahkan. [Struktur](STRUKTUR.md): pohon aset memuat klip Animation Pack 2. [Arsitektur](ARSITEKTUR.md): `ctx.js` dan `ctx-main.js` disebut di baris Electron. Hanya dokumentasi yang diubah; kode tidak dijalankan |
 | **12 Desember 2026 (sinkron dokumentasi v162 sampai v237)** | Mencatat kode yang sudah ada tetapi belum tertulis. **`preload.js`:** tidak ada yang berubah; semua channel IPC dicocokkan dengan `main.js` dan `ctx-main.js` (tiap `invoke` / `send` punya handler dengan jenis yang sama, tiap channel main ke renderer punya pendengar, dan tidak ada handler yatim). `ctx-probe` dikirim lewat pembantu `send(ch, payload)` di `ctx-main.js`, jadi tidak tampak di pencarian `webContents.send` biasa. **Tema:** `bsod` dan `bsodgelap` (v162 sampai v174, v179 sampai v180, v204), efek glitch dan gelembung (v169 sampai v172), tema hud / iris / ungu dihapus (v216), wallpaper tema ikut jadi latar halaman `/chrome` dengan kerudung per tema (v199 sampai v237), serta scrollbar halaman web bergaya HUD (v213). **Widget HUD:** `ctx.js` dan `ctx-main.js` (v134) dengan tata letak yang menghindari tumpukan (v175 sampai v198) dan kartu penyimpanan dan jaringan (v215, handler `ctx-sys`). **Overlay:** Voice Band 9 batang di label bubble (v166), mini-browser tanpa garis miring (v167; awalan `\\` = chat biasa, `/chrome ketik nyala\|mati`), perintah `/ulang`, `/salin`, `/bersih`, `/volume`, `/muatulang`, `/pengaturan` (v168), `/cadangan` dan `/pulihkan` (v216; `save-file` menerima `.json` dan `pick-backup` membaca berkas cadangan), `/catatcari` (v217), dan palet `Ctrl+K` yang menghindari menu, kartu, dan panel `/chrome` (v179 sampai v194). **OCR:** `/ocr satukolom` dan deteksi halaman dua atau tiga kolom di `iris_translate_img.py` (v217). **Tema `main.js`:** tema tetap menempel saat claude.ai pindah halaman (v203 sampai v212). Hanya dokumentasi yang diubah; semuanya belum dites di overlay |
@@ -49,3 +68,13 @@
 | **Sebelum 8 November 2026** | Agen Hermes di sandbox Docker dengan persetujuan lewat kartu di overlay; tombol Stop menghentikan agen Hermes; status server di peluncur lewat `/ping`; VOICEVOX di GPU; jeda sambung ulang WebSocket bertahap; perbaikan path berspasi; terjemah layar OCR Jepang/Inggris dengan suara dan pratinjau besar; ikon tray berwarna; tawaran aksi saat menyalin; ekspor/impor konfigurasi; `/rangkum`. Lihat [Keamanan](KEAMANAN.md#keamanan) dan [Status pengujian](STATUS.md#status-pengujian) |
 
 ---
+
+<!-- iris-docs-nav:start -->
+<p align="center"><img src="img/divider.svg" width="100%" alt=""></p>
+
+<table width="100%"><tr>
+<td align="left" width="33%"><a href="PEMECAHAN-MASALAH.md">← Pemecahan masalah</a></td>
+<td align="center" width="34%"><a href="../README.md">Kembali ke README</a></td>
+<td align="right" width="33%">&nbsp;</td>
+</tr></table>
+<!-- iris-docs-nav:end -->

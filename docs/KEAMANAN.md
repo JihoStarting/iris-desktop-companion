@@ -1,6 +1,24 @@
+<p align="center"><img src="img/hdr/keamanan.svg" width="100%" alt="IRIS dokumentasi, Keamanan"></p>
+
 # Keamanan
 
-[← Kembali ke README](../README.md)
+<!-- iris-docs-nav:start -->
+<p align="center"><sub>
+  <a href="../README.md">⌂ Beranda</a> &nbsp;·&nbsp;
+  <a href="QUICKSTART.md">01 Quickstart</a> &nbsp;·&nbsp;
+  <a href="FITUR.md">02 Fitur</a> &nbsp;·&nbsp;
+  <a href="PERINTAH.md">03 Perintah</a> &nbsp;·&nbsp;
+  <a href="PANDUAN.md">04 Panduan</a> &nbsp;·&nbsp;
+  <a href="KONFIGURASI.md">05 Konfigurasi</a> &nbsp;·&nbsp;
+  <a href="PELUNCUR.md">06 Peluncur</a> &nbsp;·&nbsp;
+  <a href="ARSITEKTUR.md">07 Arsitektur</a> &nbsp;·&nbsp;
+  <a href="STRUKTUR.md">08 Struktur</a> &nbsp;·&nbsp;
+  <b>09 Keamanan</b> &nbsp;·&nbsp;
+  <a href="STATUS.md">10 Status</a> &nbsp;·&nbsp;
+  <a href="PEMECAHAN-MASALAH.md">11 Pemecahan masalah</a> &nbsp;·&nbsp;
+  <a href="CHANGELOG.md">12 Changelog</a>
+</sub></p>
+<!-- iris-docs-nav:end -->
 
 ---
 
@@ -56,3 +74,13 @@ IRIS berjalan lokal dan memberi agen akses ke komputermu, jadi pengamannya berla
 **Melaporkan celah keamanan:** mohon jangan buka issue publik; hubungi pemilik repositori secara langsung.
 
 ---
+
+<!-- iris-docs-nav:start -->
+<p align="center"><img src="img/divider.svg" width="100%" alt=""></p>
+
+<table width="100%"><tr>
+<td align="left" width="33%"><a href="STRUKTUR.md">← Struktur</a></td>
+<td align="center" width="34%"><a href="../README.md">Kembali ke README</a></td>
+<td align="right" width="33%"><a href="STATUS.md">Status →</a></td>
+</tr></table>
+<!-- iris-docs-nav:end -->

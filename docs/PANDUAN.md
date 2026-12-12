@@ -1,6 +1,24 @@
+<p align="center"><img src="img/hdr/panduan.svg" width="100%" alt="IRIS dokumentasi, Panduan"></p>
+
 # Panduan fitur
 
-[← Kembali ke README](../README.md)
+<!-- iris-docs-nav:start -->
+<p align="center"><sub>
+  <a href="../README.md">⌂ Beranda</a> &nbsp;·&nbsp;
+  <a href="QUICKSTART.md">01 Quickstart</a> &nbsp;·&nbsp;
+  <a href="FITUR.md">02 Fitur</a> &nbsp;·&nbsp;
+  <a href="PERINTAH.md">03 Perintah</a> &nbsp;·&nbsp;
+  <b>04 Panduan</b> &nbsp;·&nbsp;
+  <a href="KONFIGURASI.md">05 Konfigurasi</a> &nbsp;·&nbsp;
+  <a href="PELUNCUR.md">06 Peluncur</a> &nbsp;·&nbsp;
+  <a href="ARSITEKTUR.md">07 Arsitektur</a> &nbsp;·&nbsp;
+  <a href="STRUKTUR.md">08 Struktur</a> &nbsp;·&nbsp;
+  <a href="KEAMANAN.md">09 Keamanan</a> &nbsp;·&nbsp;
+  <a href="STATUS.md">10 Status</a> &nbsp;·&nbsp;
+  <a href="PEMECAHAN-MASALAH.md">11 Pemecahan masalah</a> &nbsp;·&nbsp;
+  <a href="CHANGELOG.md">12 Changelog</a>
+</sub></p>
+<!-- iris-docs-nav:end -->
 
 ---
 
@@ -264,3 +282,13 @@ Laporan Hermes ditampilkan apa adanya di kartu "Hasil tugas". Iris menyampaikann
 > **Tombol Stop.** Dengan `HERMES_STREAM=1`, Iris memanggil `POST /v1/runs/{id}/stop` di Hermes sebelum menutup koneksi. Diuji 7 November 2026: Hermes menjawab HTTP 200 `stopping`, status tugas `cancelled`, dan file baru berhenti terbentuk. Berhentinya tidak seketika (satu langkah yang sedang berjalan bisa selesai dulu), dan kegagalan memanggil stop hanya dicatat di terminal tanpa mengganggu pembatalan di sisi Iris. Dengan `HERMES_STREAM=0` (bawaan), Stop hanya memutus koneksi dan agen di Hermes tetap berjalan (terukur 7 November 2026). Periksa dengan [`scripts/cek-stop-hermes.py`](../scripts/cek-stop-hermes.py), atau ukur perilaku tanpa stop dengan [`scripts/cek-cancel-hermes.py`](../scripts/cek-cancel-hermes.py) (jalankan dari folder proyek, mis. `.\.venv\Scripts\python.exe scripts\cek-stop-hermes.py`; `cek-cancel-hermes.py` punya opsi `--skip-health`).
 
 ---
+
+<!-- iris-docs-nav:start -->
+<p align="center"><img src="img/divider.svg" width="100%" alt=""></p>
+
+<table width="100%"><tr>
+<td align="left" width="33%"><a href="PERINTAH.md">← Perintah</a></td>
+<td align="center" width="34%"><a href="../README.md">Kembali ke README</a></td>
+<td align="right" width="33%"><a href="KONFIGURASI.md">Konfigurasi →</a></td>
+</tr></table>
+<!-- iris-docs-nav:end -->

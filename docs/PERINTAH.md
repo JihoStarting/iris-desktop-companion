@@ -1,6 +1,24 @@
+<p align="center"><img src="img/hdr/perintah.svg" width="100%" alt="IRIS dokumentasi, Perintah"></p>
+
 # Perintah chat dan pintasan keyboard
 
-[← Kembali ke README](../README.md)
+<!-- iris-docs-nav:start -->
+<p align="center"><sub>
+  <a href="../README.md">⌂ Beranda</a> &nbsp;·&nbsp;
+  <a href="QUICKSTART.md">01 Quickstart</a> &nbsp;·&nbsp;
+  <a href="FITUR.md">02 Fitur</a> &nbsp;·&nbsp;
+  <b>03 Perintah</b> &nbsp;·&nbsp;
+  <a href="PANDUAN.md">04 Panduan</a> &nbsp;·&nbsp;
+  <a href="KONFIGURASI.md">05 Konfigurasi</a> &nbsp;·&nbsp;
+  <a href="PELUNCUR.md">06 Peluncur</a> &nbsp;·&nbsp;
+  <a href="ARSITEKTUR.md">07 Arsitektur</a> &nbsp;·&nbsp;
+  <a href="STRUKTUR.md">08 Struktur</a> &nbsp;·&nbsp;
+  <a href="KEAMANAN.md">09 Keamanan</a> &nbsp;·&nbsp;
+  <a href="STATUS.md">10 Status</a> &nbsp;·&nbsp;
+  <a href="PEMECAHAN-MASALAH.md">11 Pemecahan masalah</a> &nbsp;·&nbsp;
+  <a href="CHANGELOG.md">12 Changelog</a>
+</sub></p>
+<!-- iris-docs-nav:end -->
 
 ---
 
@@ -146,3 +164,13 @@ Variabel lingkungan untuk fitur ini ada di tabel [Opsional (`IRIS_*`)](KONFIGURA
 Klik kanan pada karakter untuk menu aksi cepat, dan gunakan ikon tray untuk pengaturan. Menu **Keluar** di tray dan di klik kanan menutup overlay, dan bila overlay dijalankan lewat peluncur bisa sekaligus mematikan semua layanan.
 
 ---
+
+<!-- iris-docs-nav:start -->
+<p align="center"><img src="img/divider.svg" width="100%" alt=""></p>
+
+<table width="100%"><tr>
+<td align="left" width="33%"><a href="FITUR.md">← Fitur</a></td>
+<td align="center" width="34%"><a href="../README.md">Kembali ke README</a></td>
+<td align="right" width="33%"><a href="PANDUAN.md">Panduan →</a></td>
+</tr></table>
+<!-- iris-docs-nav:end -->

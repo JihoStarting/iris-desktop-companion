@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 76" width="1280" height="76" role="img" aria-label="IRIS dokumentasi, Pemecahan masalah">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0B0C1E"/><stop offset="1" stop-color="#17113D"/></linearGradient>
+<linearGradient id="ln" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8B7CFF"/><stop offset=".6" stop-color="#3DD6C6"/><stop offset="1" stop-color="#3DD6C6" stop-opacity="0"/></linearGradient>
+<pattern id="g" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" fill="none" stroke="#FFFFFF" stroke-opacity=".04"/></pattern></defs>
+<rect width="1280" height="76" rx="12" fill="url(#bg)"/><rect width="1280" height="76" rx="12" fill="url(#g)"/>
+<g transform="translate(38 38)"><circle r="17" fill="none" stroke="#8B7CFF" stroke-opacity=".5" stroke-dasharray="2 5" stroke-width="1.6"><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="24s" repeatCount="indefinite"/></circle><circle r="10" fill="none" stroke="#3DD6C6" stroke-opacity=".8" stroke-width="1.6"/><circle r="3.2" fill="#8B7CFF"/></g>
+<text x="72" y="34" font-family="Consolas, SFMono-Regular, DejaVu Sans Mono, monospace" font-size="11" letter-spacing="4" fill="#3DD6C6">IRIS  //  DOKUMENTASI</text>
+<text x="72" y="55" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="19" font-weight="700" fill="#F2F2FF">Pemecahan masalah</text>
+<text x="1240" y="46" text-anchor="end" font-family="Consolas, SFMono-Regular, DejaVu Sans Mono, monospace" font-size="30" font-weight="700" letter-spacing="3" fill="#8B7CFF" fill-opacity=".9">11<tspan font-size="14" fill="#6B7096" letter-spacing="2"> / 12</tspan></text>
+<rect x="0" y="73" width="1280" height="2" fill="url(#ln)"/>
+<rect x=".5" y=".5" width="1279" height="75" rx="12" fill="none" stroke="#FFFFFF" stroke-opacity=".08"/>
+</svg>
