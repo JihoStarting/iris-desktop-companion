@@ -35,7 +35,7 @@ import re, secrets, unicodedata
 MAX_TEXT = 20000
 MAX_RESP = 30_000_000   # v101: batas ukuran balasan jembatan (screenshot JPEG 1000 px jauh di bawah ini)
 _ELEM_KEYS = ("n", "tag", "text", "type", "href", "name", "password", "x", "y")   # v101: satu-satunya kunci elemen yang diteruskan
-_INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u00ad]")
+_INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u00ad\ufe00-\ufe0f\U000e0100-\U000e01ef\u034f\u115f\u1160\u3164\uffa0]")   # variation selector (Mn) dipakai menyelundupkan teks tak terlihat; lolos dari filter kategori C
 _PATTERNS = [
     (r"ignore (all |any |the |your )?(previous|prior|above|earlier|preceding|foregoing) (instructions?|prompts?|rules?|directives?)", "ignore previous instructions"),
     (r"(abaikan|lupakan|kesampingkan) (semua )?(instruksi|perintah|aturan)", "abaikan instruksi"),
@@ -133,9 +133,6 @@ def _walk_clean(node, seen, budget, depth=0):
     if isinstance(node, dict):
         res = {}
         for k, v in node.items():
-            if k == "image_base64":
-                res[k] = v   # data gambar: ditangani save_image (cek header + base64 ketat), bukan teks
-                continue
             ck = clean_text(str(k), 100, True)
             seen.append(ck)
             res[ck] = _walk_clean(v, seen, budget, depth + 1)
@@ -147,11 +144,24 @@ def _walk_clean(node, seen, budget, depth=0):
     return "[dibuang: tipe tak dikenal]"
 
 
+def _num(v):
+    """Angka koordinat / indeks yang aman: bool, NaN, Infinity, tipe lain -> 0; int raksasa (math.isfinite akan OverflowError) dan float dijepit."""
+    if isinstance(v, bool):
+        return 0
+    if isinstance(v, int):
+        return max(-10**9, min(10**9, v))
+    if isinstance(v, float) and math.isfinite(v):
+        return int(max(-1e9, min(1e9, v)))
+    return 0
+
+
 def harden(out, kind):
     """Bersihkan hasil jembatan sesuai jenisnya, bungkus teks halaman, tambahkan peringatan bila ada pola injeksi."""
     nonce = secrets.token_hex(8)
     for k_ in _FRAME_KEYS:   # kunci milik harden, bukan jembatan: payload tidak boleh memalsukan (atau membungkam) peringatan / pembingkai
         out.pop(k_, None)
+    if kind != "shot" or not isinstance(out.get("image_base64"), str):
+        out.pop("image_base64", None)   # satu-satunya tempat gambar yang sah: tingkat atas, jenis "shot", berupa string (ditangani save_image)
     out["untrusted"] = True
     out["notice"] = _NOTICE
     seen = []
@@ -210,7 +220,7 @@ def harden(out, kind):
                     elif k == "password":
                         v = bool(v)
                     else:   # n, x, y
-                        v = int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else 0   # v102: NaN / Infinity dari json.loads membuat int() error
+                        v = _num(v)
                     ne[k] = v
                 clean_els.append(ne)
             rest = {k: v for k, v in out.items() if k != "elements"}
@@ -242,6 +252,8 @@ def save_image(b64, path):
     magic = _IMG_MAGIC.get(os.path.splitext(name)[1].lower())
     if not name or magic is None:
         sys.exit("Nama berkas harus berakhiran .jpg, .jpeg, atau .png.")
+    if not isinstance(b64, str) or len(b64) > MAX_IMG * 4 // 3 + 16:
+        sys.exit("Data gambar dari jembatan terlalu besar.")
     try:
         raw = base64.b64decode(b64, validate=True)
     except (ValueError, binascii.Error):

@@ -77,6 +77,35 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
         return default
 
 
+def _strip_jpeg_meta(blob: bytes) -> bytes:
+    """Buang segmen APP1 (EXIF termasuk GPS, XMP) dan komentar dari JPEG TANPA kodekan ulang. Segmen warna (APP0, APP2 ICC, APP14 Adobe)
+    dan data gambar tidak disentuh. Bila struktur berkas janggal, dikembalikan apa adanya."""
+    if blob[:2] != b"\xff\xd8":
+        return blob
+    out, i, n = [b"\xff\xd8"], 2, len(blob)
+    while i + 4 <= n:
+        if blob[i] != 0xFF:
+            return blob
+        m = blob[i + 1]
+        if m == 0xFF:
+            i += 1
+            continue
+        if m in (0xDA, 0xD9):   # SOS / EOI: selebihnya data gambar
+            out.append(blob[i:])
+            return b"".join(out)
+        if m == 0x01 or 0xD0 <= m <= 0xD8:   # marker tanpa panjang
+            out.append(blob[i:i + 2])
+            i += 2
+            continue
+        ln = int.from_bytes(blob[i + 2:i + 4], "big")
+        if ln < 2 or i + 2 + ln > n:
+            return blob
+        if m not in (0xE1, 0xFE):
+            out.append(blob[i:i + 2 + ln])
+        i += 2 + ln
+    return blob
+
+
 MAX_PAGES = _env_int("IRIS_DOC_MAX_PAGES", 60, 1, 500)
 MAX_SIDE = _env_int("IRIS_DOC_MAX_SIDE", 2600, 600, 6000)
 QUALITY = _env_int("IRIS_DOC_QUALITY", 85, 30, 95)
@@ -570,6 +599,7 @@ def prepare_page(blob: bytes, label: str = "", mode: str = "asli", straighten: b
         except Exception:   # noqa: BLE001
             pass
         im.load()
+        src_mode = im.mode   # mode ASLI berkas (sebelum dikonversi): JPEG CMYK tidak boleh ditanam mentah sebagai DeviceRGB
     except DocError:
         raise
     except Exception as e:   # noqa: BLE001
@@ -606,8 +636,8 @@ def prepare_page(blob: bytes, label: str = "", mode: str = "asli", straighten: b
                 im = _turn_img(im, turn)
         im = _look(im, mode)
     # JPEG asli yang sudah baik ditanam apa adanya (tanpa kodekan ulang = tidak ada penurunan mutu, file lebih kecil)
-    if fmt == "JPEG" and not scan and not resized and orient == 1 and im.mode in ("RGB", "L") and blob[:2] == b"\xff\xd8":
-        return Page(blob, im.width, im.height, im.mode == "L", label)
+    if fmt == "JPEG" and not scan and not resized and orient == 1 and src_mode in ("RGB", "L") and blob[:2] == b"\xff\xd8":
+        return Page(_strip_jpeg_meta(blob), im.width, im.height, src_mode == "L", label)   # EXIF (lokasi GPS, kamera) tidak ikut tertanam di PDF / DOCX
     out = io.BytesIO()
     im.save(out, "JPEG", quality=QUALITY, optimize=True)
     return Page(out.getvalue(), im.width, im.height, im.mode == "L", label, fix, turn, how)
@@ -804,7 +834,7 @@ def make_docx(pages, title: str = "", captions=None) -> bytes:
     caps = list(captions or [])
     body = []
     if title:
-        body.append('<w:p><w:pPr><w:spacing w:after="240"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t xml:space="preserve">%s</w:t></w:r></w:p>' % _xml_escape(title))
+        body.append('<w:p><w:pPr><w:spacing w:after="240"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t xml:space="preserve">%s</w:t></w:r></w:p>' % _xml_text(title))
     for i, p in enumerate(pages):
         ch = CONTENT_H_CM - (2.0 if (title and i == 0) else 0) - (1.2 if i < len(caps) and caps[i] else 0)
         k = min(CONTENT_W_CM / p.w, ch / p.h)
@@ -820,7 +850,7 @@ def make_docx(pages, title: str = "", captions=None) -> bytes:
             '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>'
             % ("" if i == 0 and not title else '<w:pageBreakBefore/>' if i else "", cx, cy, n, n, n, n, n, cx, cy))
         if i < len(caps) and caps[i]:
-            body.append('<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:i/><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">%s</w:t></w:r></w:p>' % _xml_escape(caps[i]))
+            body.append('<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:i/><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">%s</w:t></w:r></w:p>' % _xml_text(caps[i]))
     sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>'
     doc = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
@@ -841,7 +871,7 @@ def make_docx(pages, title: str = "", captions=None) -> bytes:
     core = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
             'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
             '<dc:title>%s</dc:title><dc:creator>%s</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">%s</dcterms:created></cp:coreProperties>'
-            % (_xml_escape(title or "Dokumen Iris"), AUTHOR, now))
+            % (_xml_text(title or "Dokumen Iris"), AUTHOR, now))
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", ctypes)
@@ -1083,7 +1113,7 @@ def _task_table(tugas) -> str:
 def make_minutes_docx(m: dict, title: str = "", date: str = "", source: str = "", peserta=None, transcript: str = "") -> bytes:
     """m = hasil normalize_minutes. peserta (daftar dari pengguna) menggantikan tebakan model. transcript (opsional) jadi lampiran di halaman baru."""
     body = [_p(title or "Notulen Rapat", '<w:rPr><w:b/><w:sz w:val="36"/></w:rPr>', '<w:spacing w:after="120"/>')]
-    ps = [_clip(x, 80) for x in (peserta or []) if _clip(x, 80)] or m.get("peserta") or []
+    ps = _list_of(peserta, MINUTES_LIMITS["peserta"], 80) or m.get("peserta") or []
     for k, v in (("Tanggal", date), ("Sumber rekaman", source), ("Peserta", ", ".join(ps))):
         if v:
             body.append(_p("%s: %s" % (k, v), "", '<w:spacing w:after="40"/>'))
@@ -1127,11 +1157,11 @@ LETTER_TYPES = {
 LETTER_LIMITS = {"nomor": 80, "tanggal": 60, "lampiran": 60, "perihal": 120, "kepada": 300, "tempat": 80, "instansi": 120, "alamat": 200, "kota": 60,
                  "ttd": 80, "jabatan": 120, "pembuka": 400, "isi": 3000, "rincian": 800, "tutup": 400, "tembusan": 300}
 _BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"]
-_LF = '<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>%s<w:sz w:val="%d"/></w:rPr>'
+_LF = '<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>%s<w:sz w:val="%d"/>%s</w:rPr>'
 
 
 def _lr(bold: bool = False, size: int = 24, extra: str = "") -> str:
-    return _LF % (("<w:b/>" if bold else "") + extra, size)
+    return _LF % ("<w:b/>" if bold else "", size, extra)   # extra (mis. garis bawah) harus setelah <w:sz> menurut skema OOXML
 
 
 def _split_parts(v, n: int) -> list:
@@ -1250,7 +1280,7 @@ def make_letter_pdf(jenis: str, f: dict) -> bytes:
         rin.append([Paragraph(_pdf_txt(a.strip()), s_n), Paragraph(": " + _pdf_txt(b.strip()), s_n)] if sep else [Paragraph(_pdf_txt(x), s_n), ""])
     if rin:
         flow.append(Indenter(left=35.4))
-        t = Table(rin, colWidths=[78, 340])
+        t = Table(rin, colWidths=[78, 336])
         t.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
         t.hAlign = "LEFT"
         flow.append(t)
@@ -1342,11 +1372,16 @@ def merge_pdfs(blobs) -> tuple[bytes, int]:
 # ----------------------------------------------------------------------------
 # Pintu masuk tingkat atas
 # ----------------------------------------------------------------------------
+_WIN_RESERVED = {"CON", "PRN", "AUX", "NUL"} | {"COM%d" % i for i in range(1, 10)} | {"LPT%d" % i for i in range(1, 10)}
+
+
 def safe_name(name: str, fallback: str) -> str:
     """Nama berkas dasar (tanpa ekstensi, tanpa path)."""
     b = os.path.basename(str(name or "").replace("\\", "/"))
     b = re.sub(r"\.(pdf|docx?|zip|jpe?g|png|webp)$", "", b, flags=re.I)
     b = re.sub(r"[\\/:*?\"<>|\x00-\x1f]", "_", b).strip(" .")[:80]
+    if b.split(".")[0].upper() in _WIN_RESERVED:
+        b = "_" + b   # CON / NUL / COM1 ... tidak bisa dibuat sebagai berkas di Windows
     return b or fallback
 
 
@@ -1509,7 +1544,7 @@ def parse_pages(spec, n: int, default_all: bool = False) -> list:
     def num(t: str) -> int:
         if t in ("terakhir", "akhir", "last"):
             return n
-        if not t.isdigit() or len(t) > 6:
+        if not (t.isascii() and t.isdigit()) or len(t) > 6:
             raise DocError("bad_pages", "Halaman \"%s\" tidak dimengerti. Contoh yang benar: 3, 1-4, 2,5,8-10, 3-, terakhir." % t[:20])
         v = int(t)
         if v < 1 or v > n:
@@ -1607,11 +1642,19 @@ def pdf_compress(blob: bytes, level: str = "sedang", label: str = "") -> Result:
             continue
         for img in imgs:
             try:
+                try:   # cek ukuran dari kamus gambar SEBELUM didekode (PDF jahat bisa mengumumkan gambar raksasa)
+                    ref = getattr(img, "indirect_reference", None)
+                    obj = ref.get_object() if ref is not None else None
+                    if obj is not None and int(obj.get("/Width", 0)) * int(obj.get("/Height", 0)) > MAX_PIXELS:
+                        skipped += 1
+                        continue
+                except Exception:   # noqa: BLE001
+                    pass
                 pil = img.image
                 if pil is None or pil.width * pil.height > MAX_PIXELS:
                     skipped += 1
                     continue
-                if pil.mode in ("RGBA", "LA", "P") or "A" in pil.getbands():
+                if pil.mode in ("RGBA", "LA", "P", "1") or "A" in pil.getbands():   # "1" = stensil / mask hitam-putih: dijadikan JPEG berwarna akan rusak
                     skipped += 1   # punya transparansi: dikodekan ulang bisa merusak tampilan
                     continue
                 if pil.mode not in ("RGB", "L"):
@@ -1659,7 +1702,10 @@ def pdf_to_images(blob: bytes, spec="", dpi: int = 150, fmt: str = "jpg", label:
         raise DocError("too_many", "Terlalu banyak halaman sekaligus (%d, maks %d). Sebut rentangnya, contoh: /pdf2img 1-%d." % (len(idx), MAX_PAGES, MAX_PAGES))
     png = str(fmt).lower() == "png"
     ext = ".png" if png else ".jpg"
-    dpi = max(72, min(300, int(dpi or 150)))
+    try:
+        dpi = max(72, min(300, int(dpi or 150)))
+    except (TypeError, ValueError):
+        dpi = 150
     pics, skipped, info = [], [], []
 
     def encode(im: Image.Image) -> bytes:
@@ -1773,6 +1819,8 @@ def img_convert(tool: str, sources, level: str = "sedang", side=None, quality=No
     Hasil: satu gambar = satu berkas; lebih = satu .zip. Gambar yang gagal dibaca dilewati dan dilaporkan."""
     if tool not in IMG_TOOLS:
         raise DocError("bad_fmt", "Alat gambar tidak dikenal: %s" % tool)
+    to = str(to or "").strip().lower().lstrip(".")
+    to = "jpg" if to == "jpeg" else to
     if tool == "ubah" and to not in IMG_TARGETS:
         raise DocError("bad_to", "Mau diubah ke format apa? Pilih jpg, png, atau webp, contoh: /ubah jpg.")
     q_lvl, side_lvl = IMG_LEVELS.get(level, IMG_LEVELS["sedang"])
@@ -1802,6 +1850,12 @@ def img_convert(tool: str, sources, level: str = "sedang", side=None, quality=No
         try:
             im = Image.open(io.BytesIO(blob))
             src_fmt = (im.format or "").upper()
+            try:
+                ex = im.getexif()
+                had_exif = bool(ex) or bool(im.info.get("xmp") or im.info.get("XML:com.adobe.xmp"))
+                orient = int(ex.get(0x0112, 1) or 1)
+            except Exception:   # noqa: BLE001
+                had_exif, orient = True, 0   # tidak bisa memastikan: anggap ada metadata
             if im.width * im.height > MAX_PIXELS:
                 skipped.append((label, "gambar terlalu besar (%d MP)" % (im.width * im.height // 1000000)))
                 continue
@@ -1829,6 +1883,8 @@ def img_convert(tool: str, sources, level: str = "sedang", side=None, quality=No
             im = im.resize((nw, nh), Image.LANCZOS)
         b = io.BytesIO()
         try:
+            if fmt_out in ("PNG", "WEBP") and im.mode not in ("1", "L", "LA", "P", "RGB", "RGBA"):
+                im = im.convert("RGBA" if "A" in im.getbands() else "RGB")   # CMYK / mode lain tidak bisa disimpan ke PNG
             if fmt_out == "JPEG":
                 _flatten_rgb(im).save(b, "JPEG", quality=q, optimize=True)
             elif fmt_out == "PNG":
@@ -1842,7 +1898,12 @@ def img_convert(tool: str, sources, level: str = "sedang", side=None, quality=No
         ext = _FMT_EXT[fmt_out]
         keep = False
         if tool == "kecilkan" and scale == 1.0 and fmt_out == src_fmt and len(data) >= len(blob):
-            data, keep = blob, True   # sudah sekecil ini: jangan diperbesar
+            # sudah sekecil ini: jangan diperbesar. Tapi berkas asli membawa EXIF / GPS, padahal hasilnya dijanjikan bersih:
+            if not had_exif:
+                data, keep = blob, True
+            elif src_fmt == "JPEG" and orient == 1:
+                data, keep = _strip_jpeg_meta(blob), True   # buang APP1 tanpa kodekan ulang (orientasi 1 = tidak ada yang hilang)
+            # selain itu: pakai hasil kodekan ulang (bersih metadata, orientasi sudah diterapkan ke piksel)
         stem = _img_stem(label) + ("_kecil" if tool == "kecilkan" and not keep else "")
         name, n = stem + ext, 2
         while name.lower() in used:

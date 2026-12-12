@@ -79,3 +79,10 @@ node_modules/
 __pycache__/
 _cadangan/
 vv-engine.bak-*/
+
+iris-history.json
+iris_tl_debug.json
+*.log.old
+vv-engine.bak-*/
+rea-reports/
+node_modules/
