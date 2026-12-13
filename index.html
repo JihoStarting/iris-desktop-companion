@@ -102,6 +102,13 @@
     --panel: rgba(30, 42, 62, 1); --panel-2: rgba(52, 68, 92, 1); --rad: 8px;
     --bub1: #3f93c0; --bub2: #3c63b0; --bubsh: rgba(63, 147, 192, 0.45);
   }
+  html[data-theme="violet"] {   /* Ungu Iris: palet README / Iris Launcher. Violet #8B7CFF + teal #3DD6C6 di atas navy-ungu #0B0A22 / #15103A / #080A15, teks #F2F2FF / #B4B8D4 */
+    --ink: #f2f2ff; --ink-dim: #b4b8d4; --line: rgba(139, 124, 255, 0.34);
+    --acc: #8b7cff; --acc-2: #3dd6c6; --danger: #ff6b8b; --glow: rgba(139, 124, 255, 0.55);
+    --acc-rgb: 139, 124, 255; --acc2-rgb: 61, 214, 198; --pt: 21, 16, 58; --pb: 8, 10, 21;
+    --panel: rgba(11, 10, 34, 1); --panel-2: rgba(21, 16, 58, 1); --rad: 14px;
+    --bub1: #5a4bd1; --bub2: #2b2275; --bubsh: rgba(139, 124, 255, 0.45);
+  }
   /* bagian yang warnanya tertulis tetap (biru) di CSS dasar: disesuaikan untuk tema ungu */
   /* v38d: efek tema musim (selain iris): garis dan cahaya bar, bentuk sudut, huruf bubble, lapisan jatuh */
   html:not([data-theme="iris"]) #bar { border-color: rgba(var(--acc-rgb), 0.5); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45), 0 0 22px -5px var(--glow), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
@@ -1855,6 +1862,7 @@
   html[data-theme="panas"]  { --mag-rgb: 255, 64, 100; }
   html[data-theme="gugur"]  { --mag-rgb: 255, 90, 110; }
   html[data-theme="dingin"] { --mag-rgb: 128, 150, 255; }
+  html[data-theme="violet"] { --mag-rgb: 224, 122, 255; }
 
   /* --- cincin gauge --- */
   #menu.mind .mlines .g-ticks { fill: none; stroke: rgba(var(--acc-rgb), .5); stroke-width: 5; stroke-dasharray: 1 5.4; }
@@ -3869,6 +3877,16 @@
   html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #webbar .wtw { background: rgba(2, 6, 48, .72); box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .35), 0 0 10px rgba(2, 6, 48, .45); }
   html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #webbar .wtw:focus-within { background: rgba(2, 6, 48, .85); }
   html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #webbar :is(.wtw, button) { text-shadow: 0 1px 2px rgba(0, 0, 0, .8); filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .7)); }   /* garis pemisah bilah / halaman lebih halus */
+  /* ===== Tema Ungu Iris (violet): latar panel chat meniru kartu di README: gradasi #140F36 -> #080A15, kisi 32 px putih 4 %, cahaya violet di kanan-atas dan teal di kiri-bawah.
+     Murni CSS STATIS (tanpa animasi / filter baru), hanya aktif di tema violet. Kurung sudut teal + violet sudah datang dari aturan v141 lewat --acc2-rgb / --acc-rgb. ===== */
+  html:root[data-theme="violet"] #log { background:
+      radial-gradient(90% 55% at 100% 0%, rgba(139, 124, 255, .20), transparent 62%),
+      radial-gradient(80% 50% at 0% 100%, rgba(61, 214, 198, .10), transparent 66%),
+      linear-gradient(rgba(255, 255, 255, .04) 1px, transparent 1px) 0 0 / 32px 32px,
+      linear-gradient(90deg, rgba(255, 255, 255, .04) 1px, transparent 1px) 0 0 / 32px 32px,
+      linear-gradient(160deg, #140f36, #080a15); }
+  html[data-theme="violet"] #input::placeholder { color: #7e83a6; }
+  html[data-theme="violet"] #logHead .title { text-shadow: 0 0 12px rgba(139, 124, 255, .7); }
   </style>
 </head>
 <body>
