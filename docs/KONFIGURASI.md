@@ -16,7 +16,8 @@
   <a href="KEAMANAN.md">09 Keamanan</a> &nbsp;·&nbsp;
   <a href="STATUS.md">10 Status</a> &nbsp;·&nbsp;
   <a href="PEMECAHAN-MASALAH.md">11 Pemecahan masalah</a> &nbsp;·&nbsp;
-  <a href="CHANGELOG.md">12 Changelog</a>
+  <a href="CHANGELOG.md">12 Changelog</a> &nbsp;·&nbsp;
+  <a href="API.md">13 API</a>
 </sub></p>
 <!-- iris-docs-nav:end -->
 
@@ -140,6 +141,65 @@ Semua pengaturan dibaca dari file `.env` (di folder proyek atau di folder user W
 | `IRIS_HIT_SPEED` | Ambang kecepatan seret untuk reaksi saat menabrak pojok layar (bawaan 650) |
 | `IRIS_EDGE_SPEED` | Ambang kecepatan seret untuk reaksi saat menabrak sisi layar (bawaan 900) |
 | `IRIS_HEALTH_CONNECT` | Batas sambung (detik, bawaan 1,5) per layanan saat `/health` memeriksa VOICEVOX, 9Router, dan Hermes |
+
+### Lanjutan (dicatat 14 Desember 2026)
+
+Variabel di bawah sudah dibaca kode tetapi sebelumnya belum tertulis di sini. Nilai bawaan diambil dari kode; semuanya opsional.
+
+**Agen dan persetujuan**
+
+| Variabel | Fungsi | Bawaan |
+|---|---|---|
+| `AGENT_CONFIRM` | `0` mematikan kartu konfirmasi Iris untuk tugas `/agen` yang memuat kata berbahaya | `1` |
+| `AGENT_CONFIRM_DESTRUCTIVE` | `0` mengembalikan perilaku lama: untuk kata penghapus / penimpa hanya satu kartu (gerbang Hermes), bukan dua | `1` |
+| `AGENT_DANGER_WORDS` | Daftar kata pemicu konfirmasi, dipisah koma. **Mengganti seluruh** daftar bawaan | kosong |
+| `AGENT_DANGER_EXTRA` | Kata tambahan pemicu konfirmasi, dipisah koma. **Menambah** ke daftar bawaan | kosong |
+| `AGENT_APPROVAL_AUTO_PYISOLATE` | Hanya relevan bila `AGENT_APPROVAL_AUTO=readonly`. Bawaan, `python` wajib dijalankan dengan `-I` supaya berkas `.py` di folder kerja tidak ikut diimpor; `0` mengembalikan perilaku lama | `1` |
+| `HERMES_SANDBOX_WIN` | Folder kerja sandbox sisi Windows (path dipetakan dua arah saat `HERMES_SANDBOX=1`) | `D:\praktek\_hermes` |
+| `HERMES_SANDBOX_RO_WIN` | Folder hanya-baca tambahan untuk sandbox; kosong = tidak ada mount hanya-baca | kosong |
+| `NINEROUTER_READ_TIMEOUT` | Batas baca balasan LLM (detik) | `180` |
+| `REA_NOTE_SUMMARY` | `0` = ringkasan analisis Hermes tidak ikut dicatat di riwayat Iris | `1` |
+
+**Terjemah layar dan OCR**
+
+| Variabel | Fungsi | Bawaan |
+|---|---|---|
+| `IRIS_TL_MODEL` | Model khusus terjemah gambar | kosong (pakai `NINEROUTER_MODEL`) |
+| `IRIS_TL_PAR` | Permintaan model yang boleh jalan bersamaan. Turunkan ke `1` bila 9Router sering menolak (429) | `2` |
+| `IRIS_TL_TIMEOUT` | Batas satu permintaan model sebelum dianggap gagal dan diulang (detik) | `45` |
+| `IRIS_TL_BUDGET` | Waktu maksimum putaran ulang terjemah (detik) | `100` |
+| `IRIS_TL_CACHE` | Jumlah blok terjemahan yang diingat di memori server supaya blok sama tidak dikirim ulang ke model; `0` mematikan | `1000` |
+| `IRIS_TL_CACHE_FILE` | Path berkas `.json` agar cache bertahan sesudah server restart. Cache berisi teks dari layarmu, jadi pertimbangkan privasi sebelum mengisinya | kosong (hanya memori) |
+| `IRIS_TL_GLOSSARY` | Path berkas glosarium (satu pasangan `istilah asal = terjemahan` per baris, baris berawalan `#` diabaikan); `0` / `off` mematikan | `data/glosarium.txt` di samping modul |
+| `IRIS_TL_ALIGN` | `center` = teks satu baris diratakan tengah di kotaknya (cocok untuk judul dan tombol) | `left` |
+| `IRIS_TL_FONT` | Path `.ttf` yang dicoba lebih dulu untuk teks hasil (lalu Segoe UI dan Arial). Font Jepang tetap lewat `IRIS_TL_FONT_JP` | kosong |
+| `IRIS_TL_MAX_BYTES` | Batas ukuran data URL gambar (karakter base64) | `40000000` |
+| `IRIS_TL_MAX_FRAGMENTS` | Batas potongan teks yang digabung; sisanya diteruskan apa adanya (minimal 2) | `3000` |
+| `IRIS_WATCH_PROTECT` | `0` = mode pantau memakai cara lama (overlay disembunyikan sebentar tiap putaran) alih-alih mengecualikannya dari tangkapan layar. Cara baru butuh Windows 10 build 19041 ke atas | aktif |
+| `IRIS_OCR_COLUMNS` | `off` = jangan pernah mendeteksi halaman berkolom pada `/ocr` | `auto` |
+
+**Suara dan mikrofon**
+
+| Variabel | Fungsi | Bawaan |
+|---|---|---|
+| `IRIS_STT_BEAM` | Lebar beam pencarian Whisper, 1 sampai 10 (makin besar makin teliti dan lambat) | `5` |
+| `IRIS_STT_UNLOAD_MIN` | Menit tanpa dipakai sebelum model Whisper dilepas dari RAM (dimuat ulang otomatis, beberapa detik); `0` = tidak pernah dilepas | `10` |
+| `IRIS_VOICE_SLEEP_MIN` | Menit tanpa input mouse / keyboard sebelum VOICEVOX ditidurkan untuk menghemat RAM, dan dibangunkan lagi saat ada input. Hanya memakai waktu diam sistem. Butuh peluncur pernah dijalankan; `0` mematikan, nilai efektif minimal 3 | `20` |
+| `IRIS_VOICE_GPU` | `0` = bangunkan VOICEVOX tanpa GPU | aktif |
+| `IRIS_DISTRO` | Nama distro WSL untuk skrip layanan VOICEVOX (hanya huruf, angka, `.`, `_`, `-`) | `Ubuntu` |
+| `VOICEVOX_SPEAKER_<EMOSI>` | ID gaya suara per emosi, mis. `VOICEVOX_SPEAKER_SHY` dan `VOICEVOX_SPEAKER_TEASE` (daftar ID di `http://127.0.0.1:50021/speakers`) | kosong |
+
+**Memori dan layanan**
+
+| Variabel | Fungsi | Bawaan |
+|---|---|---|
+| `IRIS_SUGGEST_AUTO` | `0` mematikan pemicu otomatis usulan memori (`/usul`) setelah sesi berakhir. Tidak ada yang tersimpan sebelum kamu menyetujui | `1` |
+| `IRIS_SUGGEST_NOTIFY` | `0` = usulan tidak disapakan oleh Iris | `1` |
+| `IRIS_SUGGEST_MIN_MSGS` | Pesan baru minimal sejak usulan terakhir sebelum diusulkan lagi (minimal 2) | `8` |
+| `IRIS_HEALTH_SEC` | Jeda server mendorong status layanan ke overlay (detik, minimal 15) | `45` |
+| `IRIS_SVC_OFF_TTL` | Berapa detik status "sengaja dimatikan" dari peluncur dipercaya sebelum kedaluwarsa | `600` |
+| `IRIS_BRIDGE_TOKEN` | Token untuk jembatan baca-saja `iris_web.py` | `COMPANION_TOKEN` |
+| `IRIS_SHOT_DIR` | Satu-satunya folder tujuan simpan screenshot `iris_web.py` (tujuan di luarnya ditolak) | folder kerja |
 
 Cara membuat token ada di bagian [Instalasi](../README.md#instalasi).
 

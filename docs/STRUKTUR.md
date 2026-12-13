@@ -16,7 +16,8 @@
   <a href="KEAMANAN.md">09 Keamanan</a> &nbsp;·&nbsp;
   <a href="STATUS.md">10 Status</a> &nbsp;·&nbsp;
   <a href="PEMECAHAN-MASALAH.md">11 Pemecahan masalah</a> &nbsp;·&nbsp;
-  <a href="CHANGELOG.md">12 Changelog</a>
+  <a href="CHANGELOG.md">12 Changelog</a> &nbsp;·&nbsp;
+  <a href="API.md">13 API</a>
 </sub></p>
 <!-- iris-docs-nav:end -->
 
@@ -71,9 +72,29 @@
 │   └── test_client.html     # halaman tes koneksi (hanya untuk pengembangan, tanpa token)
 ├── tests/                   # tes otomatis (mis. test_path_berspasi.py, test_approval_gate.py, test_iris_games_web.py)
 └── docs/
-    ├── QUICKSTART.md        # panduan mulai cepat
-    └── img/                 # logo
+    ├── QUICKSTART.md        # 01 panduan mulai cepat
+    ├── FITUR.md             # 02 daftar fitur
+    ├── PERINTAH.md          # 03 perintah chat, alias, dan pintasan keyboard
+    ├── PANDUAN.md           # 04 panduan per fitur
+    ├── KONFIGURASI.md       # 05 variabel .env dan opsi IRIS_*
+    ├── PELUNCUR.md          # 06 IrisLauncher.exe
+    ├── ARSITEKTUR.md        # 07 komponen dan sambungannya
+    ├── STRUKTUR.md          # 08 dokumen ini
+    ├── KEAMANAN.md          # 09 pengaman berlapis
+    ├── STATUS.md            # 10 status pengujian dan rencana
+    ├── PEMECAHAN-MASALAH.md # 11 gejala umum
+    ├── CHANGELOG.md         # 12 riwayat pembaruan
+    ├── API.md               # 13 HTTP, WebSocket /ws, dan IPC Electron
+    └── img/                 # banner, diagram (architecture, flow, codemap, security, ...), ikon, header per dokumen
 ```
+
+---
+
+## Peta kode
+
+<p align="center"><img src="img/codemap.svg" width="100%" alt="Ukuran dua belas modul utama IRIS dalam baris kode, dikelompokkan menurut Electron, renderer, dan Python"></p>
+
+Pembagian kerjanya: **renderer** (`app.js`, `index.html`, `ctx.js`) menggambar avatar dan menjalankan perintah `/`; **Electron** (`main.js`, `preload.js`, `ctx-main.js`) memegang jendela, tray, hotkey, dan semua hal yang menyentuh sistem; **Python** (`server.py` dan modul `iris_*.py`) menjadi otak yang menghubungi model, suara, dan Hermes. Antarmuka antar lapisan dirinci di [Referensi API](API.md).
 
 ---
 

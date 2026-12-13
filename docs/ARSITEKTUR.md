@@ -16,7 +16,8 @@
   <a href="KEAMANAN.md">09 Keamanan</a> &nbsp;·&nbsp;
   <a href="STATUS.md">10 Status</a> &nbsp;·&nbsp;
   <a href="PEMECAHAN-MASALAH.md">11 Pemecahan masalah</a> &nbsp;·&nbsp;
-  <a href="CHANGELOG.md">12 Changelog</a>
+  <a href="CHANGELOG.md">12 Changelog</a> &nbsp;·&nbsp;
+  <a href="API.md">13 API</a>
 </sub></p>
 <!-- iris-docs-nav:end -->
 
@@ -65,6 +66,12 @@
 - **LLM:** 9Router (endpoint OpenAI-compatible)
 - **Agen:** Hermes Agent di WSL2
 - **Peluncur:** `IrisLauncher` (C# dan PowerShell, kode di [`IrisLauncher-src/`](../IrisLauncher-src/))
+
+### Alur satu pesan
+
+<p align="center"><img src="img/flow.svg" width="100%" alt="Alur satu pesan dari pengguna sampai avatar, dengan cabang /agen"></p>
+
+Jalur atas adalah obrolan biasa. Awalan `/agen` membelokkan pesan ke cabang bawah: konfirmasi Iris bila tugasnya mengandung kata berbahaya, lalu Hermes bekerja di sandbox Docker tanpa jaringan, dan tindakan berisiko berhenti di kartu izin sampai kamu menjawab. Format pesan dan saluran IPC-nya ada di [Referensi API](API.md).
 
 ---
 

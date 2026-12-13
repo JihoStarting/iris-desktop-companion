@@ -153,6 +153,25 @@ Daftar lengkapnya ada di [docs/PERINTAH.md](docs/PERINTAH.md).
 
 Overlay adalah wajah dan suara, `server.py` adalah otak, dan Hermes adalah tangan. Penjelasan per komponen ada di [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md).
 
+<a id="teknis"></a>
+<h2><img src="docs/img/sec/teknis.svg" width="100%" alt="Di balik layar"></h2>
+
+Satu pesan melewati beberapa lapisan sebelum Iris menjawab. Jalur atas adalah obrolan biasa; awalan `/agen` membelokkannya ke cabang bawah, tempat kartu izin menunggu jawabanmu.
+
+<p align="center"><img src="docs/img/flow.svg" width="100%" alt="Alur satu pesan: kamu, overlay, server.py, 9Router, VOICEVOX, avatar; cabang /agen lewat konfirmasi, Hermes, kartu izin, sandbox Docker, dan verifikasi"></p>
+
+Kodenya terbagi tiga lapisan dengan batas yang jelas:
+
+<p align="center"><img src="docs/img/codemap.svg" width="100%" alt="Peta kode: ukuran dua belas modul utama dalam baris, dikelompokkan menurut Electron, renderer, dan Python"></p>
+
+| Antarmuka | Pihak | Rincian |
+|---|---|---|
+| **HTTP** | `server.py` | `/ping`, `/health`, serta `/internal/identity` yang membuktikan identitas server dengan HMAC sebelum token dikirim |
+| **WebSocket** `/ws` | Overlay ke `server.py` | Dijaga `Origin` dan header `X-Iris-Token`; 18 jenis pesan masuk |
+| **IPC Electron** | `app.js` ke `main.js` | 28 `invoke`, 15 `send`, dan 15 pendengar lewat `contextBridge`; tidak ada Node di halaman |
+
+Semuanya dirinci di [docs/API.md](docs/API.md).
+
 <a id="keamanan"></a>
 <h2><img src="docs/img/sec/keamanan.svg" width="100%" alt="Keamanan"></h2>
 
@@ -262,6 +281,56 @@ Karena `COMPANION_TOKEN` wajib, halaman `http://127.0.0.1:8765` di browser tidak
 
 </details>
 
+### Pertanyaan umum
+
+<details>
+<summary><b>Apakah saya wajib punya VOICEVOX, WSL2, dan Hermes?</b></summary>
+<br>
+
+Tidak. Yang wajib hanya Node.js, Python, dan sebuah endpoint LLM kompatibel OpenAI (bawaannya 9Router di `localhost:20128`). Tanpa VOICEVOX, Iris menjawab lewat teks. WSL2 dan Hermes hanya dibutuhkan untuk `/agen`; perintah lain seperti `/terjemah`, `/ocr`, `/konversi`, `/catat`, dan `/todo` berjalan tanpa itu.
+
+</details>
+
+<details>
+<summary><b>Server langsung berhenti dengan pesan <code>[FATAL]</code></b></summary>
+<br>
+
+`COMPANION_TOKEN` di `.env` kosong atau kurang dari 16 karakter. Buat satu dengan perintah di bagian [Konfigurasi](#konfigurasi), lalu restart server dan overlay. Pengecualian hanya untuk pengembangan: `COMPANION_ALLOW_NO_TOKEN=1`.
+
+</details>
+
+<details>
+<summary><b>Kenapa <code>http://127.0.0.1:8765</code> di browser tidak bisa dipakai chat?</b></summary>
+<br>
+
+Karena chat lewat WebSocket yang meminta header `X-Iris-Token`, dan browser tidak bisa mengirim header itu dari halaman biasa. Pakai overlay Electron. Untuk sekadar mengecek server hidup, buka `/ping`.
+
+</details>
+
+<details>
+<summary><b>Apakah Iris membaca layar saya terus-menerus?</b></summary>
+<br>
+
+Tidak. Fitur yang menyentuh privasi mati secara bawaan. Screenshot hanya diambil atas perintahmu (tombol kamera, `Ctrl+Alt+S`, atau menu tray), dan `/pantau` harus kamu nyalakan sendiri. Isi clipboard hanya dibaca atas perintahmu (`Ctrl+Alt+V`) atau bila kamu mengaktifkan tawaran aksi atau riwayat clipboard. Rinciannya ada di [Keamanan](docs/KEAMANAN.md).
+
+</details>
+
+<details>
+<summary><b>Ke mana teks dan gambar yang saya kirim pergi?</b></summary>
+<br>
+
+Ke endpoint yang kamu atur di `NINEROUTER_URL`. Bila itu model lokal, datanya tetap di PC-mu; bila itu layanan cloud, teks dan gambar ikut dikirim ke sana. Server sendiri secara bawaan hanya mendengar di `127.0.0.1`.
+
+</details>
+
+<details>
+<summary><b>Ada yang tidak berjalan. Mulai dari mana?</b></summary>
+<br>
+
+Buka `http://127.0.0.1:8765/health` untuk melihat layanan mana yang mati, lalu cek [Pemecahan masalah](docs/PEMECAHAN-MASALAH.md). Ingat bahwa sebagian fitur masih bertanda eksperimental; daftarnya ada di [Status pengujian](docs/STATUS.md).
+
+</details>
+
 <a id="pemecahan-masalah"></a>
 
 <a id="dokumentasi"></a>
@@ -283,6 +352,7 @@ README ini sengaja ringkas. Detailnya ada di folder [`docs/`](docs/):
 | **10** | [Status pengujian](docs/STATUS.md) | Apa yang sudah terbukti, apa yang belum, dan rencana berikutnya |
 | **11** | [Pemecahan masalah](docs/PEMECAHAN-MASALAH.md) | Gejala umum dan cara mengatasinya |
 | **12** | [Riwayat pembaruan](docs/CHANGELOG.md) | Catatan perubahan per tanggal |
+| **13** | [Referensi API](docs/API.md) | Rute HTTP, pesan WebSocket `/ws`, dan saluran IPC Electron |
 
 <a id="status"></a>
 <h2><img src="docs/img/sec/status.svg" width="100%" alt="Status proyek"></h2>
@@ -299,7 +369,7 @@ README ini sengaja ringkas. Detailnya ada di folder [`docs/`](docs/):
 | Overlay mulai dikembangkan | 28 Oktober 2026 |
 | Dipublikasikan di GitHub | 5 November 2026 |
 | Versi terbaru | v1.4.0 (peluncur `IrisLauncher.exe`; sesuai `AssemblyVersion` di `IrisLauncher.cs`) |
-| Terakhir diperbarui | 13 Desember 2026 |
+| Terakhir diperbarui | 14 Desember 2026 |
 
 </details>
 

@@ -16,7 +16,8 @@
   <a href="KEAMANAN.md">09 Keamanan</a> &nbsp;·&nbsp;
   <b>10 Status</b> &nbsp;·&nbsp;
   <a href="PEMECAHAN-MASALAH.md">11 Pemecahan masalah</a> &nbsp;·&nbsp;
-  <a href="CHANGELOG.md">12 Changelog</a>
+  <a href="CHANGELOG.md">12 Changelog</a> &nbsp;·&nbsp;
+  <a href="API.md">13 API</a>
 </sub></p>
 <!-- iris-docs-nav:end -->
 
@@ -30,6 +31,7 @@ Legenda: **Lulus** = dicoba dan berfungsi di PC pengembang · **Sebagian** = ada
 
 | Area | Status | Catatan |
 |---|---|---|
+| Referensi API (`docs/API.md`), variabel `.env` tambahan, dan tabel alias (14 Desember 2026) | Sebagian | Dibuat dengan membaca kode: saluran IPC di `preload.js` dicocokkan satu per satu dengan `ipcMain.handle` / `ipcMain.on` / `webContents.send` (28 / 15 / 15, tanpa selisih), jenis pesan `/ws` dari percabangan `ws_endpoint`, nilai bawaan variabel dari `os.getenv`. Tidak ada kode yang dijalankan. Bentuk muatan beberapa pesan balikan (`segment`, `approval`, `make_doc_result`) hanya dirinci sebagian karena field lengkapnya tersebar di banyak fungsi; periksa `server.py` sebelum bergantung padanya |
 | `/uji pc` (v161), `example_plugin.py` v161 (`detect()` memeriksa header, `inspect()` mendaftar entri, helper `_aman()`), dan `rea_samples.buat_pck` | Sebagian | `test_example_plugin.py` (28 cek: arsip DEMO normal / kosong / terpotong / jumlah palsu / panjang bohong, mode STRICT dan non-STRICT, `_aman()` terhadap `..`, path absolut, huruf drive, nama perangkat, UTF-8 rusak, serta tata letak PCK sintetis) lulus; `/uji pc` diuji dengan Node memakai stub localStorage (centang, batal centang, nomor di luar rentang, reset). Belum dijalankan di overlay. Tata letak PCK ditulis dari pemahaman spesifikasi Godot 3 (format 1), belum dibandingkan dengan PCK game nyata. Tambahan terbaru di `example_plugin.py` (`_unik()` untuk nama bentrok tanpa membedakan huruf besar-kecil, saklar `STRICT`, `MAX_BARIS_INSPEKSI`, nama perangkat `COM¹` / `COM²` / `COM³` / `LPT¹` / `LPT²` / `LPT³`) dibaca dari kode; belum ada tes yang diunggah untuk bagian itu |
 | Terjemah layar (OCR): Jepang, Inggris, Auto, suara, pratinjau besar, tombol berhenti | Sebagian | Jepang terbukti membaik lewat screenshot nyata (8 November 2026): 42 dari 62 blok diterjemahkan tanpa teks sampah "0000"; paragraf pembuka besar masih Jepang dan ada potongan yang menumpuk. Pil bahasa di menu lulus. Mode Inggris dan Auto baru diuji dengan OCR dan model palsu; suara pembuka dan penutup, penampil besar, tombol berhenti, font Jepang, dan penyaring sampah belum dilaporkan dari overlay. Teks merah, tebal, dan tombol kecil masih terlewat |
 | `/ocr` (teks dan Word dari foto, v147) | Belum diuji | Alur server diuji di sandbox dengan tesseract (teks, Word, beberapa gambar, gambar rusak, tanpa teks, path ditolak) dan `tests/test_iris_ocr.py` lulus; docx terbuka di LibreOffice dan python-docx. Belum dicoba dengan winocr, paket bahasa OCR Indonesia Windows, dan overlay asli; akurasi pada foto papan tulis dan buku belum diukur |

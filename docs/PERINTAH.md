@@ -16,7 +16,8 @@
   <a href="KEAMANAN.md">09 Keamanan</a> &nbsp;·&nbsp;
   <a href="STATUS.md">10 Status</a> &nbsp;·&nbsp;
   <a href="PEMECAHAN-MASALAH.md">11 Pemecahan masalah</a> &nbsp;·&nbsp;
-  <a href="CHANGELOG.md">12 Changelog</a>
+  <a href="CHANGELOG.md">12 Changelog</a> &nbsp;·&nbsp;
+  <a href="API.md">13 API</a>
 </sub></p>
 <!-- iris-docs-nav:end -->
 
@@ -159,6 +160,59 @@ Batas: baris, sel, dan ukuran hasil dibatasi (lihat `IRIS_CONV_*` di [Konfiguras
 | `/widget`, `/cuaca`, `/agenda`, `/tugas`, `/lagu` (v134, v168) | Widget Konteks HUD (lihat [Konteks dan widget HUD](PANDUAN.md#konteks-dan-widget-hud)); `/widget nyala` atau `semua` menyalakan semuanya lagi |
 | `/ulang`, `/salin`, `/bersih`, `/volume [nilai\|+n\|-n]`, `/pengaturan`, `/muatulang` (v168) | Kirim ulang pesan chat terakhir, salin balasan Iris terakhir, kosongkan panel chat (riwayat server dan memori tidak tersentuh), atur volume, buka Pengaturan, dan muat ulang tampilan overlay (server tidak ikut). Alias `/suara` untuk `/vagen` dipindah ke `/volume`, dan `/rekap` digabung ke `/pagi` |
 | `/help` | Daftar perintah di aplikasi |
+
+---
+
+## Alias perintah
+
+Beberapa perintah punya nama lain (kebanyakan bahasa Inggris atau singkatan). Mengetik alias di kotak chat menjalankan perintah aslinya, dan menu `/` menampilkan perintah aslinya. Daftar ini diambil dari tabel `SLASH_ALIAS` di `app.js`.
+
+| Perintah | Alias |
+|---|---|
+| `/agen` | `/agent`, `/h` |
+| `/pomodoro` | `/pomo` |
+| `/bisu` | `/mute` |
+| `/help` | `/bantuan` |
+| `/chrome` | `/web` |
+| `/baju` | `/outfit` |
+| `/tema` | `/theme` |
+| `/lokal` | `/local` |
+| `/clip` | `/clipboard` |
+| `/layar` | `/screen` |
+| `/terjemah` | `/tl`, `/translate` |
+| `/ringkas` | `/summarize` |
+| `/rea` | `/reverse` |
+| `/istirahat` | `/break` |
+| `/pantau` | `/watch` |
+| `/badan` | `/body` |
+| `/kualitas` | `/quality`, `/gpu` |
+| `/funfact` | `/ff`, `/tahukah` |
+| `/sembunyi` | `/intip`, `/peek` |
+| `/jam` | `/time` |
+| `/ekspor` | `/export` |
+| `/tawar` | `/offer` |
+| `/statistik` | `/stat`, `/stats` |
+| `/catat` | `/note`, `/notes` |
+| `/todo` | `/tugasku`, `/tugas` |
+| `/pagi` | `/rekap`, `/recap` |
+| `/rangkum` | `/ringkas` |
+| `/volume` | `/vol`, `/suara` |
+| `/bersih` | `/clear` |
+| `/pengaturan` | `/set`, `/settings` |
+| `/muatulang` | `/reload` |
+| `/animasi` | `/anim`, `/klip` |
+| `/fps` | `/framerate` |
+| `/gerakan` | `/gesture`, `/gest` |
+| `/nari` | `/dance`, `/tari` |
+| `/docx` | `/word` |
+| `/gabung` | `/merge` |
+| `/pisah` | `/split` |
+| `/rotasi` | `/rotate` |
+| `/kompres` | `/compress` |
+| `/kecilkan` | `/resize` |
+| `/ubah` | `/convert` |
+
+Catatan: di menu `/`, ketikan `/ringkas` diarahkan ke `/rangkum` (rangkuman video dipusatkan di `/rangkum <link video>`), sedangkan `/summarize` menuju `/ringkas`. Kalau ragu, pakai `/rangkum`.
 
 ---
 
