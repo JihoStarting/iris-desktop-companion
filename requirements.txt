@@ -6,3 +6,8 @@ python-dotenv>=1.0   # server.py memuat .env lewat dotenv (dulu belum tercatat d
 faster-whisper>=1.0   # opsional: hanya untuk mic / bicara langsung (Ctrl+Alt+G)
 pillow>=10.0   # terjemah layar berupa gambar (iris_translate_img.py)
 winocr>=0.0.15; sys_platform == "win32"   # OCR Jepang bawaan Windows (butuh paket bahasa OCR Jepang)
+# Dokumen dan spreadsheet (opsional; tiap paket hanya membuka fitur terkait, tanpanya Iris memberi pesan yang menyebut paketnya)
+pypdf>=4.0   # /gabung, /pisah, /rotasi, /kompres, /pdf2img, dan /konversi (baca PDF)
+python-docx>=1.0   # /docx ke "file.docx" dan /konversi (baca .docx)
+openpyxl>=3.1   # /konversi (baca dan tulis .xlsx)
+reportlab>=4.0   # /surat ... pdf dan /konversi (tulis PDF)
