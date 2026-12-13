@@ -94,6 +94,12 @@ Semua pengaturan dibaca dari file `.env` (di folder proyek atau di folder user W
 | `IRIS_DOC_ORIENT` | `0` = jangan putar halaman otomatis (v151) |
 | `IRIS_DOC_OCR_MAX_PAGES` | Batas halaman yang diberi lapisan teks di `/pdf dicari` (bawaan 40) |
 | `IRIS_DOC_VOICE` | `0` = Iris diam saat membuat dokumen (bawaan bicara) |
+| `IRIS_CONV_MAX_ROWS` | Baris maksimum per lembar yang dibaca `/konversi` (bawaan 100000) |
+| `IRIS_CONV_MAX_CELLS` | Sel maksimum per berkas untuk `/konversi` (bawaan 2000000) |
+| `IRIS_CONV_PDF_ROWS` | Baris maksimum per lembar yang digambar ke PDF saat `/konversi ... pdf` (bawaan 3000; sisanya dipotong dan dilaporkan) |
+| `IRIS_CONV_LO_TIMEOUT` | Batas waktu LibreOffice per berkas (detik, bawaan 120) |
+| `IRIS_SOFFICE` | Path `soffice` untuk `/konversi` (kosong = dicari otomatis di PATH atau Program Files; hanya dipakai bila server berjalan di sistem yang sama dengan LibreOffice) |
+| `IRIS_CONV_FONT` | Path file `.ttf` untuk PDF hasil `/konversi` supaya huruf non-Latin ikut tercetak (kosong = mencoba Arial, Calibri, DejaVu, Noto) |
 | `IRIS_NOTULEN_MAX_MIN` | Rekaman `/notulen` lebih panjang dari ini (menit, bawaan 120) dipotong |
 | `IRIS_NOTULEN_MODEL` | Model untuk merapikan notulen (kosong = model utama) |
 | `IRIS_FIND_ROOTS` | Folder tambahan untuk `/berkas`, dipisah `;` (atau `:`) di samping Documents, Downloads, Desktop, Pictures, Videos, Music |

@@ -59,7 +59,7 @@ IRIS adalah asisten AI yang punya wujud, bukan sekadar kotak chat. Avatar 3D (VR
 <li><b>Agen</b>: <code>/agen</code> bekerja di sandbox Docker tanpa jaringan. Tindakan berisiko menunggu kartu izin.</li>
 <li><b>Bedah file</b>: <code>/rea</code> membedah exe, dll, apk, jar, dan firmware tanpa menjalankannya.</li>
 <li><b>Terjemah layar</b>: OCR Jepang atau Inggris, hasil digambar di atas teks asli. Ada mode pantau dan subtitle live.</li>
-<li><b>Dokumen</b>: Foto jadi PDF atau Word, alat PDF, notulen rapat, surat resmi, dan cari file lokal.</li>
+<li><b>Dokumen</b>: Foto jadi PDF atau Word, ubah format Word, PDF, Excel, CSV, dan TXT, alat PDF, notulen rapat, surat resmi, dan cari file lokal.</li>
 <li><b>Widget HUD</b>: Jam, cuaca, agenda, tugas, lagu, penyimpanan, dan jaringan di sisi karakter.</li>
 <li><b>Mini-browser</b>: Panel browser dengan sepuluh akun terpisah dan jembatan baca-saja untuk Hermes.</li>
 <li><b>Catatan dan fokus</b>: <code>/catat</code>, <code>/todo</code> bertenggat, Pomodoro, statistik, dan cadangan data lokal.</li>
@@ -86,6 +86,23 @@ Ketik di kotak input overlay, atau tekan `Ctrl+K` untuk mencari perintah.
 <p align="center"><img src="docs/img/palette.svg" width="100%" alt="Palet perintah Ctrl+K"></p>
 
 <details>
+<summary><b>Ubah format Dokumen dan Spreadsheet (<code>/konversi</code>)</b></summary>
+<br>
+
+<p align="center"><img src="docs/img/konversi.svg" width="100%" alt="Peta konversi: DOCX, DOC, PDF, TXT, XLSX, XLS, dan CSV ke format tujuan"></p>
+
+Lampirkan file (seret ke Iris) lalu ketik tujuannya, atau beri path dalam tanda kutip:
+
+```
+/konversi pdf
+/konversi csv "D:\data\penjualan.xlsx"
+```
+
+Banyak berkas sekaligus jadi satu `.zip`, dan berkas yang gagal dilewati lalu dilaporkan. Rumus Excel dipindahkan sebagai nilai terakhir yang tersimpan, dan PDF ke Word hanya memindahkan teksnya. Rinciannya ada di [docs/PERINTAH.md](docs/PERINTAH.md#ubah-format-dokumen-konversi).
+
+</details>
+
+<details>
 <summary><b>Tabel perintah (bisa disalin)</b></summary>
 <br>
 
@@ -94,6 +111,7 @@ Ketik di kotak input overlay, atau tekan `Ctrl+K` untuk mencari perintah.
 | `/agen sebutkan isi folder Download` | Hermes bekerja, Iris melapor dan memverifikasi hasilnya |
 | `/terjemah` | Seret area layar, teks Jepang berubah jadi Indonesia di tempat |
 | `/ocr word` | Foto kertas jadi dokumen Word |
+| `/konversi pdf` | Ubah format file yang dilampirkan: Word, PDF, Excel, CSV, TXT |
 | `/rea cepat C:\unduhan\sampel.exe` | Triase file mencurigakan tanpa menjalankannya |
 | `/notulen` | Rekaman rapat jadi notulen Word |
 | `/jadwal harian 07:00 cek tugas baru di e-learning` | Jadwalkan tugas agen, sekali atau berulang |

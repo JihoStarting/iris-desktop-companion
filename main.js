@@ -3467,7 +3467,7 @@ ipcMain.handle('save-file', (e, payload) => {
   try {
     const { name, ext, b64 } = payload || {};
     const x = String(ext || '').toLowerCase();
-    if (!['.pdf', '.docx', '.zip', '.jpg', '.png', '.webp', '.json'].includes(x)) return { ok: false, error: 'jenis berkas tidak diizinkan' };   // v216: .json = /cadangan   // v149: .zip / .jpg / .png dari /pdf2img
+    if (!['.pdf', '.docx', '.zip', '.jpg', '.png', '.webp', '.json', '.txt', '.csv', '.xlsx'].includes(x)) return { ok: false, error: 'jenis berkas tidak diizinkan' };   // v216: .json = /cadangan   // v149: .zip / .jpg / .png dari /pdf2img
     const s = String(b64 || '');
     if (!s || s.length > 120e6) return { ok: false, error: s ? 'berkas terlalu besar' : 'isi kosong' };
     const buf = Buffer.from(s, 'base64');
@@ -3476,9 +3476,10 @@ ipcMain.handle('save-file', (e, payload) => {
       : x === '.png' ? (buf.length > 8 && buf.slice(0, 4).toString('latin1') === '\x89PNG')
       : x === '.json' ? (buf.length > 2 && buf[0] === 0x7b)   // v216: cadangan data lokal selalu objek JSON
       : x === '.webp' ? (buf.length > 12 && buf.slice(0, 4).toString('latin1') === 'RIFF' && buf.slice(8, 12).toString('latin1') === 'WEBP')
-      : (buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4b);   // .docx dan .zip sama-sama berawalan PK
+      : (x === '.txt' || x === '.csv') ? !buf.slice(0, 4096).includes(0)   // /konversi: teks polos tidak mengandung byte NUL
+      : (buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4b);   // .docx, .xlsx dan .zip sama-sama berawalan PK
     if (!okMagic) return { ok: false, error: 'isi berkas tidak cocok dengan jenisnya' };
-    const file = writeUniqueFile(app.getPath('downloads'), safeBaseName(name, 'Dokumen-Iris', /\.(pdf|docx|zip|jpe?g|png|webp|json)$/i), x, buf);
+    const file = writeUniqueFile(app.getPath('downloads'), safeBaseName(name, 'Dokumen-Iris', /\.(pdf|docx|zip|jpe?g|png|webp|json|txt|csv|xlsx)$/i), x, buf);
     return { ok: true, path: file };
   } catch (err) {
     return { ok: false, error: String((err && err.message) || err) };

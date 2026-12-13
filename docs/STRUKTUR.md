@@ -36,6 +36,7 @@
 ├── iris_web.py              # CLI untuk membaca panel mini-browser (dipakai agen)
 ├── iris_translate_img.py    # OCR dan penggambar terjemahan layar
 ├── iris_docs.py             # foto -> PDF / Word, alat PDF dan gambar, /notulen, /surat (Pillow wajib; pypdf, python-docx, OpenCV, pypdfium2, reportlab, Tesseract opsional)
+├── iris_convert.py          # /konversi: ubah format Word / PDF / Excel / CSV / TXT (python-docx, pypdf, reportlab, openpyxl; xlrd dan LibreOffice opsional)
 ├── rea_triage_split/        # kode REA di repositori: rea_triage.py (pemuat, v99.74), rea_parts/ (49 bagian, p01 sampai p49), build_single.py (menggabungkan lagi jadi satu berkas), dan tes (test_*.py). Salin rea_triage.py dan rea_parts/ ke folder yang sama dengan server.py supaya /rea jalan; keduanya wajib bersama
 ├── example_plugin.py        # contoh plugin parser untuk Asset Explorer (format DEMO), dengan helper _aman() untuk nama dari data paket
 ├── rea_plugins/             # plugin parser Asset Explorer: rpa_renpy.py (Ren'Py RPA-2.0 / 3.0), xp3_kirikiri.py (KiriKiri XP3, tanpa dekripsi); muat lewat REA_PLUGINS

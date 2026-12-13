@@ -1110,11 +1110,13 @@ function ensureLookAtProxy(VRMLookAtQuaternionProxy) {
 }
 async function loadIdleVRMA() {
   try {
+    const myVrm = vrm;   // guard: model bisa berganti selama memuat
     const { VRMAnimationLoaderPlugin, createVRMAnimationClip, VRMLookAtQuaternionProxy } = await import('@pixiv/three-vrm-animation');
     ensureLookAtProxy(VRMLookAtQuaternionProxy);
     const al = new GLTFLoader();
     al.register((parser) => new VRMAnimationLoaderPlugin(parser));
     const gltf = await al.loadAsync(IDLE_VRMA_URL);
+    if (vrm !== myVrm) return;
     const anim = gltf.userData.vrmAnimations && gltf.userData.vrmAnimations[0];
     if (!anim) throw new Error('file .vrma tidak berisi animasi');
     const clip = createVRMAnimationClip(anim, vrm);
@@ -1253,6 +1255,7 @@ window.nari = (n) => { stopDance(); const tok = danceTok; danceLeft = Math.max(1
 const DEFAULT_CLIPS = {};
 async function loadClips() {
   if (!vrmaOn || !idleAction) return;
+  const myVrm = vrm, myMixer = mixer;   // guard: berhenti kalau model berganti di tengah pemuatan
   let defs = DEFAULT_CLIPS;
   try { const r = await fetch(CLIP_DIR + 'clips.json', { cache: 'no-cache' }); if (r.ok) defs = await r.json(); } catch (_) { /* pakai default */ }
   defs = Object.assign({}, defs);
@@ -1272,6 +1275,7 @@ async function loadClips() {
   }
   if (!defs[SIT_CLIP_NAME] && !Object.values(defs).some((c) => stemOf(c && c.file) === SIT_CLIP_NAME)) defs[SIT_CLIP_NAME] = { file: SIT_CLIP_NAME + '.vrma', emo: [] };   // v156: klip duduk dimuat walau ada di CLIP_NEVER (emo kosong, tidak pernah acak)
   const { VRMAnimationLoaderPlugin, createVRMAnimationClip, VRMLookAtQuaternionProxy } = await import('@pixiv/three-vrm-animation');
+  if (vrm !== myVrm) return;
   ensureLookAtProxy(VRMLookAtQuaternionProxy);
   const al = new GLTFLoader();
   al.register((parser) => new VRMAnimationLoaderPlugin(parser));
@@ -1279,11 +1283,12 @@ async function loadClips() {
   for (const [name, cfg] of Object.entries(defs)) {
     try {
       const gltf = await al.loadAsync(CLIP_DIR + cfg.file);
+      if (vrm !== myVrm) return;
       const anim = gltf.userData.vrmAnimations && gltf.userData.vrmAnimations[0];
       if (!anim) throw new Error('tidak berisi animasi');
-      const clip = createVRMAnimationClip(anim, vrm);
+      const clip = createVRMAnimationClip(anim, myVrm);
       clip.tracks = clip.tracks.filter((tr) => !tr.name.endsWith('.position'));
-      const action = mixer.clipAction(clip);
+      const action = myMixer.clipAction(clip);
       action.setLoop(THREE.LoopOnce, 1);
       action.clampWhenFinished = true;
       const speed = cfg.speed > 0 ? cfg.speed : 1;
@@ -3132,6 +3137,7 @@ function closePops() { menuEl.classList.remove('open'); setPop.classList.remove(
    (panel /chrome besar terbuka) menu jauh dari karakter. Sekarang: sisi kanan menu menempel di sisi kiri kotak karakter (jarak 6 px). Posisi dari CSS tetap
    jadi batas paling kiri (tidak menimpa panel /chrome), dan kalau ruang di kiri karakter sempit, aturan CSS lama yang dipakai (tidak berubah). */
 window.__irisMenuVer = 'v101';   // penanda untuk memastikan index.html terbaru yang dimuat: ketik window.__irisMenuVer di Console DevTools
+window.dbgGL = () => ({ ...renderer.info.memory, programs: renderer.info.programs && renderer.info.programs.length, klip: Object.keys(clipLib).length, action: mixer ? mixer._actions.length : 0, heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576), pesan: logBody.childElementCount, gambar: logBody.querySelectorAll('img').length });   // diagnosis leak: ketik dbgGL() di konsol
 const MENU_GAP = 6;   // jarak menu ke kotak karakter (px). Kotak karakter punya tepi transparan, jadi nilai negatif (mis. -30) membuat menu lebih rapat ke badan
 function nearChar(el) {
   try {
@@ -3427,6 +3433,7 @@ const THEMES = [
   { id: 'dingin', name: 'Musim dingin', alias: ['dingin', 'winter', 'fuyu', 'salju'] },
   { id: 'bsod', name: 'Layar Biru (BSOD)', alias: ['bsod', 'bawaan', 'default', 'layar biru', 'blue screen', 'bluescreen', 'glitch', 'laut', 'underwater', 'biru listrik'] },
   { id: 'bsodgelap', name: 'Layar Biru Gelap (BSOD)', alias: ['bsodgelap', 'bsod gelap', 'bsod dark', 'bsod hitam', 'layar biru gelap', 'gelap', 'dark', 'hitam', 'malam', 'night'] },
+  { id: 'violet', name: 'Ungu Iris (Launcher)', alias: ['violet', 'ungu', 'purple', 'ungu iris', 'iris', 'launcher', 'peluncur', 'lavender', 'indigo'] },
 ];
 // Otomatis: Mar-Mei semi, Jun-Agu panas, Sep-Nov gugur, Des-Feb dingin (hanya dihitung saat overlay dibuka atau tema diganti)
 function themeResolved() {
@@ -3448,6 +3455,7 @@ const SEASON_FX = {
   // v169: bsod: gelembung air naik bergoyang (ikut wallpaper bawah laut) + serpihan glitch magenta / cyan yang berkedip dan meloncat ke samping (cl = kelas per elemen)
   bsod: { g: ['▬'], n: 0, cs: ['#ff2bd6'], cl: ['gl'] },
   bsodgelap: { g: ['▬'], n: 0, cs: ['#b04dff'], cl: ['gl'] },   // v174: pasangan gelap bsod (glitch yang sama, warna ungu)
+  violet: { g: ['✦', '✧', '✦'], n: 12, d: [9, 15], s: [9, 16], cs: ['#8b7cff', '#3dd6c6', '#f2f2ff'], up: true },   // Ungu Iris: bintang kecil violet / teal / putih naik pelan, seperti titik melayang di gambar README
 };
 // v61: area efek dipusatkan di tengah kotak karakter yang SEBENARNYA (diukur, bukan dihitung dari CSS), selebar 540 px: simetris kiri dan kanan.
 function placeSeason() {

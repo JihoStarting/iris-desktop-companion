@@ -225,6 +225,12 @@ try:
 except Exception as _e:   # noqa: BLE001
     idocs = None
     _IDOCS_ERR = f"{type(_e).__name__}: {_e}"
+try:   # by: KangJiho. /konversi: ubah format Dokumen & Spreadsheet (DOCX/DOC/PDF/TXT, XLSX/XLS/CSV). Opsional; tanpanya fitur lain tetap jalan.
+    import iris_convert as iconv
+    _ICONV_ERR = ""
+except Exception as _e:   # noqa: BLE001
+    iconv = None
+    _ICONV_ERR = f"{type(_e).__name__}: {_e}"
 
 # ----------------------------------------------------------------------------
 # Konfigurasi (bisa diubah lewat environment variable)
@@ -4585,6 +4591,15 @@ def _doc_collect(msg: dict):
     items = msg.get("items")
     items = [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
     items = items[:DOC_MAX_ITEMS]
+    if fmt == "konversi":   # /konversi: dokumen / spreadsheet apa pun yang didukung iris_convert (path dari lampiran atau tanda kutip)
+        exts = set(iconv.DOC_EXTS) if iconv is not None else set()
+        for it in items:
+            path = it.get("path")
+            try:
+                pdfs.append(_doc_read_path(path, exts, DOC_MAX_PDF_BYTES))
+            except ValueError as e:
+                notes.append((os.path.basename(str(path or "?").replace("\\", "/"))[:60] or "?", str(e)))
+        return imgs, pdfs, base, notes
     if fmt in idocs.PDF_TOOLS:   # v149: /pisah /rotasi /kompres /pdf2img memakai SATU PDF (path dari lampiran atau tanda kutip)
         for it in items:
             path = it.get("path")
@@ -4641,9 +4656,9 @@ async def handle_make_doc(ws: WebSocket, client: httpx.AsyncClient, msg: dict) -
     if idocs is None:
         await safe_send(ws, fail("module_missing", f"Modul dokumen belum bisa dimuat ({_IDOCS_ERR}). Pastikan iris_docs.py satu folder dengan server.py dan jalankan: pip install pillow"))
         return
-    fmt = msg.get("fmt") if msg.get("fmt") in ("pdf", "docx", "gabung") + tuple(idocs.PDF_TOOLS) + tuple(idocs.IMG_TOOLS) else None
+    fmt = msg.get("fmt") if msg.get("fmt") in ("pdf", "docx", "gabung", "konversi") + tuple(idocs.PDF_TOOLS) + tuple(idocs.IMG_TOOLS) else None
     if fmt is None:
-        await safe_send(ws, fail("bad_fmt", "Format tidak dikenal. Pakai pdf, docx, gabung, pisah, rotasi, kompres, pdf2img, kecilkan, atau ubah."))
+        await safe_send(ws, fail("bad_fmt", "Format tidak dikenal. Pakai pdf, docx, gabung, pisah, rotasi, kompres, pdf2img, kecilkan, ubah, atau konversi."))
         return
     mode = msg.get("mode") if msg.get("mode") in idocs.MODES else "asli"   # v151: asli | scan | scan-gray | scan-bw | scan-color
     straighten = msg.get("straighten") is not False   # v148: hanya False eksplisit yang mematikan pelurusan
@@ -4656,6 +4671,24 @@ async def handle_make_doc(ws: WebSocket, client: httpx.AsyncClient, msg: dict) -
     t0 = time.time()
     try:
         imgs, pdfs, base, notes = await asyncio.to_thread(_doc_collect, msg)
+        if fmt == "konversi":   # by: KangJiho. /konversi <docx|pdf|txt|xlsx|csv>: banyak berkas boleh; hasil banyak = satu .zip
+            if iconv is None:
+                raise idocs.DocError("module_missing", f"Modul konversi belum bisa dimuat ({_ICONV_ERR}). Pastikan iris_convert.py satu folder dengan server.py.")
+            to = iconv.norm_target(msg.get("to"))
+            if not to:
+                raise idocs.DocError("bad_to", "Mau dijadikan format apa? Pilih: docx, pdf, txt, xlsx, atau csv. Contoh: /konversi pdf")
+            if not pdfs:
+                raise idocs.DocError("no_files", "Tidak ada berkas yang bisa dikonversi." + (f" {notes[0][0]}: {notes[0][1]}." if notes else " Lampirkan file-nya dulu atau beri path dalam tanda kutip."))
+            res = await asyncio.to_thread(iconv.convert, pdfs, to)
+            skipped = [f"{a}: {b}" for a, b in (list(res.skipped) + notes)][:8]
+            stem = getattr(res, "suggest_name", "") or ("Konversi-" + to + time.strftime("_%Y-%m-%d_%H-%M"))
+            print(f"[{stamp()}] make_doc konversi -> {to}: {res.pages} berkas, {len(res.data) // 1024} KB, {time.time() - t0:.1f} dtk, dilewati {len(skipped)}", flush=True)
+            await safe_send(ws, {"type": "make_doc_result", "ok": True, "fmt": "konversi", "ext": res.ext, "pages": res.pages, "size": len(res.data),
+                                 "name": idocs.safe_name(msg.get("name"), stem), "skipped": skipped, "appended": False,
+                                 "info": [str(t)[:200] for t in res.info][:5], "straight": {},
+                                 "b64": base64.b64encode(res.data).decode("ascii")})
+            await say("できたよ！", "Sudah jadi. Tersimpan di Downloads.", "happy")
+            return
         if fmt in idocs.PDF_TOOLS:   # v149 (by: KangJiho): alat PDF kecil; satu PDF masuk, satu berkas keluar
             if not pdfs:
                 raise idocs.DocError("no_pdf", "Tidak ada PDF yang bisa dipakai." + (f" {notes[0][0]}: {notes[0][1]}." if notes else " Lampirkan file PDF-nya dulu atau beri path dalam tanda kutip."))
