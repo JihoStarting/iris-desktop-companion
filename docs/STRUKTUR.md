@@ -28,7 +28,7 @@
 .
 ├── main.js                  # proses utama Electron (jendela, tray, IPC)
 ├── preload.js               # jembatan aman antara renderer dan main
-├── ctx-main.js              # sisi main untuk widget HUD: cuaca Open-Meteo, pembaca NAMA program depan dan lagu (PowerShell), kalender .ics, kartu penyimpanan dan jaringan; dimuat main.js lewat require
+├── ctx-main.js              # sisi main untuk widget HUD: cuaca Open-Meteo (plus nama tempat dari koordinat lewat Nominatim), pembaca NAMA program depan dan lagu (PowerShell), kalender .ics, kartu penyimpanan dan jaringan; dimuat main.js lewat require
 ├── ctx.js                   # Konteks dan widget HUD di renderer (jam, cuaca, agenda, tugas, lagu, penyimpanan); dimuat dari ujung app.js lewat import('/ctx.js')
 ├── index.html               # markup dan CSS overlay (HUD, Command Deck, palet, monitor sistem)
 ├── app.js                   # logika overlay (modul): avatar VRM, bubble, perintah /, palet, aura, monitor, lampiran
@@ -38,7 +38,7 @@
 ├── iris_docs.py             # foto -> PDF / Word, alat PDF dan gambar, /notulen, /surat (Pillow wajib; pypdf, python-docx, OpenCV, pypdfium2, reportlab, Tesseract opsional)
 ├── iris_convert.py          # /konversi: ubah format Word / PDF / Excel / CSV / TXT (python-docx, pypdf, reportlab, openpyxl; xlrd dan LibreOffice opsional)
 ├── rea_triage_split/        # kode REA di repositori: rea_triage.py (pemuat, v99.74), rea_parts/ (49 bagian, p01 sampai p49), build_single.py (menggabungkan lagi jadi satu berkas), dan tes (test_*.py). Salin rea_triage.py dan rea_parts/ ke folder yang sama dengan server.py supaya /rea jalan; keduanya wajib bersama
-├── example_plugin.py        # contoh plugin parser untuk Asset Explorer (format DEMO), dengan helper _aman() untuk nama dari data paket
+├── example_plugin.py        # contoh plugin parser untuk Asset Explorer (format DEMO), dengan helper `_aman()` (menyaring nama dari data paket) dan `_unik()` (mencegah dua entri jatuh ke path yang sama), serta saklar `STRICT` (paket rusak: tulis semua atau tidak sama sekali)
 ├── rea_plugins/             # plugin parser Asset Explorer: rpa_renpy.py (Ren'Py RPA-2.0 / 3.0), xp3_kirikiri.py (KiriKiri XP3, tanpa dekripsi); muat lewat REA_PLUGINS
 ├── test_rea_plugins.py      # tes kedua plugin dengan host tiruan (python test_rea_plugins.py); simpan di luar folder plugin
 ├── test_rea_host.py         # tes kedua plugin di host asli (python test_rea_host.py <path/rea_triage.py>)

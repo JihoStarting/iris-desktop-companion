@@ -57,10 +57,10 @@ IRIS adalah asisten AI yang punya wujud, bukan sekadar kotak chat. Avatar 3D (VR
 <li><b>Karakter</b>: Ekspresi, mood yang bertahan antarhari, ganti baju, tema musiman, Iris Aura, dan sekitar 20 klip gerak.</li>
 <li><b>Suara</b>: VOICEVOX dengan nada mengikuti emosi, lip-sync, GPU (DirectML), dan bicara lewat mikrofon.</li>
 <li><b>Agen</b>: <code>/agen</code> bekerja di sandbox Docker tanpa jaringan. Tindakan berisiko menunggu kartu izin.</li>
-<li><b>Bedah file</b>: <code>/rea</code> membedah exe, dll, apk, jar, dan firmware tanpa menjalankannya.</li>
+<li><b>Bedah file</b>: <code>/rea</code> membedah exe, dll, apk, jar, dan firmware tanpa menjalankannya. Arsip game Ren'Py (RPA) dan KiriKiri (XP3) bisa dijelajahi lewat plugin <i>(eksperimental)</i>.</li>
 <li><b>Terjemah layar</b>: OCR Jepang atau Inggris, hasil digambar di atas teks asli. Ada mode pantau dan subtitle live.</li>
 <li><b>Dokumen</b>: Foto jadi PDF atau Word, ubah format Word, PDF, Excel, CSV, dan TXT, alat PDF, notulen rapat, surat resmi, dan cari file lokal.</li>
-<li><b>Widget HUD</b>: Jam, cuaca, agenda, tugas, lagu, penyimpanan, dan jaringan di sisi karakter.</li>
+<li><b>Widget HUD</b>: Jam, cuaca (nama kota atau koordinat, termasuk derajat-menit-detik), agenda, tugas, lagu, penyimpanan, dan jaringan di sisi karakter.</li>
 <li><b>Mini-browser</b>: Panel browser dengan sepuluh akun terpisah dan jembatan baca-saja untuk Hermes.</li>
 <li><b>Catatan dan fokus</b>: <code>/catat</code>, <code>/todo</code> bertenggat, Pomodoro, statistik, dan cadangan data lokal.</li>
 <li><b>Belajar Jepang</b>: Mode belajar, kuis kana tanpa model, kartu dari hasil terjemah, dan game teka-teki.</li>
@@ -137,6 +137,7 @@ Banyak berkas sekaligus jadi satu `.zip`, dan berkas yang gagal dilewati lalu di
 | `Ctrl+Alt+V` | Tanya isi clipboard |
 | `Ctrl+Alt+W` | Buka atau sembunyikan mini-browser |
 | `Ctrl+Alt+H` | Tampilkan atau sembunyikan Iris |
+| `Ctrl+Alt+B` | Bisukan suara overlay |
 | `Ctrl+Alt+Q` | Keluar darurat |
 
 Daftar lengkapnya ada di [docs/PERINTAH.md](docs/PERINTAH.md).
@@ -298,7 +299,7 @@ README ini sengaja ringkas. Detailnya ada di folder [`docs/`](docs/):
 | Overlay mulai dikembangkan | 28 Oktober 2026 |
 | Dipublikasikan di GitHub | 5 November 2026 |
 | Versi terbaru | v1.4.0 (peluncur `IrisLauncher.exe`; sesuai `AssemblyVersion` di `IrisLauncher.cs`) |
-| Terakhir diperbarui | 12 Desember 2026 |
+| Terakhir diperbarui | 13 Desember 2026 |
 
 </details>
 

@@ -225,12 +225,6 @@ try:
 except Exception as _e:   # noqa: BLE001
     idocs = None
     _IDOCS_ERR = f"{type(_e).__name__}: {_e}"
-try:   # by: KangJiho. /konversi: ubah format Dokumen & Spreadsheet (DOCX/DOC/PDF/TXT, XLSX/XLS/CSV). Opsional; tanpanya fitur lain tetap jalan.
-    import iris_convert as iconv
-    _ICONV_ERR = ""
-except Exception as _e:   # noqa: BLE001
-    iconv = None
-    _ICONV_ERR = f"{type(_e).__name__}: {_e}"
 
 # ----------------------------------------------------------------------------
 # Konfigurasi (bisa diubah lewat environment variable)
@@ -3248,20 +3242,34 @@ def _stt_start_watch() -> None:
         _stt_watch_task = asyncio.create_task(_stt_unload_loop())
 
 
-def _stt_transcribe(wav: bytes) -> str:
+STT_LANGS_OK = ("id", "ja", "en", "auto")   # pilihan bahasa dari overlay (/stt); selain ini diabaikan -> ikut IRIS_STT_LANG
+
+
+def _stt_pilih_bahasa(lang) -> tuple:
+    """(bahasa untuk Whisper, initial_prompt). lang dari overlay: id / ja / en / auto; apa pun selain itu = ikut IRIS_STT_LANG.
+    initial_prompt berisi kata Indonesia, jadi tidak dipakai untuk ja / en supaya Whisper tidak condong ke bahasa Indonesia."""
+    if not isinstance(lang, str) or lang not in STT_LANGS_OK:
+        return STT_LANG, STT_PROMPT
+    if lang == "auto":
+        return None, STT_PROMPT
+    return lang, (STT_PROMPT if lang == "id" else None)
+
+
+def _stt_transcribe(wav: bytes, lang=None) -> str:
     global _stt_model
     if _stt_model is None:
         from faster_whisper import WhisperModel   # impor di sini: tanpa paketnya, server lain tetap jalan
         print(f"[{stamp()}] memuat model STT '{STT_MODEL_NAME}' ({STT_DEVICE}, {STT_COMPUTE})...", flush=True)
         _stt_model = WhisperModel(STT_MODEL_NAME, device=STT_DEVICE, compute_type=STT_COMPUTE)
-    segments, _info = _stt_model.transcribe(io.BytesIO(wav), language=STT_LANG, vad_filter=True, beam_size=STT_BEAM,
-                                            initial_prompt=STT_PROMPT, condition_on_previous_text=False)
+    bahasa, prompt = _stt_pilih_bahasa(lang)
+    segments, _info = _stt_model.transcribe(io.BytesIO(wav), language=bahasa, vad_filter=True, beam_size=STT_BEAM,
+                                            initial_prompt=prompt, condition_on_previous_text=False)
     text = " ".join(sg.text.strip() for sg in segments).strip()
     _stt_touch()
     return text
 
 
-async def handle_stt(ws: WebSocket, audio_b64) -> None:
+async def handle_stt(ws: WebSocket, audio_b64, lang=None) -> None:
     try:
         if not isinstance(audio_b64, str) or not audio_b64:
             raise ValueError("audio kosong")
@@ -3272,8 +3280,8 @@ async def handle_stt(ws: WebSocket, audio_b64) -> None:
             raise ValueError("audio tidak valid atau terlalu panjang")
         _stt_start_watch()
         async with _stt_lock:
-            text = await asyncio.to_thread(_stt_transcribe, wav)
-        print(f"[{stamp()}] STT: {text!r}", flush=True)
+            text = await asyncio.to_thread(_stt_transcribe, wav, lang)
+        print(f"[{stamp()}] STT ({lang if lang in STT_LANGS_OK else 'bawaan'}): {text!r}", flush=True)
         await safe_send(ws, {"type": "stt_result", "text": text})
     except ImportError:
         await safe_send(ws, {"type": "error", "message": "Pengenalan suara belum terpasang. Jalankan: pip install faster-whisper, lalu restart server."})
@@ -4591,15 +4599,6 @@ def _doc_collect(msg: dict):
     items = msg.get("items")
     items = [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
     items = items[:DOC_MAX_ITEMS]
-    if fmt == "konversi":   # /konversi: dokumen / spreadsheet apa pun yang didukung iris_convert (path dari lampiran atau tanda kutip)
-        exts = set(iconv.DOC_EXTS) if iconv is not None else set()
-        for it in items:
-            path = it.get("path")
-            try:
-                pdfs.append(_doc_read_path(path, exts, DOC_MAX_PDF_BYTES))
-            except ValueError as e:
-                notes.append((os.path.basename(str(path or "?").replace("\\", "/"))[:60] or "?", str(e)))
-        return imgs, pdfs, base, notes
     if fmt in idocs.PDF_TOOLS:   # v149: /pisah /rotasi /kompres /pdf2img memakai SATU PDF (path dari lampiran atau tanda kutip)
         for it in items:
             path = it.get("path")
@@ -4656,9 +4655,9 @@ async def handle_make_doc(ws: WebSocket, client: httpx.AsyncClient, msg: dict) -
     if idocs is None:
         await safe_send(ws, fail("module_missing", f"Modul dokumen belum bisa dimuat ({_IDOCS_ERR}). Pastikan iris_docs.py satu folder dengan server.py dan jalankan: pip install pillow"))
         return
-    fmt = msg.get("fmt") if msg.get("fmt") in ("pdf", "docx", "gabung", "konversi") + tuple(idocs.PDF_TOOLS) + tuple(idocs.IMG_TOOLS) else None
+    fmt = msg.get("fmt") if msg.get("fmt") in ("pdf", "docx", "gabung") + tuple(idocs.PDF_TOOLS) + tuple(idocs.IMG_TOOLS) else None
     if fmt is None:
-        await safe_send(ws, fail("bad_fmt", "Format tidak dikenal. Pakai pdf, docx, gabung, pisah, rotasi, kompres, pdf2img, kecilkan, ubah, atau konversi."))
+        await safe_send(ws, fail("bad_fmt", "Format tidak dikenal. Pakai pdf, docx, gabung, pisah, rotasi, kompres, pdf2img, kecilkan, atau ubah."))
         return
     mode = msg.get("mode") if msg.get("mode") in idocs.MODES else "asli"   # v151: asli | scan | scan-gray | scan-bw | scan-color
     straighten = msg.get("straighten") is not False   # v148: hanya False eksplisit yang mematikan pelurusan
@@ -4671,24 +4670,6 @@ async def handle_make_doc(ws: WebSocket, client: httpx.AsyncClient, msg: dict) -
     t0 = time.time()
     try:
         imgs, pdfs, base, notes = await asyncio.to_thread(_doc_collect, msg)
-        if fmt == "konversi":   # by: KangJiho. /konversi <docx|pdf|txt|xlsx|csv>: banyak berkas boleh; hasil banyak = satu .zip
-            if iconv is None:
-                raise idocs.DocError("module_missing", f"Modul konversi belum bisa dimuat ({_ICONV_ERR}). Pastikan iris_convert.py satu folder dengan server.py.")
-            to = iconv.norm_target(msg.get("to"))
-            if not to:
-                raise idocs.DocError("bad_to", "Mau dijadikan format apa? Pilih: docx, pdf, txt, xlsx, atau csv. Contoh: /konversi pdf")
-            if not pdfs:
-                raise idocs.DocError("no_files", "Tidak ada berkas yang bisa dikonversi." + (f" {notes[0][0]}: {notes[0][1]}." if notes else " Lampirkan file-nya dulu atau beri path dalam tanda kutip."))
-            res = await asyncio.to_thread(iconv.convert, pdfs, to)
-            skipped = [f"{a}: {b}" for a, b in (list(res.skipped) + notes)][:8]
-            stem = getattr(res, "suggest_name", "") or ("Konversi-" + to + time.strftime("_%Y-%m-%d_%H-%M"))
-            print(f"[{stamp()}] make_doc konversi -> {to}: {res.pages} berkas, {len(res.data) // 1024} KB, {time.time() - t0:.1f} dtk, dilewati {len(skipped)}", flush=True)
-            await safe_send(ws, {"type": "make_doc_result", "ok": True, "fmt": "konversi", "ext": res.ext, "pages": res.pages, "size": len(res.data),
-                                 "name": idocs.safe_name(msg.get("name"), stem), "skipped": skipped, "appended": False,
-                                 "info": [str(t)[:200] for t in res.info][:5], "straight": {},
-                                 "b64": base64.b64encode(res.data).decode("ascii")})
-            await say("できたよ！", "Sudah jadi. Tersimpan di Downloads.", "happy")
-            return
         if fmt in idocs.PDF_TOOLS:   # v149 (by: KangJiho): alat PDF kecil; satu PDF masuk, satu berkas keluar
             if not pdfs:
                 raise idocs.DocError("no_pdf", "Tidak ada PDF yang bisa dipakai." + (f" {notes[0][0]}: {notes[0][1]}." if notes else " Lampirkan file PDF-nya dulu atau beri path dalam tanda kutip."))
@@ -5725,7 +5706,7 @@ async def ws_endpoint(ws: WebSocket):
                                 else handle_user_text(ws, client, history, text, images=images, mood=clean_mood(msg.get("mood")))
                             )
                 elif kind == "stt":
-                    t = asyncio.create_task(handle_stt(ws, msg.get("audio")))
+                    t = asyncio.create_task(handle_stt(ws, msg.get("audio"), msg.get("lang")))
                     speak_tasks.add(t)
                     t.add_done_callback(speak_tasks.discard)
                 elif kind == "translate_image":   # v73: Ctrl+Alt+T = gambar layar yang teksnya sudah diganti ke Indonesia

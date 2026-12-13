@@ -3887,7 +3887,58 @@
       linear-gradient(160deg, #140f36, #080a15); }
   html[data-theme="violet"] #input::placeholder { color: #7e83a6; }
   html[data-theme="violet"] #logHead .title { text-shadow: 0 0 12px rgba(139, 124, 255, .7); }
-  </style>
+  
+  /* ===== v227: popover widget HUD (#cxPop) memakai wallpaper tema yang sama dengan kartu rel (panas / gugur / dingin / semi), bukan gradasi polos.
+     Selimut gelap menjaga teks tetap terbaca; gambar mengintip di sisi kanan. Geser gambar lewat --pcx. CSS saja. ===== */
+  html:root[data-theme="panas"] #root #cxPop { --pcx: 65% 30%; border-color: rgba(255, 213, 26, .75);
+    box-shadow: 0 0 20px -6px rgba(255, 213, 26, .7), 0 14px 32px rgba(0, 0, 0, .5);
+    background:
+      linear-gradient(90deg, rgba(255, 255, 255, .9), transparent) left 0 top 0 / 44% 1px no-repeat,
+      linear-gradient(90deg, transparent, #ffd51a) right 0 bottom 0 / 40% 1px no-repeat,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .025) 0 1px, transparent 1px 3px),
+      linear-gradient(90deg, rgba(var(--pb), .95), rgba(var(--pb), .86) 55%, rgba(var(--pb), .66)),
+      url("/assets/panas_wallpaper.jpg") var(--pcx) / cover no-repeat,
+      rgb(var(--pb)); }
+  html:root[data-theme="panas"] #root #cxPop .cxh { background: repeating-linear-gradient(90deg, rgba(255, 213, 26, .6) 0 1px, transparent 1px 6px) left 0 bottom 1px / 100% 3px no-repeat; }
+  html:root[data-theme="panas"] #root #cxPop .cxh b { color: #ffd51a; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
+  html:root[data-theme="panas"] #root #cxPop .cxrow, html:root[data-theme="panas"] #root #cxPop .cxcfg, html:root[data-theme="panas"] #root #cxPop .cxseg { background-color: rgba(var(--pb), .55); }
+  html:root[data-theme="gugur"] #root #cxPop { --pcx: 78% 32%; border-color: rgba(255, 31, 51, .75);
+    box-shadow: 0 0 20px -6px rgba(255, 31, 51, .7), 0 14px 32px rgba(0, 0, 0, .5);
+    background:
+      linear-gradient(90deg, rgba(255, 255, 255, .9), transparent) left 0 top 0 / 44% 1px no-repeat,
+      linear-gradient(90deg, transparent, #ff1f33) right 0 bottom 0 / 40% 1px no-repeat,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .025) 0 1px, transparent 1px 3px),
+      linear-gradient(90deg, rgba(var(--pb), .95), rgba(var(--pb), .86) 55%, rgba(var(--pb), .66)),
+      url("/assets/gugur_wallpaper.jpg") var(--pcx) / cover no-repeat,
+      rgb(var(--pb)); }
+  html:root[data-theme="gugur"] #root #cxPop .cxh { background: repeating-linear-gradient(90deg, rgba(255, 31, 51, .6) 0 1px, transparent 1px 6px) left 0 bottom 1px / 100% 3px no-repeat; }
+  html:root[data-theme="gugur"] #root #cxPop .cxh b { color: #ff1f33; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
+  html:root[data-theme="gugur"] #root #cxPop .cxrow, html:root[data-theme="gugur"] #root #cxPop .cxcfg, html:root[data-theme="gugur"] #root #cxPop .cxseg { background-color: rgba(var(--pb), .55); }
+  html:root[data-theme="dingin"] #root #cxPop { --pcx: 50% 40%; border-color: rgba(168, 228, 255, .75);
+    box-shadow: 0 0 20px -6px rgba(168, 228, 255, .7), 0 14px 32px rgba(0, 0, 0, .5);
+    background:
+      linear-gradient(90deg, rgba(255, 255, 255, .9), transparent) left 0 top 0 / 44% 1px no-repeat,
+      linear-gradient(90deg, transparent, #a8e4ff) right 0 bottom 0 / 40% 1px no-repeat,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .025) 0 1px, transparent 1px 3px),
+      linear-gradient(90deg, rgba(var(--pb), .95), rgba(var(--pb), .86) 55%, rgba(var(--pb), .66)),
+      url("/assets/dingin_wallpaper.jpg") var(--pcx) / cover no-repeat,
+      rgb(var(--pb)); }
+  html:root[data-theme="dingin"] #root #cxPop .cxh { background: repeating-linear-gradient(90deg, rgba(168, 228, 255, .6) 0 1px, transparent 1px 6px) left 0 bottom 1px / 100% 3px no-repeat; }
+  html:root[data-theme="dingin"] #root #cxPop .cxh b { color: #a8e4ff; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
+  html:root[data-theme="dingin"] #root #cxPop .cxrow, html:root[data-theme="dingin"] #root #cxPop .cxcfg, html:root[data-theme="dingin"] #root #cxPop .cxseg { background-color: rgba(var(--pb), .55); }
+  html:root[data-theme="semi"] #root #cxPop { --pcx: 65% 26%; border-color: rgba(255, 150, 200, .75);
+    box-shadow: 0 0 20px -6px rgba(255, 150, 200, .7), 0 14px 32px rgba(0, 0, 0, .5);
+    background:
+      linear-gradient(90deg, rgba(255, 255, 255, .9), transparent) left 0 top 0 / 44% 1px no-repeat,
+      linear-gradient(90deg, transparent, #ff96c8) right 0 bottom 0 / 40% 1px no-repeat,
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .025) 0 1px, transparent 1px 3px),
+      linear-gradient(90deg, rgba(var(--pb), .95), rgba(var(--pb), .86) 55%, rgba(var(--pb), .66)),
+      url("/assets/semi_wallpaper.jpg") var(--pcx) / cover no-repeat,
+      rgb(var(--pb)); }
+  html:root[data-theme="semi"] #root #cxPop .cxh { background: repeating-linear-gradient(90deg, rgba(255, 150, 200, .6) 0 1px, transparent 1px 6px) left 0 bottom 1px / 100% 3px no-repeat; }
+  html:root[data-theme="semi"] #root #cxPop .cxh b { color: #ff96c8; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
+  html:root[data-theme="semi"] #root #cxPop .cxrow, html:root[data-theme="semi"] #root #cxPop .cxcfg, html:root[data-theme="semi"] #root #cxPop .cxseg { background-color: rgba(var(--pb), .55); }
+</style>
 </head>
 <body>
 <div id="root">

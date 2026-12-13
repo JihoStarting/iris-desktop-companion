@@ -108,7 +108,7 @@ contextBridge.exposeInMainWorld('companion', {
   // v81: teks halaman yang sedang terbuka di panel /chrome (untuk /rangkum halaman); hanya atas perintah pengguna. {ok, url, host, title, text, truncated} atau {ok:false, error}
   webPageText: () => ipcRenderer.invoke('web-page-text'),
   // v134: Konteks & Widget HUD (handler 'ctx-*' ada di ctx-main.js). ctxWeather({name|lat,lon,place,force}) -> {ok, place, lat, lon, data}; ctxProbe({app, media}) menyalakan pembaca NAMA program jendela depan / lagu; onCtxProbe menerima {app} | {media, mediaSeen} | {error} | {ended}
-  ctxWeather: (q) => ipcRenderer.invoke('ctx-weather', q && typeof q === 'object' ? { name: q.name ? String(q.name) : undefined, lat: Number(q.lat), lon: Number(q.lon), place: q.place ? String(q.place) : undefined, force: !!q.force } : {}),
+  ctxWeather: (q) => ipcRenderer.invoke('ctx-weather', q && typeof q === 'object' ? { name: q.name ? String(q.name) : undefined, lat: Number(q.lat), lon: Number(q.lon), place: q.place ? String(q.place) : undefined, force: !!q.force, rev: q.rev === true } : {}),   // v239: rev = cari nama tempat dari koordinat
   ctxProbe: (f) => ipcRenderer.send('ctx-probe-set', { app: !!(f && f.app), media: !!(f && f.media) }),
   onCtxProbe: (cb) => listen('ctx-probe', cb),
   // kalender .ics: ctxPickIcs() = dialog pilih file; ctxIcs() = baca ulang file yang sama; ctxIcs(true) = lepas

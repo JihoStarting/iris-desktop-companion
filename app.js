@@ -7,7 +7,6 @@ const WS_URL = 'ws://localhost:8765/ws';
 // hanya membaca header itu. Dulu ada cabang ?token= (bila window.companion.wsToken ada) yang akan membocorkan token ke log akses / stack trace dan membuat
 // token terbaca JS renderer; cabang itu dibuang. Tanpa token yang benar server menolak koneksi (kode 1008) kecuali COMPANION_ALLOW_NO_TOKEN=1.
 function wsUrl() { return WS_URL; }
-const MODEL_URL = '/assets/iris.vrm';
 
 const bubble = document.getElementById('bubble');
 const bubbleId = bubble.querySelector('.id');
@@ -1009,7 +1008,7 @@ function frame(dt, t) {
   }
 
   // bahu ikut terangkat saat lengan naik, supaya baju/dada tidak menembus lengan
-  for (const [side, up, sh, sgn] of [['L', 'leftUpperArm', 'leftShoulder', 1], ['R', 'rightUpperArm', 'rightShoulder', -1]]) {
+  for (const [, up, sh, sgn] of [['L', 'leftUpperArm', 'leftShoulder', 1], ['R', 'rightUpperArm', 'rightShoulder', -1]]) {
     const z = acc[up] ? acc[up][2] : 0;
     const down = (z * D * sgn) + (vrmaOn ? ARM_REST : 0);   // >0 turun, <0 naik
     const raised = Math.max(0, ARM_REST - down);
@@ -1108,13 +1107,17 @@ function ensureLookAtProxy(VRMLookAtQuaternionProxy) {
     const px = new VRMLookAtQuaternionProxy(vrm.lookAt); px.name = 'lookAtQuaternionProxy'; vrm.scene.add(px);
   } catch (_) { /* biarkan library membuatnya sendiri */ }
 }
+async function vrmaLoader() {   // pemuat .vrma bersama (animasi idle dan klip aksi)
+  const { VRMAnimationLoaderPlugin, createVRMAnimationClip, VRMLookAtQuaternionProxy } = await import('@pixiv/three-vrm-animation');
+  ensureLookAtProxy(VRMLookAtQuaternionProxy);
+  const al = new GLTFLoader();
+  al.register((parser) => new VRMAnimationLoaderPlugin(parser));
+  return { al, createVRMAnimationClip };
+}
 async function loadIdleVRMA() {
   try {
     const myVrm = vrm;   // guard: model bisa berganti selama memuat
-    const { VRMAnimationLoaderPlugin, createVRMAnimationClip, VRMLookAtQuaternionProxy } = await import('@pixiv/three-vrm-animation');
-    ensureLookAtProxy(VRMLookAtQuaternionProxy);
-    const al = new GLTFLoader();
-    al.register((parser) => new VRMAnimationLoaderPlugin(parser));
+    const { al, createVRMAnimationClip } = await vrmaLoader();
     const gltf = await al.loadAsync(IDLE_VRMA_URL);
     if (vrm !== myVrm) return;
     const anim = gltf.userData.vrmAnimations && gltf.userData.vrmAnimations[0];
@@ -1274,11 +1277,8 @@ async function loadClips() {
     } catch { /* abaikan */ }
   }
   if (!defs[SIT_CLIP_NAME] && !Object.values(defs).some((c) => stemOf(c && c.file) === SIT_CLIP_NAME)) defs[SIT_CLIP_NAME] = { file: SIT_CLIP_NAME + '.vrma', emo: [] };   // v156: klip duduk dimuat walau ada di CLIP_NEVER (emo kosong, tidak pernah acak)
-  const { VRMAnimationLoaderPlugin, createVRMAnimationClip, VRMLookAtQuaternionProxy } = await import('@pixiv/three-vrm-animation');
+  const { al, createVRMAnimationClip } = await vrmaLoader();
   if (vrm !== myVrm) return;
-  ensureLookAtProxy(VRMLookAtQuaternionProxy);
-  const al = new GLTFLoader();
-  al.register((parser) => new VRMAnimationLoaderPlugin(parser));
   const missing = [];
   for (const [name, cfg] of Object.entries(defs)) {
     try {
@@ -1741,6 +1741,10 @@ function onStatus(m) {
   statusHide = setTimeout(() => statusEl.classList.remove('show'), 5000);
 }
 
+function requireWs() {   // true bila WebSocket ke server terbuka; kalau tidak, tampilkan pesan galat
+  if (ws && ws.readyState === WebSocket.OPEN) return true;
+  showError('Belum tersambung ke server Iris.'); return false;
+}
 function send(obj) {
   if (obj && obj.type === 'user') {            // v16: petunjuk mood ke server, dan ngobrol menaikkan mood
     const mh = moodHint(); if (mh) obj.mood = mh;
@@ -3167,15 +3171,6 @@ function applyMenuStyle() {
   if (mm) { mm.querySelector('.e').innerHTML = on ? MENU_ICON_PANEL : MENU_ICON_MIND; mm.querySelector('.l').textContent = on ? 'Panel' : 'Peta pikiran'; }
   if (was && !on) clearMind();
   return on;
-}
-function mindCurve(p) {   // kurva mulus (Catmull-Rom) lewat pusat kartu satu kolom
-  if (p.length < 2) return '';
-  let d = 'M' + p[0].x + ' ' + p[0].y;
-  for (let i = 0; i < p.length - 1; i++) {
-    const a = p[i - 1] || p[i], b = p[i], c = p[i + 1], e = p[i + 2] || c;
-    d += ' C' + Math.round(b.x + (c.x - a.x) / 6) + ' ' + Math.round(b.y + (c.y - a.y) / 6) + ' ' + Math.round(c.x - (e.x - b.x) / 6) + ' ' + Math.round(c.y - (e.y - b.y) / 6) + ' ' + c.x + ' ' + c.y;
-  }
-  return d;
 }
 function placeMind() {
   /* v101: kartu disusun di kolom lengkung di kiri / kanan karakter dengan sudut dan jarak yang sama (dulu y manual per kartu, dan kartu ditarik ke badan kalau jendela sempit).
@@ -4665,7 +4660,7 @@ const TL_LANG_NAME = { ja: 'Jepang', en: 'Inggris', auto: 'Jepang atau Inggris' 
 function startImageTranslate(u, lang = 'auto', pin = null) {
   if (tlImgPending) { showError('Terjemah layar sebelumnya masih berjalan.'); return; }
   if (tlWatchBusy) { showError('Terjemah otomatis sedang menerjemahkan. Tunggu sebentar, atau /terjemah henti.'); return; }   // v124
-  if (!ws || ws.readyState !== WebSocket.OPEN) { showError('Belum tersambung ke server Iris.'); return; }
+  if (!requireWs()) return;
   tlImgCancelled = false;
   tlImgPin = pin;
   stopAll(); openChat();
@@ -4731,7 +4726,7 @@ async function startWatch(lang, secs, reuse, sub) {
     showError('Terjemah otomatis butuh main.js dan preload.js versi baru (watchMode).');
     return;
   }
-  if (!ws || ws.readyState !== WebSocket.OPEN) { showError('Belum tersambung ke server Iris.'); return; }
+  if (!requireWs()) return;
   if (watchOn) stopWatch('', false, true);
   let mode = null;
   try { mode = await api.watchMode(true); } catch { mode = null; }
@@ -5042,17 +5037,6 @@ async function vvCmd(arg) {
   if (r && r.ok) logAdd('task', sleep ? (r.already ? 'VOICEVOX sudah tidur.' : 'VOICEVOX ditidurkan. Suara Iris berhenti sampai /vv bangun atau kamu menjauh sebentar lalu kembali.') : (r.already ? 'VOICEVOX sudah menyala.' : 'VOICEVOX dibangunkan.'));
   else addStamp(logAdd('err', (sleep ? 'Gagal menidurkan VOICEVOX' : 'Gagal membangunkan VOICEVOX') + (r && r.error ? ': ' + r.error : '.')));
 }
-/* v121: /rekap = ringkasan hari ini dari data yang sudah tersimpan: sesi fokus (Pomodoro), alarm, dan usulan memori yang menunggu persetujuan. */
-function rekapCmd() {
-  openChat();
-  const now = new Date(), o = focusLoad(), td = o[dayKey(now)] || { n: 0, min: 0 };
-  let wk = 0;
-  for (let i = 0; i < 7; i++) { const d = o[dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i))]; if (d) wk += Number(d.min) || 0; }
-  const nx = alarms.length ? alarms[0] : null;
-  logAdd('task', 'Rekap hari ini:\n• Fokus: ' + (Number(td.n) ? td.n + ' sesi, ' + fmtMin(Number(td.min) || 0) : 'belum ada sesi Pomodoro') + ' (7 hari: ' + fmtMin(wk) + ')\n• Alarm: ' +
-    (nx ? alarms.length + ' menunggu, berikutnya ' + pad2(nx.hh) + ':' + pad2(nx.mm) + (nx.label ? ' ' + nx.label : '') : 'tidak ada'));
-  if (ws && ws.readyState === 1) submitText('/usul daftar', '/usul daftar');   // daftar usulan memori dari server (tanpa memanggil model)
-}
 
 /* ---- v14: bicara langsung (mic -> WAV 16 kHz -> server STT -> dikirim sebagai pesan biasa) ---- */
 const micBtn = gid('micBtn');
@@ -5080,6 +5064,40 @@ async function blobToWav16k(blob) {
 function blobToBase64(blob) {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
 }
+/* ---- berhenti otomatis saat hening (opsional: /stt hening nyala|mati; bawaan mati) ----
+   0,5 detik pertama dipakai mengukur lantai bising (nilai terkecil, dibatasi supaya kamu yang langsung bicara saat menekan tombol tidak membuat ambang terlalu tinggi). Setelah ada suara di atas ambang, rekaman berhenti
+   kalau hening berlangsung VAD_SILENCE_MS. Kalau tidak ada yang bicara sama sekali, berhenti setelah VAD_NOSPEECH_MS. Batas 30 detik tetap berlaku. */
+/* VAD:begin */
+const VAD_CALIB_MS = 500, VAD_MIN_RMS = 0.015, VAD_MAX_FLOOR = 0.02, VAD_MAX_TH = 0.06, VAD_SILENCE_MS = 1400, VAD_NOSPEECH_MS = 7000;
+function vadNew() { return { t: 0, floor: 1, heard: false, quiet: 0 }; }
+function vadStep(v, rms, dt) {   // dipanggil tiap ~100 ms dengan rms (0..1) potongan terakhir; mengembalikan 'stop' bila rekaman perlu dihentikan
+  v.t += dt;
+  if (v.t <= VAD_CALIB_MS) { v.floor = Math.min(v.floor, rms, VAD_MAX_FLOOR); return null; }
+  const th = Math.max(VAD_MIN_RMS, Math.min(v.floor * 3, VAD_MAX_TH));
+  if (rms > th) { v.heard = true; v.quiet = 0; return null; }
+  if (v.heard) { v.quiet += dt; return v.quiet >= VAD_SILENCE_MS ? 'stop' : null; }
+  return v.t >= VAD_NOSPEECH_MS ? 'stop' : null;
+}
+/* VAD:end */
+function vadStart(r) {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ac = new AC();
+    try { ac.resume(); } catch { /* abaikan */ }
+    const an = ac.createAnalyser(); an.fftSize = 1024;
+    ac.createMediaStreamSource(r.stream).connect(an);
+    const buf = new Float32Array(an.fftSize);
+    const v = vadNew(); let last = performance.now();
+    const iv = setInterval(() => {
+      const now = performance.now(), dt = now - last; last = now;
+      an.getFloatTimeDomainData(buf);
+      let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      if (vadStep(v, Math.sqrt(sum / buf.length), dt) === 'stop' && rec === r) stopTalk();
+    }, 100);
+    r.vad = { ac, iv };
+  } catch (e) { console.warn('deteksi hening gagal (rekaman tetap jalan, hentikan dengan klik mic):', e); }
+}
+function vadStop(r) { if (!r || !r.vad) return; clearInterval(r.vad.iv); try { r.vad.ac.close(); } catch { /* abaikan */ } r.vad = null; }
 async function startTalk() {
   if (rec) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { showError('Mikrofon tidak tersedia di jendela ini.'); return; }
@@ -5092,15 +5110,17 @@ async function startTalk() {
   mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
   mr.onstop = () => finishTalk(chunks, mr.mimeType);
   rec = { stream, mr, timer: setTimeout(stopTalk, REC_MAX_MS) };
+  if (SET.sttAuto === true) vadStart(rec);
   mr.start();
   micBtn.classList.add('rec');
-  showBubble('Iris dengerin... klik mic lagi kalau sudah selesai.', '', 'neutral');
+  showBubble(SET.sttAuto === true ? 'Iris dengerin... berhenti sendiri kalau kamu diam, atau klik mic lagi.' : 'Iris dengerin... klik mic lagi kalau sudah selesai.', '', 'neutral');
   clearTimeout(hideTimer);
 }
 function stopTalk() {
   if (!rec) return;
   const r = rec; rec = null;
   clearTimeout(r.timer);
+  vadStop(r);
   micBtn.classList.remove('rec');
   try { r.mr.stop(); } catch { /* sudah berhenti */ }
   r.stream.getTracks().forEach((t) => t.stop());   // mikrofon benar-benar dilepas
@@ -5119,7 +5139,7 @@ async function finishTalk(chunks, mime) {
     sttSentAt = Date.now();
     say('Iris cerna dulu suaranya...', 'neutral', 3000, STT_VOICE.think, { ambient: true });   // v65c: sekarang bersuara
     setTimeout(() => { if (sttSentAt && Date.now() - sttSentAt < 90000 && !playing) { showBubble('Iris cerna dulu suaranya...', STT_VOICE.think, 'neutral'); hideBubbleLater(30000); } }, 3200);   // masih mengenali: tampilkan lagi teksnya
-    send({ type: 'stt', audio: await blobToBase64(new Blob([wav], { type: 'audio/wav' })) });
+    send({ type: 'stt', audio: await blobToBase64(new Blob([wav], { type: 'audio/wav' })), lang: sttLangPick() });   // lang: undefined = ikut server
   } catch (e) { showError('Rekaman gagal diproses: ' + (e.message || e)); }
 }
 async function onSttResult(text) {
@@ -5140,7 +5160,53 @@ async function onSttResult(text) {
   voiceLastAsk = { text: t, at: Date.now() };   // v65b: bahan untuk jawaban lanjutan seperti "ya, cari pake agent"
   submitText(t, '🎤 ' + t);
 }
-micBtn.addEventListener('click', toggleTalk);
+/* ---- bahasa pengenalan suara: /stt id | ja | en | auto | bawaan ----
+   Disimpan di SET.sttLang dan dikirim bersama tiap rekaman. Tanpa pilihan (bawaan) server memakai IRIS_STT_LANG dari .env.
+   Perintah suara lokal dan rute /agen mengenali kata Indonesia, jadi ucapan Jepang atau Inggris diperlakukan sebagai obrolan biasa. */
+const STT_LANGS = { id: 'Indonesia', ja: 'Jepang', en: 'Inggris', auto: 'otomatis (Whisper menebak sendiri)' };
+const STT_LANG_ALIAS = { indonesia: 'id', indo: 'id', jepang: 'ja', japan: 'ja', jp: 'ja', inggris: 'en', english: 'en', otomatis: 'auto', default: 'bawaan', reset: 'bawaan' };
+function sttLangPick() { return Object.prototype.hasOwnProperty.call(STT_LANGS, SET.sttLang) ? SET.sttLang : undefined; }
+function sttLangCmd(arg) {
+  const al = String(arg || '').trim().toLowerCase();
+  const v = Object.prototype.hasOwnProperty.call(STT_LANG_ALIAS, al) ? STT_LANG_ALIAS[al] : al;
+  openChat();
+  const hm = /^(?:hening|diam)\s*(nyala|on|mati|off)?$/.exec(al);
+  if (hm) {
+    if (hm[1]) { SET.sttAuto = /^(nyala|on)$/.test(hm[1]); saveSet(); }
+    logAdd('task', 'Berhenti otomatis saat hening: ' + (SET.sttAuto === true ? 'NYALA (berhenti sekitar 1,4 detik setelah kamu selesai bicara; kalau tidak ada suara, 7 detik)' : 'MATI (hentikan dengan klik mic atau Ctrl+Alt+G lagi)') + '. /stt hening nyala|mati');
+    return;
+  }
+  if (v === 'bawaan') { delete SET.sttLang; saveSet(); logAdd('task', 'Bahasa pengenalan suara: ikut pengaturan server (IRIS_STT_LANG di .env, bawaan Indonesia).'); return; }
+  if (Object.prototype.hasOwnProperty.call(STT_LANGS, v)) {
+    SET.sttLang = v; saveSet();
+    logAdd('task', 'Bahasa pengenalan suara: ' + STT_LANGS[v] + '.' + (v === 'ja' ? ' Model "base" kurang akurat untuk Jepang; kalau sering salah, set IRIS_STT_MODEL=small di .env lalu restart server.' : '') + ' (/stt bawaan untuk kembali)');
+    return;
+  }
+  const now = sttLangPick();
+  logAdd('task', 'Bahasa pengenalan suara sekarang: ' + (now ? STT_LANGS[now] : 'ikut server (bawaan: Indonesia)') + '.\nBerhenti otomatis saat hening: ' + (SET.sttAuto === true ? 'nyala' : 'mati') + ' (/stt hening nyala|mati).\nPakai /stt id | ja | en | auto | bawaan. Perintah suara dan tugas agen hanya mengenali kata Indonesia; ucapan bahasa lain dijawab sebagai obrolan.');
+}
+/* Tombol mic: klik singkat = mode toggle (jalan terus sampai diklik lagi); tahan lebih dari MIC_HOLD_MS = tahan-untuk-bicara (lepas = selesai).
+   Pintasan global Ctrl+Alt+G tetap toggle (Electron tidak memberi tahu saat tombol dilepas); pasangkan dengan /stt hening nyala supaya berhenti sendiri. */
+const MIC_HOLD_MS = 450;
+let micHoldAt = 0, micStopClick = false, micStarting = null;
+micBtn.addEventListener('pointerdown', (e) => {
+  if (typeof e.button === 'number' && e.button !== 0) return;
+  try { micBtn.setPointerCapture(e.pointerId); } catch { /* abaikan */ }
+  micHoldAt = Date.now();
+  if (rec) { micStopClick = true; stopTalk(); return; }   // sedang merekam: tekan = berhenti
+  micStopClick = false;
+  micStarting = startTalk();
+});
+function micRelease() {
+  if (!micHoldAt) return;
+  const held = Date.now() - micHoldAt; micHoldAt = 0;
+  if (micStopClick || held < MIC_HOLD_MS) return;   // klik singkat: rekaman jalan terus
+  const p = micStarting; micStarting = null;
+  Promise.resolve(p).then(() => { if (rec) stopTalk(); });   // menunggu startTalk selesai (izin mikrofon) bila lepasnya terlalu cepat
+}
+micBtn.addEventListener('pointerup', micRelease);
+micBtn.addEventListener('pointercancel', micRelease);
+micBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleTalk(); });   // papan ketik (Enter / Spasi); klik mouse sudah ditangani pointerdown
 
 /* ---- v65: suara -> perintah Iris dan tugas agen ----
    Urutan setelah perintah lokal v37 (pause, volume, buka aplikasi daftar putih, mode fokus) tidak cocok:
@@ -6425,16 +6491,17 @@ const HELP = [
   '/widget [jam|cuaca|agenda|todo|lagu|app]  rel kartu widget HUD di sisi karakter (tanpa argumen = tampil / sembunyi; nama = nyalakan / matikan kartu itu)',
   '/cuaca [kota]     kartu cuaca (Open-Meteo); dengan nama kota = ganti lokasi',
   '/agenda [besok|YYYY-MM-DD|D/M] HH:MM <judul>  tambah agenda (Iris mengingatkan 10 menit sebelum dan saat mulai); /agenda daftar | hapus <no> | ics (pilih file kalender .ics) | ics lepas',
-  '/lagu [nyala|mati|jeda|lanjut|balik]  kartu lagu yang sedang diputar (kontrol media Windows) + tombol media; dibutuhkan /nari musik',
+  '/lagu [nyala|mati|jeda|lanjut|balik|atur|riwayat]  kartu lagu yang sedang diputar (kontrol media Windows) + tombol media. /lagu atur = lihat pengaturan (gulir, artis, sembunyi bila kosong/dijeda, kecepatan, komentar lagu baru, riwayat); /lagu riwayat [hapus]; dibutuhkan /nari musik',
   '/konteks [app|sapa|baterai|kirim nyala|mati|reset]  ringkasan konteks perangkat dan saklar interaksi pintar (pelacak NAMA program, nudge, peringatan baterai, sertakan konteks ke chat)',
   '/makro [daftar|simpan <nama> = <perintah> ; <perintah>|hapus <nama>|<nama>]  urutan perintah web tersimpan (maks 12 langkah), mis. /makro simpan pagi = /chrome 1 ; /web tunggu 3 ; /putar lofi',
   '/cadangan  simpan semua data lokal (tugas, agenda, catatan, kartu belajar, pengaturan, dll.) ke satu berkas JSON di Downloads',
   '/pulihkan  muat berkas cadangan (.json) dari /cadangan: pilih berkas, lihat ringkasan, lalu konfirmasi; overlay dimuat ulang setelahnya',
   '/catat [<teks>|tambah <teks>|cari <kata>|hapus <nomor...>|hapus semua ya]  catatan singkat, disimpan lokal (maks 200, tidak dikirim ke server atau model); /catat saja = daftar',
   '/catatcari [catatan|tugas|agenda|kartu] <kata ...>  cari di semua data lokal sekaligus: catatan, tugas, agenda, dan kartu belajar (beberapa kata = semuanya harus ada; "frasa utuh" pakai tanda kutip; huruf besar-kecil dan aksen diabaikan; tidak ke server atau model)',
-  '/todo [<teks> [besok|jumat|HH:MM]|daftar|selesai <no...>|buka <no...>|hapus <no...|selesai|semua>|bersih]  satu daftar tugas (dulu /todo dan /tugas terpisah): bisa bertenggat, tampil di kartu widget, Iris mengingatkan saat tenggat; tanpa argumen = buka kartunya; daftar = tampil di chat (maks 60)',
+  '/todo [<teks> [!14:30|!besok|tiap hari|tiap minggu|!!|#label]|daftar|selesai <no...>|buka <no...>|hapus <no...|selesai|semua>|bersih|pulihkan|edit <no> <teks>|tunda <no> [menit]|sub <no> <teks>|catatan <no> [teks]|label <nama>|salin]  satu daftar tugas (dulu /todo dan /tugas terpisah): tenggat, berulang, prioritas (!!), label (#kerja), subtugas, catatan; kartunya punya filter, seret untuk urutan manual, tombol tunda, dan pulihkan setelah hapus; Iris mengingatkan 5 menit sebelum dan saat tenggat (notifikasi Windows bila tidak bisa bicara); tanpa argumen = buka kartunya; daftar = tampil di chat (maks 60)',
   '/akun [daftar|tambah <nama> [link]|nama <nomor|nama> <baru>|link <nomor|semua> <url|baru>|hapus <nama>]  atur sepuluh akun mini-browser (tiap akun punya sesi login sendiri)',
   '/lokal [daftar|nyala|mati|<teks>]  perintah lokal tanpa LLM lewat suara (pause, volume, buka aplikasi daftar putih, aksi Iris); /lokal pause = uji tanpa mic',
+  '/stt [id|ja|en|auto|bawaan|hening nyala|hening mati]  bahasa pengenalan suara untuk mic (juga /dengar) dan berhenti otomatis saat hening; tanpa argumen = lihat pilihan sekarang. Tombol mic: klik = toggle, tahan = tahan-untuk-bicara',
   '/vagen [nyala|mati]  ucapan yang berbentuk perintah (timer, tema, layar, ...) atau tugas (buka, cari, cek, ...) otomatis dijalankan; tanpa argumen = daftar contoh',
   '/rangkum [halaman|<link>|<link video>|<path penuh>] [fokus]  rangkum halaman yang terbuka di /chrome (tanpa argumen), halaman web publik, video (YouTube, TikTok, Vimeo, dll.: transkrip diambil Hermes; dulu /ringkas, tanpa link = link di clipboard lewat /ringkas), atau file (path berspasi pakai tanda kutip)',
   '/rea [cepat|dalam] <path file atau folder> [fokus]  cepat = triase lokal tanpa Hermes (hash, format, import, string; hitungan detik); standar / dalam = Hermes membedah dengan skill reverse-engineer-anything, dibekali fakta terukur; laporan penuh disimpan di rea-reports',
@@ -6603,38 +6670,6 @@ function searchCmd(arg) {
   hits.sort((x, y) => y.sc - x.sc || y.at - x.at);
   const parts = Object.keys(label).filter((k) => cnt[k]).map((k) => label[k] + ' ' + cnt[k]);
   return '🔎 ' + hits.length + ' hasil untuk ' + shown + ' (' + parts.join(', ') + '):\n' + hits.slice(0, SRCH_MAX).map((h) => h.line).join('\n') + (hits.length > SRCH_MAX ? '\n… dan ' + (hits.length - SRCH_MAX) + ' lagi, persempit dengan kata tambahan atau cakupan (mis. /catatcari catatan ' + terms[0] + ').' : '') + tail;
-}
-function todoCmd(arg) {
-  const a = itemsLoad(TODO_KEY), m = arg.match(/^(\S+)\s*([\s\S]*)$/), w = m ? m[1].toLowerCase() : '', rest = m ? m[2].trim() : '';
-  const saveFail = 'Gagal menyimpan (penyimpanan overlay penuh atau diblokir).';
-  if (!arg || w === 'daftar' || w === 'list') {
-    if (!a.length) return 'Daftar tugas kosong. Tambah dengan /todo <teks>.';
-    const open = a.filter((x) => !x.done).length, idx = a.map((_, i) => i), shown = idx.length > 40 ? idx.filter((i) => !a[i].done).slice(0, 40) : idx;
-    return '✅ Tugas: ' + open + ' belum, ' + (a.length - open) + ' selesai' + (shown.length < a.length ? ' (menampilkan ' + shown.length + ' yang belum selesai)' : '') + '\n' + shown.map((i) => (i + 1) + '. ' + (a[i].done ? '☑ ' : '☐ ') + a[i].t).join('\n');
-  }
-  if (w === 'selesai' || w === 'done' || w === 'centang' || w === 'beres' || w === 'buka' || w === 'undo') {
-    const val = !(w === 'buka' || w === 'undo'), { out, bad } = itemNums(rest, a.length);
-    if (!out.length) return bad.length ? 'Nomor ' + bad.join(', ') + ' tidak ada. Lihat daftar dengan /todo.' : 'Format: /todo ' + (val ? 'selesai' : 'buka') + ' <nomor> (boleh beberapa: 1 3)';
-    for (const n of out) a[n - 1].done = val;
-    if (!itemsSave(TODO_KEY, a)) return saveFail;
-    const left = a.filter((x) => !x.done).length;
-    return (val ? '☑ ' : '☐ ') + out.length + ' tugas ' + (val ? 'ditandai selesai' : 'dibuka lagi') + itemBad(bad) + '. Sisa ' + left + ' belum selesai' + (val && !left ? ' - semua beres!' : '.');
-  }
-  if (w === 'hapus' || w === 'del') {
-    const { out, bad } = itemNums(rest, a.length);
-    if (!out.length) return bad.length ? 'Nomor ' + bad.join(', ') + ' tidak ada. Lihat daftar dengan /todo.' : 'Format: /todo hapus <nomor> (boleh beberapa: 2 4)';
-    return itemsSave(TODO_KEY, a.filter((_, i) => !out.includes(i + 1))) ? out.length + ' tugas dihapus' + itemBad(bad) + '. Nomor sisa bergeser; cek /todo.' : saveFail;
-  }
-  if (w === 'bersih' || w === 'clear') {
-    const n = a.filter((x) => x.done).length;
-    if (!n) return 'Tidak ada tugas yang sudah selesai.';
-    return itemsSave(TODO_KEY, a.filter((x) => !x.done)) ? n + ' tugas selesai dibuang.' : saveFail;
-  }
-  const text = itemClean(w === 'tambah' || w === 'add' ? rest : arg);
-  if (!text) return 'Format: /todo <teks>';
-  if (a.length >= TODO_MAX) return 'Daftar tugas penuh (' + TODO_MAX + '). Buang yang selesai: /todo bersih.';
-  a.push({ t: text, at: Date.now(), done: false });
-  return itemsSave(TODO_KEY, a) ? '☐ Tugas #' + a.length + ' ditambah' + (arg.length > ITEM_LEN ? ' (dipotong ' + ITEM_LEN + ' karakter)' : '') + '. Sisa ' + a.filter((x) => !x.done).length + ' belum selesai.' : saveFail;
 }
 function slashCmd(text) {
   const m = text.match(/^\/(\w+)\s*(.*)$/s);
@@ -6895,6 +6930,7 @@ function slashCmd(text) {
     case 'rangkum': rangkumCmd(arg); return true;   // v81
     case 'rea': case 'reverse': reaCmd(arg); return true;   // v82
     case 'lokal': case 'local': localCmdCmd(arg); return true;
+    case 'stt': case 'dengar': sttLangCmd(arg); return true;   // pilihan bahasa pengenalan suara
     case 'vagen': voiceAgentCmd(arg); return true;   // v168: alias /suara dipindah ke /volume
     case 'area': case 'potong': askScreenArea(arg); return true;
     case 'vv': case 'voicevox': vvCmd(arg); return true;   // v121   // v121 (/tanya sudah dipakai adapter /chrome)
@@ -7014,13 +7050,22 @@ function buildExportHtml(now) {
   const when = now.toLocaleString('id-ID', { dateStyle: 'full', timeStyle: 'short' });
   return '<!DOCTYPE html>\n<html lang="id">\n<head>\n<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>Percakapan dengan Iris</title>\n<style>' + EXPORT_CSS + '</style>\n</head>\n<body>\n<div class="wrap">\n<header><h1><b>✦</b> Percakapan dengan Iris</h1><div class="meta"><span>' + escHtml(when) + '</span><span>' + nUser + ' pesan kamu</span><span>' + nIris + ' balasan Iris</span></div></header>\n<main class="chat">\n' + items + '\n</main>\n<footer>Diekspor dari AI Companion overlay</footer>\n</div>\n</body>\n</html>\n';
 }
-function logExportCard(p) {
+// Rangka kartu hasil di log chat (tugas selesai / file tersimpan): kotak .msg.task dengan baris judul .cap.
+function taskCardShell() {
   irisBlock = null;
   const d = document.createElement('div'); d.className = 'msg task'; d.dataset.noexport = '1';
   const cap = document.createElement('div'); cap.className = 'cap';
-  const t = document.createElement('span'); t.textContent = 'Ekspor tersimpan';
+  return { d, cap };
+}
+function revealPill(p) {   // tombol "Tampilkan": buka lokasi file p di Explorer
   const b = document.createElement('button'); b.className = 'pill'; b.textContent = 'Tampilkan';
   b.addEventListener('click', () => { try { window.companion.revealFile(p); } catch { /* abaikan */ } });
+  return b;
+}
+function logExportCard(p) {
+  const { d, cap } = taskCardShell();
+  const t = document.createElement('span'); t.textContent = 'Ekspor tersimpan';
+  const b = revealPill(p);
   cap.append(t, b);
   const body = document.createElement('div'); body.textContent = p;
   d.append(cap, body); addStamp(d); logBody.appendChild(d); logScroll();
@@ -7039,10 +7084,24 @@ const DOC_CMD_RE = /^\/(pdf|docx|word|gabung|merge|ocr|notulen|minutes|surat|pis
 const DOC_LABEL = { pdf: 'PDF', docx: 'Word', gabung: 'PDF gabungan', ocr: 'Word hasil OCR', pisah: 'PDF hasil pisah', rotasi: 'PDF hasil putar', kompres: 'PDF hasil kompres', pdf2img: 'Gambar dari PDF', kecilkan: 'Gambar yang dikecilkan', ubah: 'Gambar hasil ubah', notulen: 'Notulen', surat: 'Surat' };
 const PDF_TOOLS = ['pisah', 'rotasi', 'kompres', 'pdf2img'];
 const IMG_TOOLS = ['kecilkan', 'ubah'];   // v150: alat gambar (sumber seperti /pdf: lampiran, path, folder, clipboard)   // v149: alat PDF kecil (satu PDF masuk, satu berkas keluar)
-function docParse(arg) {
-  const out = { mode: 'asli', size: 'a4', name: '', target: '', title: '', paths: [], bad: '', straight: true };
+// Memecah argumen perintah jadi token: "teks berkutip" (kutip lurus atau lengkung) atau kata biasa.
+// Dipakai bersama oleh parser /dokumen, /pdf, /gambar, /cariberkas, /notulen, /surat, /ocr.
+function docBad(o) {   // true bila parser argumen menandai o.bad; galatnya sudah ditampilkan
+  if (!o.bad) return false;
+  openChat(); addStamp(logAdd('err', 'Tidak dikenali: "' + o.bad + '". Path yang mengandung spasi harus pakai tanda kutip. Ketik /help untuk formatnya.')); return true;
+}
+function docBusy() {
+  if (!docPending) return false;
+  showError('Pembuatan dokumen atau OCR sebelumnya masih berjalan.'); return true;
+}
+function tokenizeArgs(arg) {
   const toks = [];
   String(arg || '').replace(/"([^"]*)"|\u201c([^\u201d]*)\u201d|(\S+)/g, (m, a, b, c) => { toks.push({ q: a !== undefined || b !== undefined, v: a !== undefined ? a : b !== undefined ? b : c }); return m; });
+  return toks;
+}
+function docParse(arg) {
+  const out = { mode: 'asli', size: 'a4', name: '', target: '', title: '', paths: [], bad: '', straight: true };
+  const toks = tokenizeArgs(arg);
   let want = '';
   for (const t of toks) {
     if (want) { out[want] = t.v.slice(0, 200); want = ''; continue; }
@@ -7075,8 +7134,7 @@ function docParse(arg) {
    Catatan: /putar dan /cari sudah dipakai panel /chrome (YouTube / Google), makanya putar PDF bernama /rotasi. */
 function pdfToolParse(fmt, arg) {
   const out = { name: '', paths: [], pages: '', deg: 90, level: 'sedang', dpi: 150, img: 'jpg', bad: '' };
-  const toks = [];
-  String(arg || '').replace(/"([^"]*)"|\u201c([^\u201d]*)\u201d|(\S+)/g, (m, a, b, c) => { toks.push({ q: a !== undefined || b !== undefined, v: a !== undefined ? a : b !== undefined ? b : c }); return m; });
+  const toks = tokenizeArgs(arg);
   let want = ''; const spec = [];
   for (const t of toks) {
     if (want) {
@@ -7115,8 +7173,7 @@ function pdfToolParse(fmt, arg) {
    /ubah jpg|png|webp [sisi 1200 | 50%] [kualitas 80] [nama "x"]          ganti format dan / atau ukuran (HEIC / PNG ke JPG, dst.) */
 function imgToolParse(fmt, arg) {
   const out = { name: '', paths: [], level: 'sedang', side: 0, quality: 0, pct: 0, to: '', bad: '' };
-  const toks = [];
-  String(arg || '').replace(/"([^"]*)"|\u201c([^\u201d]*)\u201d|(\S+)/g, (m, a, b, c) => { toks.push({ q: a !== undefined || b !== undefined, v: a !== undefined ? a : b !== undefined ? b : c }); return m; });
+  const toks = tokenizeArgs(arg);
   let want = '';
   for (const t of toks) {
     if (want) {
@@ -7149,11 +7206,11 @@ const PDF_TOOL_HINT = {
 };
 async function docCmd(fmt, arg) {
   if (docPending) { showError('Pembuatan dokumen sebelumnya masih berjalan.'); return; }
-  if (!ws || ws.readyState !== WebSocket.OPEN) { showError('Belum tersambung ke server Iris.'); return; }
+  if (!requireWs()) return;
   const isTool = PDF_TOOLS.includes(fmt);   // v149
   const isImg = IMG_TOOLS.includes(fmt);   // v150
   const o = isTool ? pdfToolParse(fmt, arg) : isImg ? imgToolParse(fmt, arg) : docParse(arg);
-  if (o.bad) { openChat(); addStamp(logAdd('err', 'Tidak dikenali: "' + o.bad + '". Path yang mengandung spasi harus pakai tanda kutip. Ketik /help untuk formatnya.')); return; }
+  if (docBad(o)) return;
   const items = [];
   for (const a of attachments) {
     if (isTool) { if (a.file && /\.pdf$/i.test(a.file.name) && a.file.path) items.push({ path: a.file.path, name: a.file.name }); continue; }
@@ -7246,14 +7303,11 @@ function notulenItemsBlock(items) {
   return box;
 }
 function logDocCard(label, p, m) {
-  irisBlock = null;
-  const d = document.createElement('div'); d.className = 'msg task'; d.dataset.noexport = '1';
-  const cap = document.createElement('div'); cap.className = 'cap';
+  const { d, cap } = taskCardShell();
   const t = document.createElement('span'); t.textContent = label + (m.appended ? ' (salinan baru) tersimpan' : ' tersimpan');
   cap.appendChild(t);
   if (p) {
-    const b = document.createElement('button'); b.className = 'pill'; b.textContent = 'Tampilkan';
-    b.addEventListener('click', () => { try { window.companion.revealFile(p); } catch { /* abaikan */ } });
+    const b = revealPill(p);
     cap.appendChild(b);
   }
   const body = document.createElement('div');
@@ -7300,8 +7354,7 @@ async function onMakeDoc(m) {
    /berkas <kata ...> [.pdf .docx] [di "folder"] [maks 20] [urut nama]     (alias /file). Server: handle_find_files (hanya nama + metadata; lokasi terlarang sama seperti lampiran). */
 function berkasParse(arg) {
   const o = { words: [], exts: [], folder: '', limit: 20, sort: 'baru', bad: '' };
-  const toks = [];
-  String(arg || '').replace(/"([^"]*)"|\u201c([^\u201d]*)\u201d|(\S+)/g, (m, a, b, c) => { toks.push({ q: a !== undefined || b !== undefined, v: a !== undefined ? a : b !== undefined ? b : c }); return m; });
+  const toks = tokenizeArgs(arg);
   let want = '';
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i], w = t.v.toLowerCase();
@@ -7321,7 +7374,7 @@ function berkasParse(arg) {
   return o;
 }
 function berkasCmd(arg) {
-  if (!ws || ws.readyState !== WebSocket.OPEN) { showError('Belum tersambung ke server Iris.'); return; }
+  if (!requireWs()) return;
   const o = berkasParse(arg);
   openChat();
   if (o.bad) { addStamp(logAdd('err', 'Tidak dikenali: "' + o.bad + '". Ketik /help untuk formatnya.')); return; }
@@ -7341,9 +7394,7 @@ function attachFoundFile(f, btn) {
 function onFindFiles(m) {
   openChat();
   if (!m || !m.ok) { addStamp(logAdd('err', (m && m.message) || 'Pencarian file gagal.')); return; }
-  irisBlock = null;
-  const d = document.createElement('div'); d.className = 'msg task'; d.dataset.noexport = '1';
-  const cap = document.createElement('div'); cap.className = 'cap';
+  const { d, cap } = taskCardShell();
   const t = document.createElement('span');
   t.textContent = m.files.length ? 'Ditemukan ' + m.total + ' file' + (m.total > m.files.length ? ' (tampil ' + m.files.length + ')' : '') + (m.truncated ? ', pencarian dipotong' : '') : 'Tidak ada file yang cocok';
   cap.appendChild(t); d.appendChild(cap);
@@ -7381,8 +7432,7 @@ let notulenBusy = false;   // true selama /notulen berjalan (tombol berhenti mem
 const NOTULEN_EXT_RE = /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|wma|mp4|mkv|webm|mov|avi|m4v|wmv|flv|mpg|mpeg|3gp|txt|srt|vtt|md|log)$/i;
 function notulenParse(arg) {
   const o = { title: '', date: '', peserta: [], transcript: false, name: '', paths: [], bad: '' };
-  const toks = [];
-  String(arg || '').replace(/"([^"]*)"|\u201c([^\u201d]*)\u201d|(\S+)/g, (m, a, b, c) => { toks.push({ q: a !== undefined || b !== undefined, v: a !== undefined ? a : b !== undefined ? b : c }); return m; });
+  const toks = tokenizeArgs(arg);
   let want = '';
   for (const t of toks) {
     if (want) {
@@ -7404,10 +7454,10 @@ function notulenParse(arg) {
   return o;
 }
 async function notulenCmd(arg) {
-  if (docPending) { showError('Pembuatan dokumen atau OCR sebelumnya masih berjalan.'); return; }
-  if (!ws || ws.readyState !== WebSocket.OPEN) { showError('Belum tersambung ke server Iris.'); return; }
+  if (docBusy()) return;
+  if (!requireWs()) return;
   const o = notulenParse(arg);
-  if (o.bad) { openChat(); addStamp(logAdd('err', 'Tidak dikenali: "' + o.bad + '". Path yang mengandung spasi harus pakai tanda kutip. Ketik /help untuk formatnya.')); return; }
+  if (docBad(o)) return;
   const items = [];
   for (const a of attachments) {
     if (a.file && a.file.path && NOTULEN_EXT_RE.test(a.file.name)) items.push({ path: a.file.path, name: a.file.name });
@@ -7439,8 +7489,7 @@ const SURAT_KEY = { kepada: 'kepada', yth: 'kepada', isi: 'isi', perihal: 'perih
   alamat: 'alamat', lampiran: 'lampiran', tempat: 'tempat', di: 'tempat', pembuka: 'pembuka', rincian: 'rincian', tutup: 'tutup', jabatan: 'jabatan', ttd: 'ttd', tembusan: 'tembusan', berkas: 'name' };
 function suratParse(arg) {
   const o = { jenis: '', f: {}, name: '', out: 'docx', outSet: false, sets: {}, bad: '' };
-  const toks = [];
-  String(arg || '').replace(/"([^"]*)"|\u201c([^\u201d]*)\u201d|(\S+)/g, (m, a, b, c) => { toks.push({ q: a !== undefined || b !== undefined, v: a !== undefined ? a : b !== undefined ? b : c }); return m; });
+  const toks = tokenizeArgs(arg);
   let want = '', setKey = '';
   for (const t of toks) {
     if (want === 'setkey') {   // v155: set <kunci> "nilai" = isi penampung {kunci} milik template
@@ -7473,8 +7522,8 @@ function suratCmd(arg) {
   suratRun(o);
 }
 function suratRun(o) {
-  if (docPending) { showError('Pembuatan dokumen atau OCR sebelumnya masih berjalan.'); return; }
-  if (!ws || ws.readyState !== WebSocket.OPEN) { showError('Belum tersambung ke server Iris.'); return; }
+  if (docBusy()) return;
+  if (!requireWs()) return;
   openChat();
   docPending = logAdd('iris', 'Menyusun surat ' + o.jenis + (o.out === 'pdf' ? ' (PDF)' : '') + '… (beberapa detik)');
   docTimer = setTimeout(() => {
@@ -7571,8 +7620,7 @@ function suratTplCmd(sub, rest) {
 let ocrBusy = false;
 function ocrParse(arg) {
   const o = { out: 'teks', lang: 'id', keep: false, name: '', title: '', paths: [], bad: '', cards: false, cols: true };
-  const toks = [];
-  String(arg || '').replace(/"([^"]*)"|\u201c([^\u201d]*)\u201d|(\S+)/g, (m, a, b, c) => { toks.push({ q: a !== undefined || b !== undefined, v: a !== undefined ? a : b !== undefined ? b : c }); return m; });
+  const toks = tokenizeArgs(arg);
   let want = '';
   for (const t of toks) {
     if (want) { o[want] = t.v.slice(0, 200); want = ''; continue; }
@@ -7601,10 +7649,10 @@ function ocrClear() {
   if (docPending) { docPending.remove(); docPending = null; }
 }
 async function ocrCmd(arg) {
-  if (docPending) { showError('Pembuatan dokumen atau OCR sebelumnya masih berjalan.'); return; }
-  if (!ws || ws.readyState !== WebSocket.OPEN) { showError('Belum tersambung ke server Iris.'); return; }
+  if (docBusy()) return;
+  if (!requireWs()) return;
   const o = ocrParse(arg);
-  if (o.bad) { openChat(); addStamp(logAdd('err', 'Tidak dikenali: "' + o.bad + '". Path yang mengandung spasi harus pakai tanda kutip. Ketik /help untuk formatnya.')); return; }
+  if (docBad(o)) return;
   const items = [];
   for (const a of attachments) { if (a.file) continue; items.push({ path: a.path || undefined, url: a.url, name: a.name }); }   // dokumen / video bukan gambar
   for (const p of o.paths) items.push({ path: p });
@@ -7634,9 +7682,7 @@ function onOcr(m) {
   openChat();
   if (!m || !m.ok) { addStamp(logAdd('err', (m && m.message) || 'Gagal membaca teks.')); return; }
   const text = String(m.text || '');
-  irisBlock = null;
-  const d = document.createElement('div'); d.className = 'msg task'; d.dataset.noexport = '1';
-  const cap = document.createElement('div'); cap.className = 'cap';
+  const { d, cap } = taskCardShell();
   const t = document.createElement('span');
   t.textContent = 'Hasil OCR (' + (m.images || 1) + ' gambar, ' + (m.chars || text.length) + ' karakter, ' + (m.engine || 'OCR') + ')';
   const b = document.createElement('button'); b.className = 'pill'; b.textContent = 'Salin';
@@ -7978,7 +8024,18 @@ try { if (localStorage.getItem('iris.sysmode') === 'fps') sysHud.classList.add('
 try { if (localStorage.getItem('iris.sys') === '1') sysToggle(true); } catch { /* abaikan */ }
 
 // ---- v105: HUD CPU/RAM menghindari bubble, panel /chrome, menu, pop, timer, bar input ----
-const HUD_GAP = 8;
+function barObstacle() {   // kotak gabungan bar input, pil status, dll. di bawah layar (dipakai palet HUD dan panel animasi)
+  let barTop = Infinity, barL = Infinity, barR = -Infinity;
+  if (gid('barWrap') && gid('barWrap').classList.contains('show')) {
+    for (const id of ['bar', 'conn', 'webpill', 'status', 'attach']) {
+      const el = gid(id); if (!el) continue;
+      const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+      if (r.width < 2 || r.height < 2 || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.05) continue;
+      barTop = Math.min(barTop, r.top); barL = Math.min(barL, r.left); barR = Math.max(barR, r.right);
+    }
+  }
+  return { barTop, barL, barR };
+}
 function hudRects() {
   const out = [];
   const add = (el, pad) => { if (!el) return; const r = el.getBoundingClientRect(); if (r.width > 2 && r.height > 2) out.push({ l: r.left - (pad || 0), t: r.top - (pad || 0), r: r.right + (pad || 0), b: r.bottom + (pad || 0) }); };
@@ -8102,15 +8159,7 @@ function palPlace() {
   // Kartu widget (#cxRail) ada di tepi kiri: palet di kiri harus mulai SETELAH kartu itu, bukan menimpanya.
   const railEl = gid('cxRail'); let railR = null;
   if (railEl) { const rr = railEl.getBoundingClientRect(), rs = getComputedStyle(railEl); const hid = document.body.classList.contains('palhiderail'); if (rr.width > 2 && rr.height > 2 && rs.display !== 'none' && (hid || (rs.visibility !== 'hidden' && parseFloat(rs.opacity) > 0.05))) railR = rr; }   // hid: kartu sedang kita sembunyikan sendiri; tetap dihitung supaya tidak berkedip (hilang, muncul, hilang)
-  let barTop = Infinity, barL = Infinity, barR = -Infinity;
-  if (gid('barWrap') && gid('barWrap').classList.contains('show')) {
-    for (const id of ['bar', 'conn', 'webpill', 'status', 'attach']) {
-      const el = gid(id); if (!el) continue;
-      const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
-      if (r.width < 2 || r.height < 2 || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.05) continue;
-      barTop = Math.min(barTop, r.top); barL = Math.min(barL, r.left); barR = Math.max(barR, r.right);
-    }
-  }
+  const { barTop, barL, barR } = barObstacle();   // tidak menutupi bar input dan pil status di atasnya
   // v193: dua percobaan tata letak. (1) badan karakter + bubble sebagai penghalang (aturan v106), (2) tanpa bubble: bubble hanya sementara dan bisa disembunyikan sementara (paloverlap),
   // sedangkan palet dipakai lama. Kalau percobaan (1) hanya menyisakan ruang sempit / pendek (mis. terjepit antara kartu widget dan bar input, footer tertimpa bar), dipakai percobaan (2) bila lebih lega.
   const solve = (bodyL, bodyR) => {
@@ -8339,15 +8388,7 @@ function animPlace() {
   else { const useLeft = leftW >= rightW; w = Math.max(190, Math.min(wantW, useLeft ? leftW : rightW)); x = useLeft ? L : W - M - w; }
   x = Math.max(M, Math.min(x, W - M - w));
   const y = M; let h = H - 2 * M;
-  let barTop = Infinity, barL = Infinity, barR = -Infinity;   // tidak menutupi bar input dan pil status di atasnya
-  if (gid('barWrap') && gid('barWrap').classList.contains('show')) {
-    for (const id of ['bar', 'conn', 'webpill', 'status', 'attach']) {
-      const el = gid(id); if (!el) continue;
-      const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
-      if (r.width < 2 || r.height < 2 || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.05) continue;
-      barTop = Math.min(barTop, r.top); barL = Math.min(barL, r.left); barR = Math.max(barR, r.right);
-    }
-  }
+  const { barTop, barL, barR } = barObstacle();   // tidak menutupi bar input dan pil status di atasnya
   if (barTop < Infinity && x < barR + 6 && x + w > barL - 6) h = Math.min(h, barTop - 8 - y);
   const st = animPanel.style;
   st.setProperty('--anim-x', Math.round(x) + 'px'); st.setProperty('--anim-y', Math.round(y) + 'px');

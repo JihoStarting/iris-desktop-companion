@@ -3,7 +3,8 @@
 // Dipasang dari main.js lewat require('./ctx-main.js')({ ipcMain, fromOverlay, getWin, spawn, PS_EXE }).
 //
 // Yang dikerjakan di sini:
-//  1. ctx-weather  : cuaca dari Open-Meteo (tanpa kunci API). Hanya dua host yang boleh dihubungi; yang terkirim hanya nama kota ATAU koordinat.
+//  1. ctx-weather  : cuaca dari Open-Meteo (tanpa kunci API). Hanya tiga host yang boleh dihubungi; yang terkirim hanya nama kota ATAU koordinat.
+//                    v239: bila lokasi diisi lewat koordinat, nama tempatnya dicari lewat Nominatim (OpenStreetMap, hanya lat dan lon yang dikirim); gagal = tetap pakai angka koordinat.
 //  2. ctx-probe-set: satu proses PowerShell tahan lama yang tiap 3 detik melaporkan (a) NAMA PROGRAM jendela depan, dan (b) judul + artis + status
 //                    media yang sedang diputar (Windows media session). Dua-duanya opt-in dari overlay; dua-duanya mati = proses dimatikan.
 //                    Judul jendela dan isi jendela TIDAK dibaca.
@@ -13,7 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const { app, net, dialog } = require('electron');
 
-const HOSTS = new Set(['api.open-meteo.com', 'geocoding-api.open-meteo.com']);
+const HOSTS = new Set(['api.open-meteo.com', 'geocoding-api.open-meteo.com', 'nominatim.openstreetmap.org']);   // v239: nominatim = nama tempat dari koordinat (hanya lat, lon yang terkirim)
 const clean = (s, n) => String(s == null ? '' : s).replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 
 module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE }) {
@@ -21,16 +22,31 @@ module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE
   const send = (ch, payload) => { try { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send(ch, payload); } catch { /* abaikan */ } };
 
   // ---------- 1. cuaca ----------
-  async function getJSON(u) {
+  async function getJSON(u, ms) {
     const url = new URL(u);
     if (url.protocol !== 'https:' || !HOSTS.has(url.hostname)) throw new Error('host ditolak');
     const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 8000);
+    const t = setTimeout(() => ctl.abort(), ms || 8000);
     try {
-      const r = await net.fetch(url.toString(), { signal: ctl.signal, redirect: 'error' });
+      const r = await net.fetch(url.toString(), { signal: ctl.signal, redirect: 'error', headers: { 'User-Agent': 'IRIS-Desktop-Companion/1.4 (personal overlay)', 'Accept-Language': 'id' } });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return await r.json();
     } finally { clearTimeout(t); }
+  }
+  // v239: koordinat -> nama tempat (kelurahan / desa, kabupaten / kota). Gagal atau tidak ada nama = null (pemanggil memakai angka koordinat).
+  let revCache = { key: '', name: '' };
+  async function revName(lat, lon) {
+    const key = lat.toFixed(3) + ',' + lon.toFixed(3);
+    if (revCache.key === key) return revCache.name || null;
+    try {
+      const g = await getJSON('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=12&addressdetails=1&accept-language=id&lat=' + lat.toFixed(5) + '&lon=' + lon.toFixed(5), 5000);
+      const a = (g && g.address) || {};
+      const local = a.village || a.suburb || a.town || a.city_district || a.municipality || a.hamlet || a.neighbourhood || '';
+      const region = a.city || a.county || a.state_district || a.regency || a.state || '';
+      const name = clean([local, region].filter((x, i, arr) => x && arr.indexOf(x) === i).join(', '), 80);
+      revCache = { key, name };
+      return name || null;
+    } catch { return null; }   // jaringan lambat / ditolak: bukan galat, cuaca tetap tampil
   }
   let wxCache = { key: '', at: 0, data: null };
   ipcMain.handle('ctx-weather', async (e, q) => {
@@ -47,6 +63,7 @@ module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE
         place = clean([r0.name, r0.admin1].filter(Boolean).join(', '), 80);
       }
       if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return { ok: false, error: 'lokasi belum diatur' };
+      if (q.rev === true && !name) { const nm = await revName(lat, lon); if (nm) place = nm; }   // v239: koordinat dari pengguna -> cari namanya
       const key = lat.toFixed(2) + ',' + lon.toFixed(2);
       if (!q.force && wxCache.key === key && Date.now() - wxCache.at < 15 * 60000 && wxCache.data) return { ok: true, place, lat, lon, data: wxCache.data, cached: true };
       const d = await getJSON('https://api.open-meteo.com/v1/forecast?latitude=' + lat.toFixed(4) + '&longitude=' + lon.toFixed(4) +
