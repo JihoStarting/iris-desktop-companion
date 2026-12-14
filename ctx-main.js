@@ -5,8 +5,8 @@
 // Yang dikerjakan di sini:
 //  1. ctx-weather  : cuaca dari Open-Meteo (tanpa kunci API). Hanya tiga host yang boleh dihubungi; yang terkirim hanya nama kota ATAU koordinat.
 //                    v239: bila lokasi diisi lewat koordinat, nama tempatnya dicari lewat Nominatim (OpenStreetMap, hanya lat dan lon yang dikirim); gagal = tetap pakai angka koordinat.
-//  2. ctx-probe-set: satu proses PowerShell tahan lama yang tiap 3 detik melaporkan (a) NAMA PROGRAM jendela depan, dan (b) judul + artis + status
-//                    media yang sedang diputar (Windows media session). Dua-duanya opt-in dari overlay; dua-duanya mati = proses dimatikan.
+//  2. ctx-probe-set: satu proses PowerShell tahan lama yang melaporkan (a) NAMA PROGRAM jendela depan (tiap 3 detik), dan (b) judul + artis + status
+//                    media yang sedang diputar (Windows media session, tiap 1 detik). Dua-duanya opt-in dari overlay; dua-duanya mati = proses dimatikan.
 //                    Judul jendela dan isi jendela TIDAK dibaca.
 //  3. ctx-pick-ics : pilih file kalender .ics lewat dialog, dibaca di sini (tanpa jaringan). ctx-ics membaca ulang file yang SAMA (path tidak datang dari renderer).
 'use strict';
@@ -98,16 +98,17 @@ module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE
       '  function Aw($op, $t) { $k = $asTask.MakeGenericMethod($t).Invoke($null, @($op)); [void]$k.Wait(3000); $k.Result }',
       '  $mgr = Aw ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])',
       '} catch { $mgr = $null }');
-    L.push('while ($true) {');
+    const every = wantMedia ? 3 : 1;   // lagu dibaca tiap 1 detik (tombol media terasa cepat); nama program tetap tiap 3 detik
+    L.push('$i = 0', 'while ($true) {');
     if (wantApp) L.push(
-      '  try { $h = [IrisFg]::GetForegroundWindow(); $p = [uint32]0; [void][IrisFg]::GetWindowThreadProcessId($h, [ref]$p); if ($p -gt 0) { $n = (Get-Process -Id $p).ProcessName; if ($n) { [Console]::Out.WriteLine("A|" + $n) } } } catch {}');
+      '  if ($i % ' + every + ' -eq 0) { try { $h = [IrisFg]::GetForegroundWindow(); $p = [uint32]0; [void][IrisFg]::GetWindowThreadProcessId($h, [ref]$p); if ($p -gt 0) { $n = (Get-Process -Id $p).ProcessName; if ($n) { [Console]::Out.WriteLine("A|" + $n) } } } catch {} }');
     if (wantMedia) L.push(
       '  if ($mgr) { try { $s = $mgr.GetCurrentSession(); if ($s) {',
       '      $pr = Aw ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])',
       '      $o = @{ t = [string]$pr.Title; a = [string]$pr.Artist; s = [string]$s.GetPlaybackInfo().PlaybackStatus; p = [string]$s.SourceAppUserModelId }',
       '      [Console]::Out.WriteLine("M|" + ($o | ConvertTo-Json -Compress))',
       '    } else { [Console]::Out.WriteLine("M|") } } catch {} }');
-    L.push('  [Console]::Out.Flush()', '  Start-Sleep -Seconds 3', '}');
+    L.push('  [Console]::Out.Flush()', '  $i++', '  Start-Sleep -Seconds ' + (wantMedia ? 1 : 3), '}');
     return L.join('\n');
   }
   function onLine(line) {
@@ -149,6 +150,7 @@ module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE
   ipcMain.on('ctx-probe-set', (e, f) => {
     if (!fromOverlay(e)) return;
     f = f && typeof f === 'object' ? f : {};
+    if (f.resync === true) last.media = undefined;   // kirim ulang status lagu pada pembacaan berikutnya (menyamakan tampilan dengan kenyataan setelah tombol ditekan)
     probeStart(f.app === true, f.media === true);
   });
   app.on('will-quit', probeStop);

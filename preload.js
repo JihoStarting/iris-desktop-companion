@@ -57,6 +57,8 @@ contextBridge.exposeInMainWorld('companion', {
   readClipboard: () => ipcRenderer.invoke('read-clipboard'),
   // v16: salin gambar ke clipboard lewat main.js
   copyImage: (url) => ipcRenderer.invoke('copy-image', url),
+  // salin teks lewat main.js (navigator.clipboard sering ditolak di overlay). Mengembalikan true / false
+  copyText: (t) => ipcRenderer.invoke('copy-text', String(t == null ? '' : t)),
   // v24: buka gambar di jendela besar terpisah (bisa zoom dan geser)
   openImage: (url) => ipcRenderer.invoke('open-image', url),
   onAction: (cb) => listen('action', cb),
@@ -109,11 +111,15 @@ contextBridge.exposeInMainWorld('companion', {
   webPageText: () => ipcRenderer.invoke('web-page-text'),
   // v134: Konteks & Widget HUD (handler 'ctx-*' ada di ctx-main.js). ctxWeather({name|lat,lon,place,force}) -> {ok, place, lat, lon, data}; ctxProbe({app, media}) menyalakan pembaca NAMA program jendela depan / lagu; onCtxProbe menerima {app} | {media, mediaSeen} | {error} | {ended}
   ctxWeather: (q) => ipcRenderer.invoke('ctx-weather', q && typeof q === 'object' ? { name: q.name ? String(q.name) : undefined, lat: Number(q.lat), lon: Number(q.lon), place: q.place ? String(q.place) : undefined, force: !!q.force, rev: q.rev === true } : {}),   // v239: rev = cari nama tempat dari koordinat
-  ctxProbe: (f) => ipcRenderer.send('ctx-probe-set', { app: !!(f && f.app), media: !!(f && f.media) }),
+  ctxProbe: (f) => ipcRenderer.send('ctx-probe-set', { app: !!(f && f.app), media: !!(f && f.media), resync: !!(f && f.resync) }),   // resync = kirim ulang status lagu pada pembacaan berikutnya
   onCtxProbe: (cb) => listen('ctx-probe', cb),
   // kalender .ics: ctxPickIcs() = dialog pilih file; ctxIcs() = baca ulang file yang sama; ctxIcs(true) = lepas
   ctxPickIcs: () => ipcRenderer.invoke('ctx-pick-ics'),
   ctxIcs: (clear) => ipcRenderer.invoke('ctx-ics', clear === true),
   // v215: kartu Penyimpanan & jaringan (handler 'ctx-sys' ada di ctx-main.js). q = {drives: ['C','Z']} atau kosong. Mengembalikan {ok, disks:[{d, free, total}], net:{server, internet}} (ms atau null)
   ctxSys: (q) => ipcRenderer.invoke('ctx-sys', { drives: q && Array.isArray(q.drives) ? q.drives.map((x) => String(x).slice(0, 1)).slice(0, 4) : [] }),
+  // by: KangJiho: CCTV Iris. Satu pintu: cctv-main.js mengurai perintah ('tambah depan rtsp://...', 'depan', 'daftar', 'tutup', ...) dan mengembalikan {ok, msg}
+  cctv: (line) => ipcRenderer.invoke('cctv', String(line || '').slice(0, 700)),
+  // saran kamera saat mengetik '/cctv <kota>' -> {ok, items:[{label, sub, tag, run}]}
+  cctvSuggest: (q) => ipcRenderer.invoke('cctv-suggest', String(q || '').slice(0, 60)),
 });

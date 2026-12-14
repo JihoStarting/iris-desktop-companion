@@ -56,6 +56,7 @@ function loadBridgeToken() {
   return COMPANION_TOKEN;
 }
 const BRIDGE_TOKEN = loadBridgeToken();
+if (BRIDGE_TOKEN === COMPANION_TOKEN) console.warn('[iris] IRIS_BRIDGE_TOKEN belum diisi (' + BRIDGE_TOKEN_SRC + '): jembatan web memakai token yang sama dengan /ws. Isi IRIS_BRIDGE_TOKEN dengan teks acak >= 16 karakter.');
 // v39b: sidik 6 hex (SHA-256) supaya bisa dicocokkan dengan baris "Token /ws server" di terminal server.py, tanpa mencetak isi token
 const tokenFp = (v) => require('crypto').createHash('sha256').update(v, 'utf8').digest('hex').slice(0, 6);
 console.log(COMPANION_TOKEN
@@ -115,13 +116,11 @@ const ACCT_DEFAULT = { akun: [
 ] };
 let webLastCloseWhy = '';   // diagnostik /tanya: siapa terakhir melepas panel
 let webPanel = null, webAcct = null, webLast = 1, webExtra = 0, webHover = false, lastIgnoreReq = true;
-const WEB_OFF_X = -(WEB_W_MAX + WEB_MARGIN);   // di luar tepi kiri jendela (terpotong): posisi awal / akhir animasi
 let webX = WEB_MARGIN, webAnimIv = null, webClosing = false, webOpenT = null;
 // v48: sisi panel /chrome. 'left' = di kiri karakter (jendela melebar ke kiri); 'right' = di kanan karakter (jendela melebar ke kanan), dipakai kalau tidak ada ruang di kiri (Iris mentok kiri layar)
 let webSide = 'left';
 const WEB_RIGHT_X = 440;   // x panel di mode kanan = BASE_W (tepi kanan karakter 428 + jarak 12)
 const webHome = () => (webSide === 'right' ? WEB_RIGHT_X : WEB_MARGIN);
-const webOff = () => { try { return webSide === 'right' ? win.getContentBounds().width : -(webWc + WEB_MARGIN + 8); } catch { return WEB_OFF_X; } };   // tepat di luar tepi jendela (jarak tempuh = lebar panel, bukan lebar maksimum)
 const webLeftExtra = () => (webSide === 'left' ? webExtra : 0);   // lebar tambahan yang menggeser pojok kiri jendela
 const WEB_SETTLE = 220;   // ms jeda antara mengubah lebar jendela dan membuat / membuang panel
 const webSessions = new Set();
@@ -218,29 +217,6 @@ function layoutWebPanel() {
   const cb = win.getContentBounds();
   const h = Math.max(200, Math.min(webH(), cb.height - 2 * WEB_MARGIN - WEB_TB));
   webPanel.setBounds({ x: webX, y: Math.max(WEB_MARGIN, cb.height - WEB_MARGIN - h), width: webW(), height: h });
-}
-// Animasi panel: meluncur dari tepi kiri jendela (ease-out) saat muncul dan keluar lagi ke kiri saat hilang. Ukuran panel tetap, hanya x yang berubah (tanpa reflow halaman).
-const easeOutQuart = (k) => 1 - Math.pow(1 - k, 4);
-// Panel /chrome: masuk meluncur dari kiri dengan sedikit melewati tujuan lalu mengendap (easeOutBack), sambil naik dari bawah;
-// keluar menarik diri sedikit ke arah karakter dulu (easeInBack), baru menyapu ke kiri sambil turun.
-const easeOutBack = (k) => { const c = 0.9, x = k - 1; return 1 + (c + 1) * x * x * x + c * x * x; };
-const easeInBack = (k) => { const c = 0.9; return (c + 1) * k * k * k - c * k * k; };
-const WEB_SWOOP = 34;   // px naik / turun yang menyertai luncuran; samakan dengan translateY di #webbar (index.html)
-const easeInOutCubic = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
-function animateWebX(to, ms, done, ease, dy0, dy1) {
-  if (webAnimIv) { clearInterval(webAnimIv); webAnimIv = null; }
-  const from = webX, t0 = Date.now(), fn = ease || easeOutQuart;
-  let r = null;
-  try { const cb = win.getContentBounds(), h = Math.max(200, Math.min(webH(), cb.height - 2 * WEB_MARGIN - WEB_TB)); r = { y: Math.max(WEB_MARGIN, cb.height - WEB_MARGIN - h), h }; } catch { /* abaikan */ }
-  webAnimIv = setInterval(() => {
-    const k = Math.min(1, (Date.now() - t0) / ms);
-    webX = Math.round(from + (to - from) * fn(k));
-    try {
-      if (!webPanel || webPanel.webContents.isDestroyed()) { clearInterval(webAnimIv); webAnimIv = null; return; }
-      if (r) { const p = fn(k), dy = Math.round((dy0 || 0) + ((dy1 || 0) - (dy0 || 0)) * p); webPanel.setBounds({ x: webX, y: r.y + dy, width: webW(), height: r.h }); } else layoutWebPanel();   // batas dihitung sekali: tanpa panggilan berat tiap frame
-    } catch { /* abaikan */ }
-    if (k >= 1) { clearInterval(webAnimIv); webAnimIv = null; try { syncWebIgnore(); } catch { /* abaikan */ } if (done) done(); }
-  }, 16);
 }
 // v54: panel /chrome TUMBUH dari pojok bawah yang menghadap karakter (pojok kanan-bawah kalau panel di kiri karakter, pojok kiri-bawah kalau di kanan) dan mengecil ke pojok itu lagi saat hilang.
 // Hanya ukuran dan posisi panel yang berubah (WebContentsView tidak bisa transparan). Bingkai pertama dipasang langsung supaya tidak ada kedipan ukuran penuh.
@@ -1730,7 +1706,6 @@ function savePos() {
 }
 
 /* ---------- tampil / sembunyi (tanpa merebut fokus dari game) ---------- */
-function showWin() { if (win && !win.isDestroyed() && !win.isVisible()) win.showInactive(); }
 function toggleWin() {
   if (!win || win.isDestroyed()) return;
   if (win.isVisible()) win.hide(); else win.showInactive();
@@ -3005,6 +2980,8 @@ app.whenReady().then(() => {
   // Jalan keluar darurat karena jendela tanpa frame tidak punya tombol tutup
   registerShortcut('Control+Alt+Q', () => app.quit());
   registerShortcut('Control+Alt+W', toggleWebPanel);   // /chrome: buka akun terakhir / tutup panel
+  // CCTV: Ctrl+Alt+X membuka / menutup jendela CCTV (dinding kota terakhir). Cadangan Ctrl+Shift+Alt+X bila kombinasi pertama dipakai aplikasi lain.
+  registerFirst(['Control+Alt+X', 'Control+Shift+Alt+X'], () => { if (cctvApi && typeof cctvApi.toggle === 'function') cctvApi.toggle().catch(() => {}); });
   registerShortcut('Control+Alt+H', toggleWin);
   // Buka chat dari mana saja (jendela tidak perlu fokus). Menggantikan pintasan di dalam jendela dengan kombinasi yang sama.
   registerShortcut('Control+Alt+C', openChatFromHotkey);
@@ -3317,6 +3294,9 @@ ipcMain.handle('snip-region', (e, lang, repeat, opts) => {   // v90: Terjemah la
 const fromOverlay = (e) => !!(win && !win.isDestroyed() && e && e.sender === win.webContents);
 // v134: Konteks & Widget HUD (cuaca, pembaca lagu / nama app aktif, kalender .ics). Gagal dimuat = fitur mati, overlay tetap jalan.
 try { require('./ctx-main.js')({ ipcMain, fromOverlay, getWin: () => win, spawn, PS_EXE }); } catch (e) { console.warn('ctx-main.js gagal dimuat:', e && e.message); }
+// by: KangJiho: CCTV Iris (kamera IP / RTSP di jendela sendiri, lewat ffmpeg). Gagal dimuat = /cctv mati, overlay tetap jalan.
+let cctvApi = null;
+try { cctvApi = require('./cctv-main.js')({ ipcMain, fromOverlay, spawn }); } catch (e) { console.warn('cctv-main.js gagal dimuat:', e && e.message); }
 const WIN_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;   // nama perangkat Windows tidak boleh jadi nama berkas
 function safeBaseName(name, fallback, extRe) {
   let b = String(name || fallback).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(extRe, '').replace(/[. ]+$/g, '').slice(0, 80);
@@ -3412,6 +3392,43 @@ ipcMain.handle('copy-image', async (e, dataUrl) => {
     console.warn('copy-image: Electron', process.versions.electron, '- metode clipboard yang ada:', have.join(', ') || '(tidak ada)', '; mencoba PowerShell');
     return await writeImageViaPowerShell(img);
   } catch (e) { console.warn('copy-image gagal:', e.message || e); return false; }
+});
+
+// Salin TEKS ke clipboard Windows; navigator.clipboard di jendela overlay sering ditolak (sama seperti gambar).
+// Urutan: clipboard.writeText kalau ada (dan tidak mengembalikan promise yang menolak), selain itu PowerShell Set-Clipboard dari berkas UTF-8 sementara.
+function writeTextViaPowerShell(text) {
+  return new Promise((resolve) => {
+    let file = '';
+    try {
+      const dir = path.join(app.getPath('temp'), 'iris-view'); fs.mkdirSync(dir, { recursive: true });
+      file = path.join(dir, 'cliptext-' + Date.now() + '.txt');
+      fs.writeFileSync(file, text, 'utf8');
+    } catch (e) { console.warn('copy-text: gagal menulis berkas sementara:', e.message || e); resolve(false); return; }
+    const lit = file.replace(/'/g, "''");
+    const cmd = `$t=[System.IO.File]::ReadAllText('${lit}',[System.Text.Encoding]::UTF8); Set-Clipboard -Value $t`;
+    let done = false, timer = null;
+    const finish = (ok) => { if (done) return; done = true; if (timer) clearTimeout(timer); try { fs.unlinkSync(file); } catch { /* abaikan */ } resolve(ok); };
+    let p;
+    try { p = spawn(PS_EXE, ['-NoProfile', '-NonInteractive', '-STA', '-Command', cmd], { windowsHide: true, stdio: 'ignore' }); }
+    catch (e) { console.warn('copy-text: PowerShell tidak bisa dijalankan:', e.message || e); finish(false); return; }
+    timer = setTimeout(() => { try { p.kill(); } catch { /* abaikan */ } console.warn('copy-text: PowerShell terlalu lama'); finish(false); }, 10000);
+    p.on('error', (e) => { console.warn('copy-text: PowerShell gagal:', e.message || e); finish(false); });
+    p.on('exit', (code) => { if (code !== 0) console.warn('copy-text: PowerShell keluar dengan kode', code); finish(code === 0); });
+  });
+}
+ipcMain.handle('copy-text', async (e, text) => {
+  if (!fromOverlay(e)) return false;
+  try {
+    if (typeof text !== 'string' || !text || text.length > 2e6) { console.warn('copy-text: teks kosong atau terlalu besar'); return false; }
+    if (typeof clipboard.writeText === 'function') {
+      try {
+        const r = clipboard.writeText(text);
+        if (r && typeof r.then === 'function') { await r; }   // gaya API web: promise bisa menolak diam-diam
+        return true;
+      } catch (err) { console.warn('copy-text: clipboard.writeText gagal:', err.message || err, '; mencoba PowerShell'); }
+    }
+    return await writeTextViaPowerShell(text);
+  } catch (err) { console.warn('copy-text gagal:', err.message || err); return false; }
 });
 
 // v24: buka gambar di jendela biasa yang besar: roda mouse = zoom, seret = geser, klik dua kali = ukuran asli / pas layar
@@ -3531,11 +3548,67 @@ function allLocalApps() {
   } catch { /* file belum ada atau rusak: pakai daftar bawaan */ }
   return apps;
 }
-function sendMediaKey(key, count) {
+// by: KangJiho. Sebelumnya tiap tekan tombol menjalankan PowerShell baru + Add-Type (kompilasi C#) = delay 1 sampai 2 detik.
+// Sekarang satu pekerja PowerShell tahan lama menunggu perintah lewat stdin ("vk jumlah"), jadi tombol terkirim dalam hitungan milidetik.
+// Pekerja dipanaskan saat panel Lagu dibuka ({type:'media', key:'warm'}), dimatikan sendiri setelah 5 menit tanpa dipakai (hemat RAM),
+// dan kalau gagal jalan, kembali ke cara lama (satu PowerShell per tombol).
+const KEY_IDLE_MS = 5 * 60 * 1000;
+const KEY_WORKER_SCRIPT = [
+  '$ErrorActionPreference = "SilentlyContinue"',
+  '$s = \'[DllImport("user32.dll")] public static extern void keybd_event(byte b, byte s, uint f, UIntPtr e);\'',
+  'Add-Type -MemberDefinition $s -Name K -Namespace IrisKey',
+  '[Console]::Out.WriteLine("R"); [Console]::Out.Flush()',
+  'while ($true) {',
+  '  $l = [Console]::In.ReadLine()',
+  '  if ($l -eq $null) { break }',
+  '  $p = $l.Trim().Split(" ")',
+  '  if ($p.Count -ge 2) {',
+  '    $vk = [byte]$p[0]; $n = [int]$p[1]',
+  '    for ($i = 0; $i -lt $n; $i++) {',
+  '      [IrisKey.K]::keybd_event($vk, 0, 0, [UIntPtr]::Zero); [IrisKey.K]::keybd_event($vk, 0, 2, [UIntPtr]::Zero)',
+  '      if ($n -gt 1) { Start-Sleep -Milliseconds 25 }',
+  '    }',
+  '  }',
+  '  [Console]::Out.WriteLine("D"); [Console]::Out.Flush()',
+  '}',
+].join('\n');
+let keyWorker = null, keyBuf = '', keyPending = [], keyIdleTimer = null;
+function keyWorkerStop() {
+  if (keyIdleTimer) { clearTimeout(keyIdleTimer); keyIdleTimer = null; }
+  const p = keyWorker; keyWorker = null; keyPending = [];
+  if (p) { try { p.stdin.end(); } catch { /* abaikan */ } try { p.kill(); } catch { /* abaikan */ } }
+}
+function keyWorkerBump() {
+  if (keyIdleTimer) clearTimeout(keyIdleTimer);
+  keyIdleTimer = setTimeout(keyWorkerStop, KEY_IDLE_MS);
+}
+function keyWorkerStart() {
+  if (keyWorker) return keyWorker;
+  if (process.platform !== 'win32') return null;
+  const enc = Buffer.from(KEY_WORKER_SCRIPT, 'utf16le').toString('base64');
+  let p;
+  try { p = spawn(PS_EXE, ['-NoProfile', '-NoLogo', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }); }
+  catch (e) { return null; }
+  keyWorker = p; keyBuf = ''; keyPending = [];
+  p.stdin.on('error', () => { /* pekerja mati: ditangani di dead() */ });
+  p.stdout.setEncoding('utf8');
+  p.stdout.on('data', (c) => {
+    keyBuf += c;
+    let i;
+    while ((i = keyBuf.indexOf('\n')) >= 0) { const ln = keyBuf.slice(0, i).trim(); keyBuf = keyBuf.slice(i + 1); if (ln === 'D') keyPending.shift(); }
+  });
+  const dead = () => {
+    if (keyWorker !== p) return;
+    keyWorker = null; if (keyIdleTimer) { clearTimeout(keyIdleTimer); keyIdleTimer = null; }
+    const rest = keyPending; keyPending = [];
+    for (const c of rest) sendMediaKeySlow(c.vk, c.n);   // perintah yang belum sempat dijalankan dikerjakan lewat cara lama
+  };
+  p.on('error', dead); p.on('exit', dead);
+  keyWorkerBump();
+  return p;
+}
+function sendMediaKeySlow(vk, n) {
   return new Promise((resolve) => {
-    const vk = Object.prototype.hasOwnProperty.call(MEDIA_VK, key) ? MEDIA_VK[key] : 0;   // hanya kunci milik sendiri: "constructor" / "__proto__" bukan tombol (nilai vk masuk ke skrip PowerShell)
-    const n = Math.max(1, Math.min(20, parseInt(count, 10) || 1));
-    if (!vk) { resolve({ ok: false, error: 'tombol media tidak dikenal' }); return; }
     const script = '$s=\'[DllImport("user32.dll")] public static extern void keybd_event(byte b, byte s, uint f, UIntPtr e);\'; ' +
       'Add-Type -MemberDefinition $s -Name K -Namespace IrisKey; ' +
       '1..' + n + ' | ForEach-Object { [IrisKey.K]::keybd_event(' + vk + ',0,0,[UIntPtr]::Zero); [IrisKey.K]::keybd_event(' + vk + ',0,2,[UIntPtr]::Zero); Start-Sleep -Milliseconds 25 }';
@@ -3548,6 +3621,20 @@ function sendMediaKey(key, count) {
     p.on('error', () => finish({ ok: false, error: 'PowerShell gagal' }));
     p.on('exit', (code) => finish(code === 0 ? { ok: true } : { ok: false, error: 'PowerShell keluar dengan kode ' + code }));
   });
+}
+function sendMediaKey(key, count) {
+  if (key === 'warm') return Promise.resolve(keyWorkerStart() ? { ok: true } : { ok: false, error: 'pekerja tombol media tidak bisa dijalankan' });   // pemanasan: hanya menyalakan pekerja
+  const vk = Object.prototype.hasOwnProperty.call(MEDIA_VK, key) ? MEDIA_VK[key] : 0;   // hanya kunci milik sendiri: "constructor" / "__proto__" bukan tombol (nilai vk masuk ke skrip PowerShell)
+  const n = Math.max(1, Math.min(20, parseInt(count, 10) || 1));
+  if (!vk) return Promise.resolve({ ok: false, error: 'tombol media tidak dikenal' });
+  const w = keyWorkerStart();
+  if (!w) return sendMediaKeySlow(vk, n);
+  try {
+    keyPending.push({ vk, n });
+    w.stdin.write(vk + ' ' + n + '\n');   // masuk antrean stdin; kalau pekerja belum selesai kompilasi, dijalankan begitu siap
+    keyWorkerBump();
+    return Promise.resolve({ ok: true });
+  } catch (e) { keyPending.pop(); return sendMediaKeySlow(vk, n); }
 }
 async function openLocalApp(name) {
   const key = String(name || '').toLowerCase().trim().slice(0, 40);
@@ -3593,6 +3680,7 @@ app.on('will-quit', () => {
   clearTimeout(saveTimer);
   savePos();
   psStop();
+  keyWorkerStop();
   globalShortcut.unregisterAll();
   if (tray) { tray.destroy(); tray = null; }
 });

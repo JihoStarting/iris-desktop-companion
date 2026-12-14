@@ -1,0 +1,6 @@
+{
+  "cameras": [
+    { "name": "Contoh Perempatan", "city": "Yogyakarta", "area": "Jl. Contoh Raya", "province": "DIY", "url": "https://GANTI-DENGAN-ALAMAT-STREAM-RESMI/hls/contoh1.m3u8", "tags": ["lalu lintas"] },
+    { "name": "Kamera Rumah", "city": "Yogyakarta", "area": "teras depan", "url": "rtsp://user:sandi@192.168.1.20:554/stream2", "tags": ["pribadi"] }
+  ]
+}

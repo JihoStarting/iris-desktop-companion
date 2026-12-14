@@ -2763,10 +2763,11 @@ input.addEventListener('keydown', (e) => {
    Atas/Bawah = pilih, Tab atau klik = isi, Enter = isi (perintah tanpa argumen langsung dijalankan), Esc = tutup menu. */
 const slashPop = document.getElementById('slashPop');
 let slashCmds = null, slashList = [], slashSel = 0;
+let cctvTok = 0, cctvTimer = 0;   // by: KangJiho: saran kamera CCTV per kota (lihat cctvSuggest)
 const SLASH_PIN = ['/agen', '/rangkum', '/layar', '/terjemah', '/clip', '/timer'];   // urutan awal sebelum ada riwayat pemakaian
 const SLASH_ALIAS = {   // ketik alias, perintah aslinya yang muncul (semua alias ini memang sudah dijalankan oleh slashCmd, tinggal belum tampil di menu)
   '/agent': '/agen', '/h': '/agen', '/pomo': '/pomodoro', '/mute': '/bisu', '/bantuan': '/help',
-  '/web': '/chrome', '/outfit': '/baju', '/theme': '/tema', '/local': '/lokal',
+  '/web': '/chrome', '/cam': '/cctv', '/cc': '/cctv', '/kamera': '/cctv', '/outfit': '/baju', '/theme': '/tema', '/local': '/lokal',
   '/clipboard': '/clip', '/screen': '/layar', '/tl': '/terjemah', '/translate': '/terjemah', '/summarize': '/ringkas', '/reverse': '/rea',
   '/break': '/istirahat', '/watch': '/pantau', '/body': '/badan', '/quality': '/kualitas', '/gpu': '/kualitas',
   '/ff': '/funfact', '/tahukah': '/funfact', '/intip': '/sembunyi', '/peek': '/sembunyi', '/time': '/jam', '/export': '/ekspor', '/offer': '/tawar', '/stat': '/statistik', '/stats': '/statistik',
@@ -2794,15 +2795,43 @@ function getSlashCmds() {
   }
   return slashCmds;
 }
-function slashHide() { slashPop.classList.remove('show'); slashList = []; }
+function slashHide() { slashPop.classList.remove('show'); slashList = []; cctvTok++; clearTimeout(cctvTimer); }
+// by: KangJiho: "/cctv <kota atau kata>" -> kamera tersimpan + katalog yang cocok muncul langsung di menu ini (satu pilihan = satu perintah /cctv)
+const CCTV_SUB = new Set(['daftar', 'list', 'ls', 'tambah', 'add', 'simpan', 'hapus', 'del', 'rm', 'remove', 'tutup', 'close', 'stop', 'kualitas', 'quality', 'ffmpeg', 'bantuan', 'help', 'buka', 'open', 'sumber', 'source', 'sources', 'katalog', 'catalog', 'ambil', 'impor', 'import', 'scan', 'isi', 'fill', 'update', 'wall', 'dinding', 'grid', 'god', 'nama', 'ganti', 'rename', 'portal', 'semua', 'periksa', 'diagnosa', 'debug']);
+function cctvQuery(v) {
+  const m = v.match(/^\/(cctv|cam|kamera)\s+(\S.*)$/i); if (!m) return null;
+  let q = m[2].trim(); const w = q.split(/\s+/)[0].toLowerCase();
+  if (w === 'kota' || w === 'cari' || w === 'city' || w === 'search') q = q.slice(w.length).trim();
+  else if (CCTV_SUB.has(w)) return null;
+  return q.length >= 2 ? q : null;
+}
+function cctvSuggest(q, v) {
+  clearTimeout(cctvTimer);
+  if (!window.companion || typeof window.companion.cctvSuggest !== 'function') { slashHide(); return; }
+  const my = ++cctvTok;
+  cctvTimer = setTimeout(() => {
+    window.companion.cctvSuggest(q).then((r) => {
+      if (my !== cctvTok || input.value !== v || document.activeElement !== input) return;
+      const items = r && r.ok && Array.isArray(r.items) ? r.items : [];
+      if (!items.length) { slashPop.classList.remove('show'); slashList = []; return; }
+      slashList = items.map((it) => ({ name: String(it.label || ''), args: String(it.sub || ''), desc: String(it.tag || ''), run: String(it.run || '') }));
+      slashSel = 0; slashRender();
+    }, () => { /* abaikan */ });
+  }, 120);
+}
 function slashUpdate() {
   const v = input.value;
+  const cq = cctvQuery(v);
+  if (cq) { if (document.activeElement !== input) slashHide(); else cctvSuggest(cq, v); return; }
   if (!v.startsWith('/') || /\s/.test(v) || document.activeElement !== input) { slashHide(); return; }
   const q = v.toLowerCase();
   slashList = getSlashCmds().filter((c) => c.name.toLowerCase().startsWith(q) || (SLASH_ALIAS_OF[c.name] || []).some((a) => a.startsWith(q)));
   slashList.sort((a, b) => (slashUse[b.name] || 0) - (slashUse[a.name] || 0) || slashRank(a.name) - slashRank(b.name));   // paling sering dipakai di atas; yang belum pernah dipakai mengikuti urutan SLASH_PIN
   if (!slashList.length) { slashHide(); return; }
   if (slashSel >= slashList.length) slashSel = 0;
+  slashRender();
+}
+function slashRender() {
   slashPop.textContent = '';
   slashList.forEach((c, i) => {
     const el = document.createElement('div');
@@ -2819,6 +2848,11 @@ function slashUpdate() {
 }
 function slashPick(c, fromClick) {
   slashHide();
+  if (c.run) {   // saran CCTV: satu pilihan = perintah /cctv lengkap
+    input.value = c.run;
+    if (fromClick) input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); else input.focus();
+    return;
+  }
   if (!c.args) {   // tanpa argumen: langsung jalankan (klik) atau biarkan Enter biasa yang menjalankannya (keyboard)
     input.value = c.name;
     if (fromClick) input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
@@ -2835,11 +2869,13 @@ input.addEventListener('keydown', (e) => {
     slashUpdate();
   } else if (e.key === 'Tab') {
     e.preventDefault(); e.stopImmediatePropagation();
-    const c = slashList[slashSel]; input.value = c.name + ' '; slashHide(); setTimeout(slashUpdate, 0);
+    const c = slashList[slashSel]; if (c.run) { input.value = c.run; slashHide(); return; }
+    input.value = c.name + ' '; slashHide(); setTimeout(slashUpdate, 0);
   } else if (e.key === 'Escape') {
     e.stopImmediatePropagation(); slashHide();   // Esc pertama hanya menutup menu; chat tetap
   } else if (e.key === 'Enter') {
     const c = slashList[slashSel];
+    if (c.run) { input.value = c.run; slashHide(); return; }   // saran CCTV: isi perintahnya lalu Enter biasa menjalankannya (Esc dulu kalau mau kirim teks apa adanya)
     if (input.value.trim().toLowerCase() === c.name.toLowerCase()) { slashHide(); return; }   // sudah diketik lengkap: Enter biasa
     if (c.args) { e.preventDefault(); e.stopImmediatePropagation(); input.value = c.name + ' '; slashHide(); }   // butuh argumen: isi dulu
     else { input.value = c.name; slashHide(); }   // tanpa argumen: lengkapi lalu biarkan Enter biasa menjalankannya
@@ -6491,6 +6527,7 @@ const HELP = [
   '/widget [jam|cuaca|agenda|todo|lagu|app]  rel kartu widget HUD di sisi karakter (tanpa argumen = tampil / sembunyi; nama = nyalakan / matikan kartu itu)',
   '/cuaca [kota]     kartu cuaca (Open-Meteo); dengan nama kota = ganti lokasi',
   '/agenda [besok|YYYY-MM-DD|D/M] HH:MM <judul>  tambah agenda (Iris mengingatkan 10 menit sebelum dan saat mulai); /agenda daftar | hapus <no> | ics (pilih file kalender .ics) | ics lepas',
+  '/cctv [nama|kota|tambah <nama> <rtsp://...>|hapus <nama>|daftar|cari <kota>|kota [kota]|wall [kota|semua]|portal tambah <kota> <alamat>|isi [kota]|ambil <kota> <halaman>|katalog|sumber|tutup|kualitas|ffmpeg]  lihat kamera IP / RTSP live di jendela sendiri (butuh ffmpeg); ketik /cctv <kota> untuk daftar kamera katalog langsung muncul. Contoh: /cctv tambah depan rtsp://user:sandi@192.168.1.20:554/stream2, lalu /cctv depan. Jendela: 1-9 pilih kamera, R sambung ulang, S foto, T selalu di atas, F layar penuh',
   '/lagu [nyala|mati|jeda|lanjut|balik|atur|riwayat]  kartu lagu yang sedang diputar (kontrol media Windows) + tombol media. /lagu atur = lihat pengaturan (gulir, artis, sembunyi bila kosong/dijeda, kecepatan, komentar lagu baru, riwayat); /lagu riwayat [hapus]; dibutuhkan /nari musik',
   '/konteks [app|sapa|baterai|kirim nyala|mati|reset]  ringkasan konteks perangkat dan saklar interaksi pintar (pelacak NAMA program, nudge, peringatan baterai, sertakan konteks ke chat)',
   '/makro [daftar|simpan <nama> = <perintah> ; <perintah>|hapus <nama>|<nama>]  urutan perintah web tersimpan (maks 12 langkah), mis. /makro simpan pagi = /chrome 1 ; /web tunggu 3 ; /putar lofi',
@@ -6763,6 +6800,13 @@ function slashCmd(text) {
       const ic = window.irisCtx;
       if (ic && typeof ic.cmd === 'function') { try { if (ic.cmd(cmd === 'tugasku' ? 'todo' : cmd, arg)) return true; } catch (e) { console.warn('ctx.cmd:', e); } }
       openChat(); addStamp(logAdd('err', '/' + cmd + ' butuh ctx.js (widget HUD) yang belum termuat. Pastikan ctx.js ada di folder overlay, lalu restart overlay.')); return true;
+    }
+    case 'cctv': case 'cam': case 'kamera': case 'cc': {   // by: KangJiho: kamera IP / RTSP live di jendela sendiri; cctv-main.js (main.js) yang mengurai
+      openChat();
+      if (!window.companion || typeof window.companion.cctv !== 'function') { addStamp(logAdd('err', '/cctv butuh cctv-main.js (dan cctv-core.js, cctv-preload.js, cctv.html) di folder overlay, plus main.js dan preload.js versi baru. Restart overlay setelah memasangnya.')); return true; }
+      window.companion.cctv(arg).then((r) => { if (r && r.msg) { if (r.ok) logAdd('task', r.msg); else addStamp(logAdd('err', r.msg)); } },
+        (e) => addStamp(logAdd('err', 'CCTV gagal: ' + String((e && e.message) || e).slice(0, 120))));
+      return true;
     }
     case 'chrome': case 'web': case 'akun': {   // mini-browser multi-akun: main.js mengurai dan menjalankan
       { const km = arg.match(/^ketik(?:an)?(?:\s+(nyala|on|ya|mati|off|tidak))?$/i);   // v167: saklar perintah browser tanpa garis miring

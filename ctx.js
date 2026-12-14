@@ -153,6 +153,7 @@ function passFilter(t, now, f, tag) {
 const tagStr = (t) => (t.g && t.g.length ? t.g.map((w) => '#' + w).join(' ') : '');
 function todoText() { return sortTodos().map((t) => [(t.done ? '☑ ' : '☐ ') + (t.p ? '❗ ' : '') + t.t + (t.due ? '  ⏰ ' + dueLabel(t.due) : '') + (t.rep ? ' 🔁' : '') + (tagStr(t) ? '  ' + tagStr(t) : '')].concat(t.n ? ['    📝 ' + t.n] : [], (t.s || []).map((x) => '    ' + (x.d ? '☑ ' : '☐ ') + x.t)).join('\n')).join('\n'); }
 async function copyText(txt) {
+  try { if (window.companion && window.companion.copyText && await window.companion.copyText(txt)) return true; } catch { /* coba cara web */ }
   try { await navigator.clipboard.writeText(txt); return true; } catch { /* coba cara lama */ }
   try { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; } catch { return false; }
 }
@@ -436,6 +437,13 @@ function musPreset(n) {   // true bila nama preset dikenal
   touch(); save(); return true;
 }
 const musKey = (k) => { try { api().localCmd({ type: 'media', key: k }); } catch { /* abaikan */ } };
+// by: KangJiho: tombol di panel Lagu. Tombol terkirim lewat pekerja PowerShell yang sudah panas, ikon jeda / putar diubah langsung (optimis),
+// lalu status asli disamakan ~0,7 detik kemudian supaya tampilan tidak nyangkut salah kalau tombolnya ternyata tidak berefek.
+function musPress(k) {
+  if (k === 'playpause' && media) media.s = mediaPlaying() ? 'Paused' : 'Playing';
+  musKey(k); tick(true);
+  setTimeout(() => { try { api().ctxProbe({ app: !!S.appTrack, media: !!(S.media && S.w.music), resync: true }); } catch { /* abaikan */ } }, 700);
+}
 // Dipanggil app.js saat rekaman mic mulai (on = true) dan berhenti. Lagu dijeda hanya bila sedang diputar; dilanjutkan hanya bila kita yang menjedanya dan tidak diputar ulang manual.
 function micHook(on) {
   if (on) {
@@ -448,7 +456,8 @@ function micHook(on) {
 }
 async function musCopy() {
   if (!media) return;
-  try { await navigator.clipboard.writeText((media.t || '') + (media.a ? ' — ' + media.a : '')); note('Judul lagu disalin.', 'happy'); } catch { note('Tidak bisa menyalin ke clipboard.', 'worried'); }
+  const ok = await copyText((media.t || '') + (media.a ? ' — ' + media.a : ''));
+  note(ok ? 'Judul lagu disalin.' : 'Tidak bisa menyalin ke clipboard.', ok ? 'happy' : 'worried');
 }
 
 // ---------- jaringan: cuaca + ics ----------
@@ -1021,7 +1030,7 @@ function openPop(w) {
   if (!VIEWS[w]) return;
   try { A.closePops(); } catch { /* abaikan */ }
   if (popW === w && pop.classList.contains('open')) { closePop(); return; }
-  popW = w; pop.classList.add('open'); renderPop(true); if (w === 'sys') refreshSys();
+  popW = w; pop.classList.add('open'); renderPop(true); if (w === 'sys') refreshSys(); if (w === 'music') musKey('warm');   // panggang pekerja tombol media supaya tombol pertama juga instan
   try { api().setIgnoreMouse(false); } catch { /* abaikan */ }
   armClose(); try { A.hudSoon(); } catch { /* abaikan */ }
 }
@@ -1084,7 +1093,7 @@ async function popAct(act, el) {
     else if (act === 'icsx') await clearIcs();
     else if (act === 'city') { const v = cl((pop.querySelector('#cxCity') || {}).value, 80); if (v) { const r = await refreshWx(true, v); if (!r.ok) note('Cuaca: ' + (r.error || 'gagal'), 'worried'); else { const ci = pop.querySelector('#cxCity'); if (ci) ci.value = ''; } } }
     else if (act === 'sysr') { await refreshSys(); }
-    else if (act === 'mk') { try { await api().localCmd({ type: 'media', key: el.dataset.k }); } catch { /* abaikan */ } }
+    else if (act === 'mk') { musPress(el.dataset.k); }
     else if (act === 'ccfg') cfgOpen[el.dataset.w] = !cfgOpen[el.dataset.w];
     else if (act === 'cset') { const g = el.dataset.g, k = el.dataset.k; if (CFG_KEYS[g] && CFG_KEYS[g].includes(k)) { S[g][k] = !S[g][k]; if (g === 'mus' && k === 'hist') { if (S.mus.hist) musLogged = ''; else S.mus.log = []; } touch(); save(); } }
     else if (act === 'mpre') musPreset(el.dataset.v);
