@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('cctv', {
   onCams: (cb) => on('cctv-cams', cb),      // {cams: [nama], labels: [label], cities: [kota], cur}
   onWin: (cb) => on('cctv-win', cb),        // {fs, top}
   onWFrame: (cb) => on('cctv-wframe', cb),  // {i, b: Uint8Array JPEG}: bingkai satu petak dinding
+  onWSwap: (cb) => on('cctv-wswap', cb),    // {i, name, label, city, id, from}: petak mati diganti kamera cadangan
   onWState: (cb) => on('cctv-wstate', cb),  // {i, state, msg}
   onWall: (cb) => on('cctv-wall', cb),      // {on, page, pages, cams, labels, cities}
   onNote: (cb) => on('cctv-note', cb),      // {msg, busy, err}: kabar proses (mis. memindai portal kota)

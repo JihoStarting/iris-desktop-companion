@@ -476,8 +476,10 @@ function buildWall(p) {
     tg.className = 'tg'; tg.textContent = 'CAM-' + pad(p.page * 12 + i + 1) + (cit[i] ? ' · ' + cit[i].toUpperCase() : '');
     tm.className = 'tm'; tm.textContent = 'menyambung…';
     for (const k of ['a', 'b', 'c', 'd']) { const e = document.createElement('i'); e.className = 'k ' + k; d.appendChild(e); }
-    d.append(c, tg, nm, tm); d.onclick = () => cctv.select(name); wallEl.appendChild(d);
-    return { d, c, g: c.getContext('2d'), tm, fpsEl: f, pending: null, busy: false, live: false, n: 0, last: 0, prev: null, dead: false };
+    d.append(c, tg, nm, tm); wallEl.appendChild(d);
+    const t = { d, c, g: c.getContext('2d'), tm, fpsEl: f, b, tg, tag: 'CAM-' + pad(p.page * 12 + i + 1), name, pending: null, busy: false, live: false, n: 0, last: 0, prev: null, dead: false };
+    d.onclick = () => cctv.select(t.name);   // t.name berubah kalau kamera diganti
+    return t;
   });
   applyGrid(); $('pg').textContent = (p.page + 1) + '/' + p.pages;
   $('stt').textContent = 'DINDING ' + wallCams.length; $('dot').className = 'live'; $('live').style.display = 'none'; setMsg('');
@@ -498,7 +500,16 @@ async function drawTile(t) {
 function updCount() { const on = tiles.filter((t) => t.live).length; if (wallOn) $('stt').textContent = 'ONLINE ' + on + '/' + tiles.length; }
 cctv.onWall((p) => { wallPages = (p && p.pages) || 1; buildWall(p); });
 cctv.onWFrame((p) => { const t = p && tiles[p.i]; if (!t) return; t.pending = p.b; if (!t.busy) drawTile(t); });
-cctv.onWState((p) => { const t = p && tiles[p.i]; if (!t) return; t.d.className = 'tile ' + p.state; t.live = p.state === 'live'; t.dead = p.state === 'fatal'; if (t.dead) applyGrid(); if (p.state !== 'live') t.tm.textContent = p.state === 'connecting' ? 'menyambung…' : (p.msg || p.state); updCount(); });
+cctv.onWState((p) => { const t = p && tiles[p.i]; if (!t) return; t.d.className = 'tile ' + p.state; t.live = p.state === 'live'; const was = t.dead; t.dead = p.state === 'fatal'; if (t.dead !== was) applyGrid(); if (p.state !== 'live') t.tm.textContent = p.state === 'connecting' ? 'menyambung…' : (p.msg || p.state); updCount(); });
+cctv.onWSwap((p) => {   // dinding pintar: kamera mati diganti cadangan
+  const t = p && tiles[p.i]; if (!t) return;
+  t.name = p.name; wallCams[p.i] = p.name; t.live = false; t.dead = false; t.prev = null; t.pending = null;
+  t.d.className = 'tile connecting'; t.d.title = p.label + (p.city ? ' · ' + p.city : ''); t.b.textContent = p.label;
+  t.tg.textContent = t.tag + (p.city ? ' · ' + p.city.toUpperCase() : ''); t.tm.textContent = 'diganti, menyambung…';
+  t.g.clearRect(0, 0, t.c.width, t.c.height);
+  if (typeof wallIds !== 'undefined' && wallIds && p.id) wallIds[p.i] = p.id;
+  applyGrid(); updCount(); toast(p.from + ' mati, diganti ' + p.label);
+});
 $('bWall').onclick = () => cctv.wall(!wallOn, 0);
 $('bPrev').onclick = () => cctv.wall(true, -1);
 $('bNext').onclick = () => cctv.wall(true, 1);

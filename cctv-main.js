@@ -550,7 +550,9 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
   // ---------- dinding kamera (God Eye) ----------
   // Sampai 12 kamera sekaligus per halaman, masing-masing satu proses ffmpeg berkualitas rendah (3 fps, lebar 400). Klik petak = layar penuh kamera itu.
   const WALL_Q = { fps: 8, w: 480, q: 8 }, WALL_PER = 12;
-  let wallWanted = false, wallPage = 0, wallTiles = [], wallGen = 0, wallDog = null, wallSubset = null;   // wallSubset = daftar nama kamera dinding dari peta (null = semua)
+  let wallWanted = false, wallPage = 0, wallTiles = [], wallGen = 0, wallDog = null, wallSubset = null;
+  const wallDead = new Map();   // nama kamera (huruf kecil) -> waktu menyerah: tidak dipilih jadi cadangan selama 5 menit
+  const SLOW_RETRY = 60000, MAX_SWAP = 5;   // wallSubset = daftar nama kamera dinding dari peta (null = semua)
   const wallNames = () => (wallSubset ? wallSubset.filter((n) => find(n)) : all().map((c) => c.name));
   function wallKill() {
     wallGen++;
@@ -559,6 +561,27 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     wallTiles = [];
   }
   function wallOff() { wallSubset = null; if (!wallWanted && !wallTiles.length) return; wallWanted = false; wallKill(); sendWin('cctv-wall', { on: false }); }
+  // ---- dinding pintar: petak yang menyerah diganti kamera cadangan (kota sama lebih dulu); tanpa cadangan, dicoba lagi tiap menit ----
+  function wallSpare(cam) {
+    const used = new Set(wallTiles.map((x) => x.cam && x.cam.name.toLowerCase())), now = Date.now();
+    const pool = wallNames().map((n) => find(n)).filter((c) => c && !used.has(c.name.toLowerCase()) && !(wallDead.get(c.name.toLowerCase()) > now - 5 * 60000));
+    return pool.find((c) => cam.city && c.city === cam.city) || pool[0] || null;
+  }
+  function tileGiveUp(i, my, msg) {
+    if (my !== wallGen) return;
+    const t = wallTiles[i]; if (!t || !t.cam) return;
+    if (t.noswap) { sendWin('cctv-wstate', { i, state: 'fatal', msg }); return; }   // ffmpeg tidak ada: mengganti kamera tidak menolong
+    wallDead.set(t.cam.name.toLowerCase(), Date.now());
+    const sp = t.swaps < MAX_SWAP ? wallSpare(t.cam) : null;
+    if (sp) {
+      const from = t.cam; t.swaps++; t.cam = sp; t.retry = 0; t.frames = 0; t.err = ''; t.auth = false;
+      sendWin('cctv-wswap', { i, name: sp.name, label: sp.label || sp.name, city: sp.city || '', id: sp.id || '', from: from.label || from.name });
+      t.timer = setTimeout(() => wallSpawn(i, sp, my), 300);
+      return;
+    }
+    sendWin('cctv-wstate', { i, state: 'fatal', msg });
+    if (!t.auth) t.timer = setTimeout(() => { if (my === wallGen && wallTiles[i] === t) { t.retry = 4; wallSpawn(i, t.cam, my); } }, SLOW_RETRY);   // sambung ulang otomatis; login ditolak tidak diulang (bisa mengunci akun)
+  }
   function wallSpawn(i, cam, my, source) {
     if (my !== wallGen) return;
     const t = wallTiles[i]; if (!t) return;
@@ -567,14 +590,15 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
       onDemand(cam.url, cam.ref, true).then((src) => wallSpawn(i, cam, my, src)).catch((e) => {
         if (my !== wallGen) return;
         t.retry++;
-        sendWin('cctv-wstate', { i, state: t.retry > 6 ? 'fatal' : 'error', msg: why(e) });
-        if (t.retry <= 6) t.timer = setTimeout(() => wallSpawn(i, cam, my), Math.min(12000, 1000 * t.retry));
+        if (t.retry > 6) { tileGiveUp(i, my, why(e)); return; }
+        sendWin('cctv-wstate', { i, state: 'error', msg: why(e) });
+        t.timer = setTimeout(() => wallSpawn(i, cam, my), Math.min(12000, 1000 * t.retry));
       });
       return;
     }
     let p;
     try { p = spawn(ffmpegPath(), core.buildArgs(source || cam.url, WALL_Q, t.retry >= 2, cam.ref), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
-    catch { sendWin('cctv-wstate', { i, state: 'fatal', msg: 'ffmpeg tidak bisa dijalankan' }); return; }
+    catch { t.noswap = true; sendWin('cctv-wstate', { i, state: 'fatal', msg: 'ffmpeg tidak bisa dijalankan' }); return; }
     keepAlive(p, cam);
     t.proc = p; t.err = ''; t.last = 0; t.start = Date.now(); t.frames = 0;
     sendWin('cctv-wstate', { i, state: 'connecting' });
@@ -588,13 +612,13 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     const again = (msg) => {
       if (my !== wallGen) return;
       t.proc = null; t.retry++;
-      if (t.retry > 6) { sendWin('cctv-wstate', { i, state: 'fatal', msg }); return; }
+      if (t.retry > 6) { tileGiveUp(i, my, msg); return; }
       sendWin('cctv-wstate', { i, state: 'error', msg });
       t.timer = setTimeout(() => wallSpawn(i, cam, my), Math.min(12000, 1000 * t.retry));
     };
-    p.on('error', (e) => { if (e && e.code === 'ENOENT') { t.retry = 99; again('ffmpeg tidak ditemukan'); } else again('ffmpeg gagal'); });
+    p.on('error', (e) => { if (e && e.code === 'ENOENT') { t.retry = 99; t.noswap = true; again('ffmpeg tidak ditemukan'); } else again('ffmpeg gagal'); });
     p.on('exit', () => {
-      if (core.isAuthError(t.err)) t.retry = 99;   // jangan coba ulang: kamera bisa mengunci akun
+      if (core.isAuthError(t.err)) { t.retry = 99; t.auth = true; }   // jangan coba ulang: kamera bisa mengunci akun
       else if (core.STALE.test(t.err) && cam.ref && my === wallGen && !core.isOnDemand(cam.url)) staleRefresh(cam);   // alamat kedaluwarsa: ambil ulang dari portalnya
       again(core.explainError(t.err) || 'terputus');
     });
@@ -605,7 +629,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     const names = wallNames(), pages = Math.max(1, Math.ceil(names.length / WALL_PER));
     wallPage = Math.max(0, Math.min(wallPage, pages - 1));
     const slice = names.slice(wallPage * WALL_PER, (wallPage + 1) * WALL_PER), my = wallGen;
-    wallTiles = slice.map((n) => ({ cam: find(n), retry: 0, proc: null, timer: null, last: 0, start: 0, frames: 0, err: '' }));
+    wallTiles = slice.map((n) => ({ cam: find(n), retry: 0, proc: null, timer: null, last: 0, start: 0, frames: 0, err: '', swaps: 0, auth: false, noswap: false }));
     sendCams();
     sendWin('cctv-wall', { on: true, page: wallPage, pages, cams: slice, labels: slice.map((n) => { const c = find(n); return (c && c.label) || n; }), cities: slice.map((n) => { const c = find(n); return (c && c.city) || ''; }) });
     wallTiles.forEach((t, i) => { if (t.cam) t.timer = setTimeout(() => wallSpawn(i, t.cam, my), i * 120); });   // jeda 120 ms: CPU tidak melonjak sekaligus
