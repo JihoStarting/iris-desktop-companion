@@ -87,3 +87,9 @@ vv-engine.bak-*/
 rea-reports/
 node_modules/
 ~/
+.env
+.venv/
+node_modules/
+__pycache__/
+models/
+vv-engine.bak-*/

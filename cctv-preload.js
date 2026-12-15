@@ -37,6 +37,8 @@ contextBridge.exposeInMainWorld('cctv', {
   top: (v) => ipcRenderer.send('cctv-top', !!v),
   fullscreen: () => ipcRenderer.send('cctv-fs'),
   esc: () => ipcRenderer.send('cctv-esc'),
+  kenali: (img) => ipcRenderer.invoke('cctv-kenali', String(img || '').slice(0, 400000)),   // foto potongan kendaraan -> {ok, jenis, merek, warna} atau {ok:false, msg}
+  clip: () => ipcRenderer.invoke('cctv-clip'),   // simpan 5 menit terakhir ke Downloads: {ok, name, sec}
   snap: () => ipcRenderer.invoke('cctv-snap'),
   det: () => ipcRenderer.invoke('cctv-det'),   // berkas deteksi kendaraan: {ok, msg, ort, wasm, model: Uint8Array, name, size}
 });

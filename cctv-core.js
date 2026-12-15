@@ -13,9 +13,10 @@ const STALE = /\b(?:403|404|410)\b|Invalid data|End of file|Server returned 4/i;
 
 // kualitas: fps = bingkai per detik, w = lebar maksimum (px), q = kualitas JPEG ffmpeg (2 terbaik .. 31 terburuk)
 const QUALITY = {
-  hemat: { fps: 4, w: 480, q: 9 },
-  normal: { fps: 6, w: 800, q: 6 },
-  tajam: { fps: 10, w: 1280, q: 4 },
+  hemat: { fps: 6, w: 480, q: 9 },
+  normal: { fps: 12, w: 960, q: 5 },
+  tajam: { fps: 15, w: 1280, q: 4 },
+  mulus: { fps: 25, w: 960, q: 6 },
 };
 
 // 401 sebagai bilangan utuh: potongan token / ID di dalam alamat (mis. .../a4012b/...) tidak boleh dianggap login ditolak
@@ -49,16 +50,16 @@ function buildArgs(url, quality, slow, ref) {
   const a = ['-hide_banner', '-loglevel', 'error', '-nostdin',
     // daftar putih protokol: alamat (atau playlist di dalamnya) tidak boleh menyuruh ffmpeg membaca berkas lokal
     '-protocol_whitelist', rtsp ? 'rtsp,rtsps,rtp,udp,tcp,tls,crypto' : 'http,https,tcp,tls,crypto',
-    '-fflags', 'nobuffer', '-flags', 'low_delay', '-probesize', slow ? '1000000' : '500000', '-analyzeduration', slow ? '2000000' : '500000'];
+    '-fflags', 'nobuffer', '-flags', 'low_delay', '-probesize', slow ? '1000000' : '300000', '-analyzeduration', slow ? '2000000' : '300000'];
   if (rtsp) a.push('-rtsp_transport', 'tcp');
   else {   // portal publik sering menolak ffmpeg polos: sama-kan dengan browser (User-Agent, Referer, Origin), sambung ulang sendiri bila putus
     a.push('-user_agent', UA, '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '4', '-rw_timeout', '15000000');
-    if (/\.m3u8(?:$|[?#])/i.test(url)) a.push('-allowed_extensions', 'ALL');   // segmen HLS bernama .jpg / .css / tanpa ekstensi lazim di portal pemda
+    if (/\.m3u8(?:$|[?#])/i.test(url)) a.push('-allowed_extensions', 'ALL', '-live_start_index', '-1');   // -1 = mulai dari segmen terbaru: gambar pertama muncul lebih cepat   // segmen HLS bernama .jpg / .css / tanpa ekstensi lazim di portal pemda
     if (slow && /^https:/i.test(url)) a.push('-tls_verify', '0');   // percobaan ke-3: sertifikat pemda kedaluwarsa tidak menghalangi (hanya siaran publik)
     if (ref) { a.push('-referer', ref); try { a.push('-headers', 'Origin: ' + new URL(ref).origin + '\r\n'); } catch { /* abaikan */ } }
   }
   a.push('-i', url, '-an', '-sn', '-dn',
-    '-vf', 'fps=' + q.fps + ',scale=min(' + q.w + '\\,iw):-2',
+    '-vf', 'fps=' + q.fps + ',scale=min(' + q.w + '\\,iw):-2:flags=fast_bilinear',
     '-pix_fmt', 'yuvj420p', '-q:v', String(q.q), '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1');
   return a;
 }
