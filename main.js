@@ -151,9 +151,15 @@ function webSessionFor(part) {
   }
   return ss;
 }
+// Tulis ke berkas sementara lalu ganti nama, supaya berkas lama tidak terpotong bila proses mati di tengah penulisan.
+function writeAtomic(file, data) {
+  const tmp = file + '.' + process.pid + '.tmp';
+  try { fs.writeFileSync(tmp, data, 'utf8'); fs.renameSync(tmp, file); }
+  catch (e) { try { fs.unlinkSync(tmp); } catch { /* abaikan */ } throw e; }
+}
 function saveAccounts(list) {
   const akun = list.map((a) => (a ? Object.assign({ nama: a.nama, link: a.link || null }, a.partisi !== 'persist:' + a.nama ? { partisi: a.partisi } : {}) : null));
-  fs.writeFileSync(ACCOUNTS_FILE(), JSON.stringify({ akun }, null, 2));
+  writeAtomic(ACCOUNTS_FILE(), JSON.stringify({ akun }, null, 2));
 }
 function loadAccounts() {
   let j;
@@ -161,7 +167,7 @@ function loadAccounts() {
   catch (e) {
     if (e && e.code === 'ENOENT') {
       j = JSON.parse(JSON.stringify(ACCT_DEFAULT));
-      try { fs.writeFileSync(ACCOUNTS_FILE(), JSON.stringify(j, null, 2)); console.log('Akun mini-browser dibuat di ' + ACCOUNTS_FILE()); } catch { /* abaikan */ }
+      try { writeAtomic(ACCOUNTS_FILE(), JSON.stringify(j, null, 2)); console.log('Akun mini-browser dibuat di ' + ACCOUNTS_FILE()); } catch { /* abaikan */ }
     } else return { error: 'iris-accounts.json rusak (' + ACCOUNTS_FILE() + '): ' + (e && e.message) };
   }
   const out = [];

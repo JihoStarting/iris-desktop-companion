@@ -272,7 +272,7 @@ print('MISSING:' + ','.join(missing))
     try { $out = ($pyCode | & $venvPy - $req 2>&1 | Out-String).Trim() } catch { $out = '' }
     if ($out -match 'MISSING:(.*)$') {
       $m = $Matches[1].Trim()
-      $optionalPkgs = @('faster-whisper')   # hanya untuk mic/STT (v14); tanpa ini sisanya tetap jalan
+      $optionalPkgs = @('faster-whisper', 'pypdf', 'python-docx', 'openpyxl', 'reportlab', 'winocr')   # opsional (lihat komentar requirements.txt): mic/STT, dokumen, OCR Jepang; tanpa ini sisanya tetap jalan
       $miss = @($m -split ',' | Where-Object { $_ -ne '' })
       $hard = @($miss | Where-Object { $optionalPkgs -notcontains $_ })
       $soft = @($miss | Where-Object { $optionalPkgs -contains $_ })
@@ -283,6 +283,17 @@ print('MISSING:' + ','.join(missing))
       Say 'WARN' 'Tidak bisa memeriksa paket requirements.txt' ($out.Substring(0, [Math]::Min(120, $out.Length)))
     }
   }
+}
+
+# requirements.lock.txt yang lebih tua dari requirements.txt: update server.py lewat lock hanya memasang paket yang ADA di lock.
+$lockF = Join-Path $Proyek 'requirements.lock.txt'
+if ((Test-Path -LiteralPath $req) -and (Test-Path -LiteralPath $lockF)) {
+  $nm = { param($f, $pat) @(Get-Content -LiteralPath $f -ErrorAction SilentlyContinue | ForEach-Object { $m = [regex]::Match(([string]$_).Trim(), $pat); if ($m.Success) { $m.Groups[1].Value.ToLower().Replace('_', '-').Replace('.', '-') } } | Select-Object -Unique) }
+  $inReq = & $nm $req '^([A-Za-z0-9][A-Za-z0-9_.\-]*)'
+  $inLock = & $nm $lockF '^([A-Za-z0-9][A-Za-z0-9_.\-]*)=='
+  $tanpaLock = @($inReq | Where-Object { $inLock -notcontains $_ })
+  if ($tanpaLock.Count -gt 0) { Say 'WARN' ('requirements.lock.txt tidak memuat: ' + ($tanpaLock -join ', ') + ' (lock lebih tua dari requirements.txt)') 'Update server.py lewat lock tidak memasang / menaikkan paket itu. Buat ulang lock: uv pip compile requirements.txt --universal --generate-hashes --python-version 3.10 -o requirements.lock.txt' }
+  else { Say 'OK' 'requirements.lock.txt memuat semua paket di requirements.txt' }
 }
 
 # ---------------------------------------------------------------- 3. node
@@ -307,6 +318,41 @@ if ($el) {
 }
 
 # ---------------------------------------------------------------- 4. .env
+Head '3b. Alat opsional (ffmpeg, Tesseract)'
+# Keduanya tidak wajib: tanpa ffmpeg, CCTV dan cadangan frame video mati; tanpa Tesseract, OCR memakai winocr saja.
+$ffCand = @()
+if ($env:IRIS_FFMPEG) { $ffCand += $env:IRIS_FFMPEG }
+$ffCand += @((Join-Path $Proyek 'ffmpeg.exe'), (Join-Path $Proyek 'bin\ffmpeg.exe'), (Join-Path $Proyek 'ffmpeg\bin\ffmpeg.exe'))
+$ffCmd = Get-Command ffmpeg -ErrorAction SilentlyContinue
+if ($ffCmd) { $ffCand += $ffCmd.Source }
+$ffExe = $null
+foreach ($c in $ffCand) { if ($c -and (Test-Path -LiteralPath $c)) { $ffExe = $c; break } }
+if ($ffExe) {
+  $ffv = ''
+  try { $ffv = (((& $ffExe -version 2>&1) | Select-Object -First 1) | Out-String).Trim() } catch { $ffv = '' }
+  if ($ffv.Length -gt 90) { $ffv = $ffv.Substring(0, 90) }
+  Say 'OK' ('ffmpeg ada: ' + $ffExe + $(if ($ffv) { ' (' + $ffv + ')' } else { '' }))
+} else {
+  Say 'WARN' 'ffmpeg tidak ditemukan' 'Dipakai CCTV dan cadangan frame video. Taruh ffmpeg.exe di folder proyek, atau tambahkan ke PATH, atau atur variabel IRIS_FFMPEG.'
+}
+$tsCand = @((Join-Path $env:ProgramFiles 'Tesseract-OCR\tesseract.exe'))
+if (${env:ProgramFiles(x86)}) { $tsCand += (Join-Path ${env:ProgramFiles(x86)} 'Tesseract-OCR\tesseract.exe') }
+$tsCmd = Get-Command tesseract -ErrorAction SilentlyContinue
+if ($tsCmd) { $tsCand += $tsCmd.Source }
+$tsExe = $null
+foreach ($c in $tsCand) { if ($c -and (Test-Path -LiteralPath $c)) { $tsExe = $c; break } }
+if ($tsExe) { Say 'OK' ('Tesseract ada: ' + $tsExe) }
+else { Say 'INFO' 'Tesseract tidak ditemukan' 'Hanya cadangan OCR (utama: winocr bawaan Windows). Abaikan kalau terjemah gambar dan dokumen sudah jalan.' }
+
+# Berkas deteksi kendaraan CCTV (opsional): dibuat oleh `node cctv-alat.js siapkan`; versinya dikunci (onnxruntime-web 1.16.3, YOLOX 0.1.1rc0).
+$mdl = Join-Path $Proyek 'models'
+if (Test-Path -LiteralPath (Join-Path $Proyek 'cctv-main.js')) {
+  $adaOrt = (Test-Path -LiteralPath (Join-Path $mdl 'ort.min.js')) -and (Test-Path -LiteralPath (Join-Path $mdl 'ort-wasm-simd.wasm'))
+  $adaMdl = @(Get-ChildItem -LiteralPath $mdl -Filter 'yolox_*.onnx' -File -ErrorAction SilentlyContinue).Count -gt 0
+  if ($adaOrt -and $adaMdl) { Say 'OK' 'Berkas deteksi kendaraan CCTV lengkap (models\)' }
+  else { Say 'INFO' 'Berkas deteksi kendaraan CCTV belum ada (opsional)' 'Di folder proyek: node cctv-alat.js siapkan tiny   (lalu tombol O di jendela CCTV)' }
+}
+
 Head '4. Konfigurasi (.env)'
 $homeEnv = Join-Path $HOME '.env'
 $localEnv = Join-Path $Proyek '.env'

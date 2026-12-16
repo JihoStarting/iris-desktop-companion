@@ -423,7 +423,7 @@ _ap_BAD_ATTRS = {
     "f_globals", "f_locals", "f_builtins", "gi_frame", "gi_code", "cr_frame", "tb_frame", "func_globals", "settrace",
     "setprofile", "stdin", "LZMAFile", "BZ2File",
     # v113: pintu keluar proses / lingkungan yang belum tercakup daftar di atas
-    "execvp", "execve", "execvpe", "execlp", "execle", "execlpe", "execv", "execl", "posix_spawn", "posix_spawnp", "fork", "forkpty",
+    "execvp", "execve", "execvpe", "execlp", "execle", "execlpe", "posix_spawn", "posix_spawnp", "fork", "forkpty",
     "kill", "killpg", "putenv", "unsetenv", "chdir", "fchdir", "utime", "startfile", "Popen", "run", "call", "check_call", "check_output",
     # v112: string.Formatter().get_field("0." + "_" + "_class_" + "_") dan str.format dengan pola dirangkai saat jalan melewati larangan "__" dan membuka akses dunder
     "format", "format_map", "Formatter", "vformat", "get_field", "get_value",
@@ -3435,7 +3435,7 @@ _ATTACH_DENY_NAMES = {"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "authorized_
                       ".git-credentials", ".pgpass", ".my.cnf", ".bash_history", ".zsh_history", ".psql_history", ".python_history",
                       "local state", "wallet.dat",
                       # v116: konfigurasi / rahasia umum yang tidak berekstensi kunci
-                      ".gitconfig", ".git-credentials", ".dockercfg", ".htpasswd", ".vault-token", "kubeconfig", "rclone.conf", "master.key",
+                      ".gitconfig", ".dockercfg", ".htpasswd", ".vault-token", "kubeconfig", "rclone.conf", "master.key",
                       "secrets.json", "secrets.yml", "secrets.yaml", "secret.json", "credentials.json", "client_secret.json", "token.json",
                       "service-account.json", "terraform.tfstate", "terraform.tfvars", "appsettings.secrets.json"}   # v112; v114: kredensial git / DB, riwayat shell, kunci enkripsi profil Chromium, dompet
 # v114: ekstensi kunci / keystore. ".key" sengaja TIDAK ikut (berkas Keynote juga memakainya); kunci privat ".key" biasanya hidup di folder yang sudah diblokir.

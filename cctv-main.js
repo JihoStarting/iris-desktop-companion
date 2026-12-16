@@ -113,6 +113,20 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
 
   // ---------- penyimpanan ----------
   const cfgFile = () => path.join(app.getPath('userData'), 'cctv.json');
+  // Tulis ke berkas sementara lalu ganti nama, supaya berkas lama tidak terpotong bila proses mati di tengah penulisan.
+  function writeAtomic(file, data) {
+    const tmp = file + '.' + process.pid + '.tmp';
+    try { fs.writeFileSync(tmp, data, 'utf8'); fs.renameSync(tmp, file); }
+    catch (e) { try { fs.unlinkSync(tmp); } catch { /* abaikan */ } throw e; }
+  }
+  // Berkas JSON yang rusak disalin dulu (.rusak) sebelum sempat tertimpa data kosong.
+  function keepBroken(file) {
+    try { JSON.parse(fs.readFileSync(file, 'utf8')); }
+    catch (e) {
+      if (!(e instanceof SyntaxError)) return;
+      try { fs.copyFileSync(file, file + '.' + Date.now() + '.rusak'); console.warn('JSON rusak, disalin ke .rusak:', file); } catch { /* abaikan */ }
+    }
+  }
   const canEnc = () => { try { return !!(safeStorage && safeStorage.isEncryptionAvailable()); } catch { return false; } };
   function load() {
     if (loaded) return; loaded = true;
@@ -139,13 +153,13 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
           if (core.parseCamUrl(url).ok) cfg.cams.push({ name: c.name, url });
         }
       }
-    } catch { /* belum ada berkas */ }
+    } catch { keepBroken(cfgFile()); /* belum ada berkas, atau rusak */ }
     if (canEnc() && cfg.cams.length) save();   // ubah sandi teks polos (kalau ada) jadi terenkripsi
   }
   function save() {
     try {
       const cams = cfg.cams.map((c) => { if (canEnc()) { try { return { name: c.name, enc: safeStorage.encryptString(c.url).toString('base64') }; } catch { /* jatuh ke teks polos */ } } return { name: c.name, url: c.url }; });
-      fs.writeFileSync(cfgFile(), JSON.stringify({ cams, ffmpeg: cfg.ffmpeg, quality: cfg.quality, last: cfg.last, sources: cfg.sources, portals: cfg.portals, lastCity: cfg.lastCity, pos: cfg.pos, marks: cfg.marks, favs: cfg.favs, mprefs: cfg.mprefs }, null, 2), 'utf8');
+      writeAtomic(cfgFile(), JSON.stringify({ cams, ffmpeg: cfg.ffmpeg, quality: cfg.quality, last: cfg.last, sources: cfg.sources, portals: cfg.portals, lastCity: cfg.lastCity, pos: cfg.pos, marks: cfg.marks, favs: cfg.favs, mprefs: cfg.mprefs }, null, 2));
     } catch (e) { console.warn('cctv.json gagal ditulis:', e && e.message); }
   }
   function cleanMark(m) {
@@ -392,6 +406,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
   }
   function addToUserCatalog(items, city, replaceRef) {
     const f = path.join(app.getPath('userData'), 'cctv-katalog.json');
+    keepBroken(f);
     const o = readJson(f), arr0 = Array.isArray(o) ? o : (o && Array.isArray(o.cameras) ? o.cameras : []);
     const same = (x) => !!x && Array.isArray(x.tags) && x.tags.includes('impor') && x.ref === replaceRef;
     const arr = replaceRef && items.length >= arr0.filter(same).length * 0.6 ? arr0.filter((x) => !same(x)) : arr0;   // hasil pemindaian utuh = ganti yang lama; sebagian saja = gabungkan (jangan menghapus gara-gara gangguan sesaat)
@@ -401,7 +416,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
       if (old) { if (Array.isArray(old.tags) && old.tags.includes('impor')) { old.name = e.name; old.city = e.city || city; old.ref = e.ref || old.ref; if (Number.isFinite(e.lat) && Number.isFinite(e.lng)) { old.lat = e.lat; old.lng = e.lng; } } continue; }   // sudah ada: hasil impor lama diperbarui (nama yang lebih baik), entri tulisan tangan tidak disentuh
       const o = { name: e.name, city: e.city || city, url: e.url, ref: e.ref || undefined, lat: Number.isFinite(e.lat) ? e.lat : undefined, lng: Number.isFinite(e.lng) ? e.lng : undefined, tags: ['impor'] }; arr.push(o); byUrl.set(e.url, o); n++;
     }
-    try { fs.writeFileSync(f, JSON.stringify({ cameras: arr }, null, 2), 'utf8'); } catch (err) { throw new Error('katalog gagal ditulis: ' + String((err && err.message) || err).slice(0, 80)); }
+    try { writeAtomic(f, JSON.stringify({ cameras: arr }, null, 2)); } catch (err) { throw new Error('katalog gagal ditulis: ' + String((err && err.message) || err).slice(0, 80)); }
     catLoaded = false;
     return n;
   }
@@ -1302,7 +1317,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
         c.label = label;
         const f = path.join(app.getPath('userData'), 'cctv-katalog.json'), o = readJson(f), arr = Array.isArray(o) ? o : (o && Array.isArray(o.cameras) ? o.cameras : null);
         let saved = false;
-        if (arr) { const ent = arr.find((x) => x && x.url === c.url); if (ent) { ent.name = label; try { fs.writeFileSync(f, JSON.stringify({ cameras: arr }, null, 2), 'utf8'); saved = true; catLoaded = false; } catch { /* abaikan */ } } }
+        if (arr) { const ent = arr.find((x) => x && x.url === c.url); if (ent) { ent.name = label; try { writeAtomic(f, JSON.stringify({ cameras: arr }, null, 2)); saved = true; catLoaded = false; } catch { /* abaikan */ } } }
         sendCams();
         if (wallWanted) wallRun();
         return { ok: true, msg: 'Kamera diganti nama menjadi \"' + label + '\"' + (saved ? ' (tersimpan di katalog).' : ' (hanya untuk sesi ini; kamera ini tidak ada di katalog impor).') };
@@ -1401,7 +1416,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
           const gone = (x) => !!x && (clear ? Array.isArray(x.tags) && x.tags.includes('impor') : toks.every((t) => hit(x.city || '', t)) || toks.every((t) => hit(x.name || '', t)));
           const keep = arr.filter((x) => !gone(x)), removed = arr.filter(gone), urls = new Set(removed.map((x) => x.url));
           if (!removed.length) return { ok: false, msg: 'Tidak ada kamera katalog yang cocok dengan \"' + arg.slice(0, 30) + '\".' };
-          try { fs.writeFileSync(f, JSON.stringify({ cameras: keep }, null, 2), 'utf8'); } catch (err) { return { ok: false, msg: 'Katalog gagal ditulis: ' + String((err && err.message) || err).slice(0, 80) }; }
+          try { writeAtomic(f, JSON.stringify({ cameras: keep }, null, 2)); } catch (err) { return { ok: false, msg: 'Katalog gagal ditulis: ' + String((err && err.message) || err).slice(0, 80) }; }
           catLoaded = false; tmp = tmp.filter((c) => !urls.has(c.url));
           if (cur && !find(cur)) cur = (all()[0] || {}).name || '';
           sendCams();

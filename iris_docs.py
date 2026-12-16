@@ -43,7 +43,6 @@ from __future__ import annotations
 import io
 import os
 import re
-import struct
 import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -1244,7 +1243,7 @@ def make_letter_pdf(jenis: str, f: dict) -> bytes:
     T = LETTER_TYPES[jenis]
     base = dict(fontName="Times-Roman", fontSize=12, leading=15, spaceAfter=0)
     P = lambda name, **k: ParagraphStyle(name, **{**base, **k})
-    s_n, s_c, s_r = P("n"), P("c", alignment=TA_CENTER), P("r", alignment=TA_RIGHT)
+    s_n, s_r = P("n"), P("r", alignment=TA_RIGHT)
     s_j = P("j", alignment=TA_JUSTIFY, firstLineIndent=35.4, leading=17, spaceAfter=6)
     s_small = P("s", fontSize=10, leading=12)
     flow = []
@@ -2225,7 +2224,7 @@ def read_sheets(blob: bytes, ext: str, label: str = "") -> list:
             wb = openpyxl.load_workbook(io.BytesIO(blob), read_only=True, data_only=True)
         except Exception as e:   # noqa: BLE001
             raise DocError("bad_file", "%s: .xlsx tidak bisa dibaca (%s)." % (label or "Berkas", type(e).__name__))
-        sheets, cells, empty_formula = [], 0, 0
+        sheets, cells = [], 0
         try:
             for ws in wb.worksheets:
                 rows = []

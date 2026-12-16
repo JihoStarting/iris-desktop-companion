@@ -133,6 +133,8 @@ Semua pengaturan dibaca dari file `.env` (di folder proyek atau di folder user W
 | `IRIS_TL_VOICE=0` | Iris tidak bicara saat terjemah layar |
 | `FUNFACT_VERIFY` | `0` mematikan verifikasi kedua fun fact buatan model (bawaan `1`; verifikasi yang timeout atau galat tetap memakai fakta) |
 | `FUNFACT_TIMEOUT` | Batas total waktu pembuatan fun fact (detik, maksimal 48) |
+| `FUNFACT_MODEL` | Model atau combo 9Router khusus fun fact, untuk memakai yang lebih cepat (kosong = `NINEROUTER_MODEL`) |
+| `IRIS_FFMPEG` | Path lengkap ke `ffmpeg.exe` untuk jendela CCTV. Path di pengaturan CCTV didahulukan; bila keduanya kosong, dicari di folder overlay lalu di `PATH` |
 | `GAME_MODEL` | Model untuk teka-teki buatan model (kosong = `NINEROUTER_MODEL`) |
 | `GAME_AUTOGEN=0` | Matikan pembuatan teka-teki otomatis oleh model |
 | `IRIS_WEB_KEEP` | Jumlah tab `/chrome` yang tetap hidup (1 sampai 10, bawaan 3; yang paling lama tidak dipakai dibuang dulu; 1 = satu akun hidup) |

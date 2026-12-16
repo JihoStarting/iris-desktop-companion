@@ -1,12 +1,14 @@
 <#
-iris-update.ps1 (peluncur v1.3.x) - cek dan pasang update komponen Iris. ASCII saja (aman di Windows PowerShell 5.1). by: KangJiho
+iris-update.ps1 (peluncur v1.4.x) - cek dan pasang update komponen Iris. ASCII saja (aman di Windows PowerShell 5.1). by: KangJiho
 
 Pakai:
   powershell -ExecutionPolicy Bypass -File .\iris-update.ps1 -Aksi cek    -Nama semua -Proyek <jalur>
   powershell -ExecutionPolicy Bypass -File .\iris-update.ps1 -Aksi update -Nama router,hermes -Proyek <jalur>
   powershell -ExecutionPolicy Bypass -File .\iris-update.ps1 -Aksi pulihkan -Nama voicevox -Proyek <jalur>
   powershell -ExecutionPolicy Bypass -File .\iris-update.ps1 -Aksi pulihkan -Nama server   -Proyek <jalur>   (paket Python ke snapshot sebelum update terakhir)
-Nama : semua | wsl | voicevox | router | hermes | server | overlay | apt | launcher   (boleh beberapa, pisah koma)
+  powershell -ExecutionPolicy Bypass -File .\iris-update.ps1 -Aksi pulihkan -Nama overlay  -Proyek <jalur>   (package.json + package-lock.json ke snapshot sebelum update terakhir)
+Nama : semua | wsl | voicevox | router | hermes | server | overlay | overlaymayor | apt | launcher | ffmpeg   (boleh beberapa, pisah koma;
+       ffmpeg hanya dicek; overlaymayor = naik versi MAYOR npm, tidak ikut 'semua', dengan snapshot + pemulihan otomatis)
 Opsi : -Distro Ubuntu  -TungguDetik 90  -TanpaGPU  -Diam (cek tanpa obrolan, hanya baris @@UPD)
        -Seri (cek berurutan; tanpa ini cek banyak komponen berjalan paralel)
        -WslState run|mati (isyarat internal dari mode paralel: status WSL sudah dicek sekali, anak proses tidak mengulang)
@@ -22,11 +24,13 @@ Cara tiap komponen di-update:
              (WAJIB: tanpa checksum update dibatalkan), ekstrak, tukar folder vv-engine (folder lama disimpan sebagai vv-engine.bak-<waktu>, hanya 1 cadangan
              terakhir; -Aksi pulihkan mengembalikannya)
   router   : npm install -g 9router@latest di dalam WSL (npm yang sama dengan yang memasang 9Router)
+             (bila gagal, versi sebelumnya dipasang kembali)
   hermes   : hermes update (bawaan Hermes) di dalam WSL
   server   : bila <Proyek>\requirements.lock.txt ada: pip install --require-hashes --no-deps -r requirements.lock.txt di .venv (versi terkunci,
              hash SHA-256 diperiksa pip; naik versi = buat ulang lock, lihat Check-ServerLock). Tanpa lock: pip install --upgrade -r requirements.txt
              (TANPA verifikasi hash; ada peringatan)
   overlay  : npm update di folder proyek (hanya naik dalam rentang versi package.json)
+             (snapshot package.json + package-lock.json dulu; bila npm gagal, otomatis dikembalikan dengan npm install)
   apt      : apt-get update + upgrade di WSL sebagai root (wsl -u root, tanpa password)
   launcher : unduh IrisLauncher*.exe dari rilis terbaru GitHub, periksa SHA-256 (WAJIB) dan ProductName, tukar exe (yang lama jadi .old);
              launcher menawarkan mulai ulang sesudahnya
@@ -72,7 +76,7 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::S
 
 # Kunci PUBLIK RSA (XML) penandatangan rilis launcher; hasil 'iris-sign.ps1 -Init'. Kosong = update launcher dinonaktifkan.
 $LauncherPubKeyXml = ''
-$Semua = @('voicevox', 'router', 'hermes', 'server', 'overlay', 'apt', 'launcher', 'wsl')
+$Semua = @('voicevox', 'router', 'hermes', 'server', 'overlay', 'apt', 'launcher', 'wsl', 'ffmpeg')   # ffmpeg: hanya dicek (info), tidak dipasang otomatis
 $script:NewVer = @{}
 $SvcScript = Join-Path $PSScriptRoot 'iris-service.ps1'
 $VvUrl = 'http://127.0.0.1:50021/version'
@@ -156,9 +160,59 @@ function Wait-WebAsync($Task, [int]$TimeoutMs = 20000) {
   return ''
 }
 
+# Rilis terbaru dari GitHub dengan cache + ETag di samping update-history.log (folder gh-cache). API tanpa token dibatasi 60 permintaan per jam per IP;
+# permintaan bersyarat yang dijawab 304 tidak menghabiskan jatah itu. Bila GitHub menolak (batas jatah) atau tidak terjangkau, cache yang
+# berumur kurang dari 24 jam dipakai supaya status tidak berubah jadi 'galat'.
 function Get-GhRelease([string]$Repo) {
-  $json = Get-Web ('https://api.github.com/repos/' + $Repo + '/releases/latest')
-  return ($json | ConvertFrom-Json)
+  $url = 'https://api.github.com/repos/' + $Repo + '/releases/latest'
+  $dir = Join-Path (Split-Path $PSScriptRoot -Parent) 'gh-cache'
+  $key = ($Repo -replace '[^A-Za-z0-9._-]', '_')
+  $fj = Join-Path $dir ($key + '.json')
+  $fe = Join-Path $dir ($key + '.etag')
+  $utf8 = New-Object System.Text.UTF8Encoding($false)
+  $etag = ''
+  $cache = ''
+  try {
+    if ((Test-Path -LiteralPath $fj) -and (Test-Path -LiteralPath $fe)) {
+      $etag = ([System.IO.File]::ReadAllText($fe)).Trim()
+      $cache = [System.IO.File]::ReadAllText($fj, $utf8)
+    }
+  } catch { $etag = ''; $cache = '' }
+  $umur = 9999.0
+  try { if (Test-Path -LiteralPath $fj) { $umur = ((Get-Date) - (Get-Item -LiteralPath $fj).LastWriteTime).TotalHours } } catch { }
+  try {
+    $req = [System.Net.HttpWebRequest]::Create($url)
+    $req.UserAgent = 'IrisLauncher-Updater'
+    $req.Accept = 'application/vnd.github+json'
+    $req.Timeout = 20000
+    $req.ReadWriteTimeout = 20000
+    if ($etag -and $cache) { $req.Headers['If-None-Match'] = $etag }
+    $res = $req.GetResponse()
+    $body = ''
+    $et = ''
+    try {
+      $sr = New-Object System.IO.StreamReader($res.GetResponseStream(), [System.Text.Encoding]::UTF8)
+      $body = $sr.ReadToEnd()
+      $et = [string]$res.Headers['ETag']
+    } finally { $res.Close() }
+    try {
+      if ($et) {
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        [System.IO.File]::WriteAllText($fj, $body, $utf8)
+        [System.IO.File]::WriteAllText($fe, $et)
+      }
+    } catch { }
+    return ($body | ConvertFrom-Json)
+  } catch [System.Net.WebException] {
+    $kode = 0
+    if ($_.Exception.Response) { $kode = [int]$_.Exception.Response.StatusCode; $_.Exception.Response.Close() }
+    if ($kode -eq 304 -and $cache) { return ($cache | ConvertFrom-Json) }
+    if ($cache -and $umur -lt 24 -and ($kode -eq 0 -or $kode -eq 403 -or $kode -eq 429 -or $kode -ge 500)) {
+      Say ('  (GitHub tidak bisa dihubungi / jatah habis untuk ' + $Repo + '; memakai data tersimpan ' + [int]$umur + ' jam lalu)')
+      return ($cache | ConvertFrom-Json)
+    }
+    throw
+  }
 }
 
 function Norm-Ver([string]$s) {
@@ -522,6 +576,35 @@ function Check-Apt {
   }
 }
 
+# ffmpeg dipakai CCTV dan cadangan frame video. Hanya info: build resmi dibandingkan dengan rilis GyanD/codexffmpeg (tag = nomor versi);
+# build git / nightly ("N-12345-g...") tidak bisa dibandingkan. Pemasangan manual, jadi bila ada yang baru statusnya 'major' (tidak otomatis).
+function Find-Ffmpeg {
+  $c = @()
+  if ($env:IRIS_FFMPEG) { $c += $env:IRIS_FFMPEG }
+  if ($Proyek) { $c += @((Join-Path $Proyek 'ffmpeg.exe'), (Join-Path $Proyek 'bin\ffmpeg.exe'), (Join-Path $Proyek 'ffmpeg\bin\ffmpeg.exe')) }
+  $g = Get-Command ffmpeg -ErrorAction SilentlyContinue
+  if ($g) { $c += $g.Source }
+  foreach ($p in $c) { if ($p -and (Test-Path -LiteralPath $p)) { return $p } }
+  return $null
+}
+
+function Check-Ffmpeg {
+  $exe = Find-Ffmpeg
+  if (-not $exe) { Emit 'ffmpeg' '' '' 'tidakada' 'Opsional: dipakai CCTV dan cadangan frame video'; return }
+  $first = ''
+  try { $first = ((& $exe -version 2>&1) | Select-Object -First 1 | Out-String).Trim() } catch { }
+  $m = [regex]::Match($first, 'version\s+(\d+\.\d+(\.\d+)?)')
+  if (-not $m.Success) { Emit 'ffmpeg' '' '' 'skip' 'Build git/nightly: versi tidak dibandingkan'; return }
+  $ins = $m.Groups[1].Value
+  $lat = ''
+  try { $r = Get-GhRelease 'GyanD/codexffmpeg'; $lat = ([string]$r.tag_name).TrimStart('v') } catch {
+    Emit 'ffmpeg' $ins '' 'galat' 'Tidak bisa cek versi terbaru (internet?)'; return
+  }
+  $st = Judge $ins $lat
+  if ($st -eq 'update') { Emit 'ffmpeg' $ins $lat 'major' 'Ada versi baru; unduh manual (ffmpeg.exe ke folder proyek atau gyan.dev)'; return }
+  Emit 'ffmpeg' $ins $lat $st ''
+}
+
 function Check-Launcher {
   if (-not $LauncherRepo) { Emit 'launcher' $LauncherVersion '' 'skip' 'Update otomatis launcher dinonaktifkan'; return }
   if (-not $LauncherPubKeyXml) { Emit 'launcher' $LauncherVersion '' 'skip' 'Update launcher nonaktif: kunci publik penandatangan belum diisi (lihat iris-sign.ps1)'; return }
@@ -628,12 +711,16 @@ function Check-ServerLock([string]$Py, [string]$Rq, [string]$Lk) {
   foreach ($k in (Req-Names $Rq).Keys) {
     if ((-not $ins.ContainsKey($k)) -and $pins.ContainsKey($k)) { $beda += ($k + ' belum terpasang') }
   }
+  # Paket di requirements.txt yang tidak ada di lock: tidak pernah dipasang / dinaikkan lewat lock (lock lebih tua dari requirements.txt).
+  $tanpa = @((Req-Names $Rq).Keys | Where-Object { -not $pins.ContainsKey($_) })
+  $cat = ''
+  if ($tanpa.Count -gt 0) { $cat = ' | lock tidak memuat: ' + ((@($tanpa) | Select-Object -First 3) -join ', ') + ' (buat ulang lock)' }
   if ($beda.Count -gt 0) {
     $tampil = ($beda | Select-Object -First 3) -join ', '
     if ($beda.Count -gt 3) { $tampil += ', ...' }
-    Emit 'server' '' '' 'update' ([string]$beda.Count + ' paket beda dari lock: ' + $tampil)
+    Emit 'server' '' '' 'update' ([string]$beda.Count + ' paket beda dari lock: ' + $tampil + $cat)
   } else {
-    Emit 'server' '' '' 'terbaru' 'Sesuai requirements.lock.txt (versi terkunci, berhash)'
+    Emit 'server' '' '' 'terbaru' ('Sesuai requirements.lock.txt (versi terkunci, berhash)' + $cat)
   }
 }
 
@@ -719,11 +806,16 @@ function Check-Overlay {
     $tampil = ($naik | Select-Object -First 3) -join ', '
     if ($naik.Count -gt 3) { $tampil += ', ...' }
     Emit 'overlay' $eIns $eLat 'update' ([string]$naik.Count + ' paket npm: ' + $tampil)
-  } elseif ($mayor.Count -gt 0) {
-    $tampil = ($mayor | Select-Object -First 3) -join ', '
-    Emit 'overlay' '' '' 'major' ('Versi mayor (tidak otomatis, ubah package.json sendiri): ' + $tampil)
   } else {
-    Emit 'overlay' '' '' 'terbaru' 'Semua paket npm terkini'
+    Emit 'overlay' '' '' 'terbaru' 'Semua paket npm sesuai rentang package.json'
+  }
+  # Versi mayor dipisah ke barisnya sendiri ('major' = tidak dihitung sebagai update, tidak tercentang otomatis; dialog mengizinkan memilihnya).
+  if ($mayor.Count -gt 0) {
+    $tampil = ($mayor | Select-Object -First 3) -join ', '
+    if ($mayor.Count -gt 3) { $tampil += ', ...' }
+    Emit 'overlaymayor' '' '' 'major' ([string]$mayor.Count + ' paket: ' + $tampil + ' (bisa mengubah perilaku overlay)')
+  } else {
+    Emit 'overlaymayor' '' '' 'terbaru' 'Tidak ada versi mayor baru'
   }
 }
 
@@ -735,38 +827,71 @@ function Download-File([string]$Url, [string]$Dest, [long]$Size) {
     return
   }
   $tmp = $Dest + '.part'
-  $req = [System.Net.HttpWebRequest]::Create($Url)
-  $req.UserAgent = 'IrisLauncher-Updater'
-  $req.Timeout = 30000
-  $req.ReadWriteTimeout = 60000
-  $res = $req.GetResponse()
-  $len = $res.ContentLength
-  if ($len -le 0) { $len = $Size }
-  $in = $res.GetResponseStream()
-  $out = [System.IO.File]::Create($tmp)
-  $got = 0L
-  try {
-    $buf = New-Object byte[] 1048576
-    $t0 = Get-Date
-    $tl = $t0
-    while (($n = $in.Read($buf, 0, $buf.Length)) -gt 0) {
-      $out.Write($buf, 0, $n)
-      $got += $n
-      if (((Get-Date) - $tl).TotalSeconds -ge 8) {
-        $tl = Get-Date
-        $dt = ($tl - $t0).TotalSeconds
-        if ($dt -lt 1) { $dt = 1 }
-        $pct = 0
-        if ($len -gt 0) { $pct = [int](100 * $got / $len) }
-        Write-Host ('  {0}: {1:N0} MB ({2}%)  {3:N1} MB/dtk' -f $leaf, ($got / 1MB), $pct, (($got / 1MB) / $dt))
+  # Lanjutkan unduhan yang terputus: sisa .part dilanjutkan dengan header Range (hanya bila ukuran akhir diketahui).
+  # Keutuhan tetap dijamin pemeriksaan ukuran di bawah dan SHA-256 oleh pemanggil.
+  $have = 0L
+  if (Test-Path -LiteralPath $tmp) {
+    $have = (Get-Item -LiteralPath $tmp).Length
+    if ($Size -le 0 -or $have -gt $Size) { Remove-Item -LiteralPath $tmp -Force; $have = 0L }
+  }
+  if ($Size -gt 0 -and $have -eq $Size) {
+    Write-Host ('  ' + $leaf + ': sisa unduhan sudah utuh, dipakai')
+  } else {
+    $res = $null
+    for ($coba = 1; $coba -le 2 -and -not $res; $coba++) {
+      $req = [System.Net.HttpWebRequest]::Create($Url)
+      $req.UserAgent = 'IrisLauncher-Updater'
+      $req.Timeout = 30000
+      $req.ReadWriteTimeout = 60000
+      if ($have -gt 0) { $req.AddRange([long]$have) }
+      try {
+        $res = $req.GetResponse()
+      } catch [System.Net.WebException] {
+        $kode = 0
+        if ($_.Exception.Response) { $kode = [int]$_.Exception.Response.StatusCode; $_.Exception.Response.Close() }
+        if ($have -gt 0 -and $kode -eq 416 -and $coba -eq 1) {
+          Write-Host ('  ' + $leaf + ': server menolak melanjutkan; mengulang dari awal')
+          Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+          $have = 0L
+        } else { throw }
       }
     }
-  } finally {
-    $out.Close()
-    $in.Close()
-    $res.Close()
+    $append = ($have -gt 0 -and [int]$res.StatusCode -eq 206)
+    if ($have -gt 0 -and -not $append) { Write-Host ('  ' + $leaf + ': server tidak mendukung melanjutkan; mengulang dari awal') }
+    elseif ($append) { Write-Host ('  ' + $leaf + ': melanjutkan dari ' + [int]($have / 1MB) + ' MB') }
+    $len = $Size
+    if ($len -le 0) { $len = $res.ContentLength }
+    $in = $res.GetResponseStream()
+    if ($append) { $out = New-Object System.IO.FileStream($tmp, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write) }
+    else { $out = [System.IO.File]::Create($tmp) }
+    $got = 0L
+    if ($append) { $got = $have }
+    $baru = 0L
+    try {
+      $buf = New-Object byte[] 1048576
+      $t0 = Get-Date
+      $tl = $t0
+      while (($n = $in.Read($buf, 0, $buf.Length)) -gt 0) {
+        $out.Write($buf, 0, $n)
+        $got += $n
+        $baru += $n
+        if (((Get-Date) - $tl).TotalSeconds -ge 8) {
+          $tl = Get-Date
+          $dt = ($tl - $t0).TotalSeconds
+          if ($dt -lt 1) { $dt = 1 }
+          $pct = 0
+          if ($len -gt 0) { $pct = [int](100 * $got / $len) }
+          Write-Host ('  {0}: {1:N0} MB ({2}%)  {3:N1} MB/dtk' -f $leaf, ($got / 1MB), $pct, (($baru / 1MB) / $dt))
+        }
+      }
+    } finally {
+      $out.Close()
+      $in.Close()
+      $res.Close()
+    }
+    # Sisa .part sengaja dibiarkan bila unduhan terputus / kurang: percobaan berikutnya melanjutkannya.
+    if ($Size -gt 0 -and $got -ne $Size) { throw ('Unduhan ' + $leaf + ' tidak lengkap (' + $got + ' dari ' + $Size + ' byte); jalankan update lagi untuk melanjutkan') }
   }
-  if ($Size -gt 0 -and $got -ne $Size) { throw ('Unduhan ' + $leaf + ' tidak lengkap (' + $got + ' dari ' + $Size + ' byte)') }
   if (Test-Path -LiteralPath $Dest) { Remove-Item -LiteralPath $Dest -Force }
   Move-Item -LiteralPath $tmp -Destination $Dest
   Write-Host ('  selesai: ' + $leaf)
@@ -895,9 +1020,7 @@ function Update-Voice {
       }
     Remove-Item -LiteralPath (Join-Path $Proyek '_update') -Recurse -Force -ErrorAction SilentlyContinue
   }
-  if ($was -or $ok) {
-    if ($was) { [void](Svc 'voicevox' 'nyala') }
-  }
+  if ($was) { [void](Svc 'voicevox' 'nyala') }
   return $ok
 }
 
@@ -905,6 +1028,7 @@ function Update-Router {
   if (-not (Test-WslJalan)) { Write-Host 'GAGAL: WSL mati. Nyalakan WSL dulu (klik chip WSL).'; return $false }
   $was = ((Get-HttpCode $UrlRouter) -gt 0)
   if ($was) { Write-Host 'Mematikan 9Router sebentar...'; [void](Svc 'router' 'mati') }
+  $prev = Get-Ver 'router'   # versi sebelum update, untuk pemulihan bila npm gagal
   Write-Host 'Menjalankan npm install -g 9router@latest di WSL...'
   $r = Invoke-Wsl ($BashPre + "`n" + $BashFind9 + "`n" + $BashRouterUpd) -Live
   if ($r.Code -ne 0 -and (($r.Lines -join "`n") -match 'EACCES|permission denied')) {
@@ -914,6 +1038,11 @@ function Update-Router {
     Write-Host ('  Kalau tetap mau memakai root, jalankan sendiri (sesuaikan jalur npm bila memakai nvm): wsl -d ' + $Distro + ' -u root -- npm install -g 9router@latest')
   }
   $ok = ($r.Code -eq 0)
+  if (-not $ok -and $prev -match '^[0-9][0-9A-Za-z.+-]*$') {
+    Write-Host ('Update gagal; memasang kembali 9router@' + $prev + ' ...')
+    $rb = Invoke-Wsl ($BashPre + "`n" + $BashFind9 + "`n" + 'timeout 900 "$NPM" install -g 9router@' + $prev + ' 2>&1' + "`n" + 'exit $?') -Live
+    if ($rb.Code -eq 0) { Write-Host ('9Router dikembalikan ke ' + $prev + '.') } else { Write-Host ('GAGAL mengembalikan 9Router ke ' + $prev + '. Pasang manual: npm install -g 9router@' + $prev) }
+  }
   if ($was) { Write-Host 'Menyalakan 9Router lagi...'; [void](Svc 'router' 'nyala') }
   if ($ok) { Write-Host '9Router ter-update.' }
   return $ok
@@ -934,6 +1063,30 @@ function Update-Hermes {
 
 # Snapshot "pip freeze" sebelum update server.py (satu generasi), di samping update-history.log.
 function Get-PipSnap { return (Join-Path (Split-Path $PSScriptRoot -Parent) 'pip-pre-update.txt') }
+# Daftar paket sesudah update berhasil: dipakai untuk tahu paket MANA yang ditambahkan update (bukan paket yang kamu pasang sendiri sesudahnya).
+function Get-PipPost { return (Join-Path (Split-Path $PSScriptRoot -Parent) 'pip-post-update.txt') }
+
+# Nama paket (huruf kecil, '-' sebagai pemisah) dari baris 'nama==versi' / 'nama @ ...'.
+function Get-PipNames($Lines) {
+  $n = @()
+  foreach ($ln in $Lines) {
+    $m = [regex]::Match([string]$ln, '^([A-Za-z0-9][A-Za-z0-9_.\-]*)')
+    if ($m.Success) { $n += $m.Groups[1].Value.ToLower().Replace('_', '-').Replace('.', '-') }
+  }
+  return $n
+}
+
+# Hapus paket di $Candidates yang tidak ada di snapshot ($Snap) dan masih terpasang. pip/setuptools/wheel tidak disentuh.
+function Remove-PipExtras([string]$Py, [string]$Snap, $Candidates) {
+  $keep = Get-PipNames (Get-Content -LiteralPath $Snap -ErrorAction SilentlyContinue)
+  $raw = ''
+  try { $raw = ((& $Py -m pip freeze --disable-pip-version-check 2>$null) | Out-String) } catch { }
+  $now = Get-PipNames ($raw -split "`r?`n")
+  $extra = @($Candidates | Where-Object { ($keep -notcontains $_) -and ($now -contains $_) -and (@('pip', 'setuptools', 'wheel') -notcontains $_) } | Select-Object -Unique)
+  if ($extra.Count -eq 0) { return }
+  Write-Host ('Menghapus paket yang ditambahkan update: ' + ($extra -join ', '))
+  & $Py -m pip uninstall -y --disable-pip-version-check @extra 2>&1 | ForEach-Object { Write-Host ('   ' + (Strip-Ansi ([string]$_))) }
+}
 
 function Rollback-Server {
   $py = Join-Path $Proyek '.venv\Scripts\python.exe'
@@ -945,6 +1098,8 @@ function Rollback-Server {
   Write-Host 'Mengembalikan paket Python dari snapshot ...'
   & $py -m pip install -r $snap --disable-pip-version-check 2>&1 | ForEach-Object { Write-Host ('   ' + (Strip-Ansi ([string]$_))) }
   $ok = ($LASTEXITCODE -eq 0)
+  $post = Get-PipPost
+  if ($ok -and (Test-Path -LiteralPath $post)) { Remove-PipExtras $py $snap (Get-PipNames (Get-Content -LiteralPath $post -ErrorAction SilentlyContinue)) }
   if ($was) { Write-Host 'Menyalakan server.py lagi...'; [void](Svc 'server' 'nyala') }
   if ($ok) { Write-Host 'Paket Python dipulihkan ke versi sebelum update terakhir.' } else { Write-Host 'GAGAL: pip mengembalikan galat (lihat baris di atas).' }
   return $ok
@@ -979,10 +1134,15 @@ function Update-Server {
     & $py -m pip install --upgrade -r $rq --disable-pip-version-check --timeout 60 --retries 5 2>&1 | ForEach-Object { Write-Host ('   ' + (Strip-Ansi ([string]$_))) }
   }
   $ok = ($LASTEXITCODE -eq 0)
+  if ($ok) {
+    try { $fr2 = @(& $py -m pip freeze --disable-pip-version-check 2>$null); if ($LASTEXITCODE -eq 0 -and $fr2.Count -gt 0) { Set-Content -LiteralPath (Get-PipPost) -Value $fr2 -Encoding UTF8 } } catch { }
+  }
   if (-not $ok -and $snapOk) {
     Write-Host 'pip gagal; mengembalikan paket ke versi sebelum update...'
+    $kandidat = @()
+    try { $kandidat = Get-PipNames @(& $py -m pip freeze --disable-pip-version-check 2>$null) } catch { }
     & $py -m pip install -r $snap --disable-pip-version-check 2>&1 | ForEach-Object { Write-Host ('   ' + (Strip-Ansi ([string]$_))) }
-    if ($LASTEXITCODE -eq 0) { Write-Host 'Paket Python dikembalikan ke keadaan sebelum update.' }
+    if ($LASTEXITCODE -eq 0) { Remove-PipExtras $py $snap $kandidat; Write-Host 'Paket Python dikembalikan ke keadaan sebelum update.' }
     else { Write-Host 'GAGAL mengembalikan paket otomatis. Coba menu Alat > Pulihkan paket Python.' }
   }
   if ($was) { Write-Host 'Menyalakan server.py lagi...'; [void](Svc 'server' 'nyala') }
@@ -1023,12 +1183,67 @@ function Repair-Electron {
   return $false
 }
 
+# Snapshot package.json + package-lock.json sebelum npm update (npm update bisa menaikkan rentang di package.json juga).
+# Satu generasi, di samping update-history.log. Dipakai pemulihan otomatis saat npm update gagal dan -Aksi pulihkan -Nama overlay.
+function Get-OverlaySnapDir { return (Join-Path (Split-Path $PSScriptRoot -Parent) 'overlay-pre-update') }
+
+function Save-OverlaySnap {
+  $d = Get-OverlaySnapDir
+  try {
+    if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction Stop }
+    New-Item -ItemType Directory -Force -Path $d | Out-Null
+    Copy-Item -LiteralPath (Join-Path $Proyek 'package.json') -Destination (Join-Path $d 'package.json') -ErrorAction Stop
+    $lk = Join-Path $Proyek 'package-lock.json'
+    if (Test-Path -LiteralPath $lk) { Copy-Item -LiteralPath $lk -Destination (Join-Path $d 'package-lock.json') -ErrorAction Stop }
+    Write-Host 'Snapshot package.json / package-lock.json disimpan untuk pemulihan.'
+    return $true
+  } catch {
+    Write-Host ('PERINGATAN: snapshot paket overlay gagal dibuat (' + $_.Exception.Message + '); pemulihan otomatis tidak tersedia untuk update ini.')
+    return $false
+  }
+}
+
+# Kembalikan berkas snapshot lalu npm install (mengikuti lock, hanya selisihnya yang diunduh). Tidak menyentuh layanan; pemanggil yang menutup / membuka overlay.
+function Restore-OverlayFiles {
+  $d = Get-OverlaySnapDir
+  $pkgS = Join-Path $d 'package.json'
+  $lkS = Join-Path $d 'package-lock.json'
+  if (-not (Test-Path -LiteralPath $pkgS)) { Write-Host 'GAGAL: belum ada snapshot paket overlay (dibuat otomatis tiap kali Overlay di-update).'; return $false }
+  $npm = Get-Npm
+  if (-not $npm) { Write-Host 'GAGAL: npm tidak ada di PATH Windows (Node.js belum terpasang).'; return $false }
+  try {
+    Copy-Item -LiteralPath $pkgS -Destination (Join-Path $Proyek 'package.json') -Force -ErrorAction Stop
+    if (Test-Path -LiteralPath $lkS) { Copy-Item -LiteralPath $lkS -Destination (Join-Path $Proyek 'package-lock.json') -Force -ErrorAction Stop }
+  } catch { Write-Host ('GAGAL mengembalikan berkas paket: ' + $_.Exception.Message); return $false }
+  Write-Host 'Memasang ulang paket sesuai snapshot (npm install) ...'
+  $ok = $false
+  Push-Location -LiteralPath $Proyek
+  try {
+    & $npm install --no-fund --no-audit 2>&1 | ForEach-Object { Write-Host ('   ' + (Strip-Ansi ([string]$_))) }
+    $ok = ($LASTEXITCODE -eq 0)
+  } finally { Pop-Location }
+  if ($ok) { $ok = (Repair-Electron) }
+  return $ok
+}
+
+function Rollback-Overlay {
+  if (-not $Proyek) { Write-Host 'GAGAL: folder proyek belum diatur.'; return $false }
+  if (-not (Test-Path -LiteralPath (Join-Path (Get-OverlaySnapDir) 'package.json'))) { Write-Host 'GAGAL: belum ada snapshot paket overlay (dibuat otomatis tiap kali Overlay di-update).'; return $false }
+  $was = Test-OverlayJalan
+  if ($was) { Write-Host 'Menutup overlay sebentar...'; [void](Svc 'overlay' 'mati') }
+  $ok = Restore-OverlayFiles
+  if ($was) { Write-Host 'Membuka overlay lagi...'; [void](Svc 'overlay' 'nyala') }
+  if ($ok) { Write-Host 'Paket overlay dipulihkan ke versi sebelum update terakhir.' } else { Write-Host 'GAGAL: pemulihan paket overlay tidak berhasil (lihat baris di atas).' }
+  return $ok
+}
+
 function Update-Overlay {
   if (-not (Test-Path -LiteralPath (Join-Path $Proyek 'package.json'))) { Write-Host 'GAGAL: package.json tidak ada.'; return $false }
   $npm = Get-Npm
   if (-not $npm) { Write-Host 'GAGAL: npm tidak ada di PATH Windows (Node.js belum terpasang).'; return $false }
   $was = Test-OverlayJalan
   if ($was) { Write-Host 'Menutup overlay sebentar...'; [void](Svc 'overlay' 'mati') }
+  $snapOk = Save-OverlaySnap
   Write-Host 'Menjalankan npm update (bila Electron naik versi, unduhannya ratusan MB)...'
   Push-Location -LiteralPath $Proyek
   try {
@@ -1042,9 +1257,64 @@ function Update-Overlay {
       Start-Sleep -Seconds 5
     }
   } finally { Pop-Location }
+  $npmGagal = (-not $ok)
   if ($ok) { $ok = (Repair-Electron) }
+  if ($npmGagal -and $snapOk) {
+    Write-Host 'npm update gagal; mengembalikan paket ke keadaan sebelum update...'
+    if (Restore-OverlayFiles) { Write-Host 'Paket overlay dikembalikan ke keadaan sebelum update.' }
+    else { Write-Host 'GAGAL mengembalikan paket otomatis. Coba: iris-update.ps1 -Aksi pulihkan -Nama overlay' }
+  }
   if ($was) { Write-Host 'Membuka overlay lagi...'; [void](Svc 'overlay' 'nyala') }
   if ($ok) { Write-Host 'Paket overlay ter-update.' } else { Write-Host 'GAGAL: npm update mengembalikan galat.' }
+  return $ok
+}
+
+# Naikkan paket npm yang punya versi MAYOR baru (melewati rentang package.json). Tidak ikut 'semua'; hanya bila dipilih sendiri.
+# Wajib ada snapshot (tanpa itu dibatalkan); bila npm gagal, otomatis dikembalikan. Bila sukses tapi overlay jadi bermasalah: menu Alat > Pulihkan paket overlay.
+function Update-OverlayMayor {
+  if (-not (Test-Path -LiteralPath (Join-Path $Proyek 'package.json'))) { Write-Host 'GAGAL: package.json tidak ada.'; return $false }
+  $npm = Get-Npm
+  if (-not $npm) { Write-Host 'GAGAL: npm tidak ada di PATH Windows (Node.js belum terpasang).'; return $false }
+  $raw = ''
+  Push-Location -LiteralPath $Proyek
+  try { $raw = ((& $npm outdated --json --fetch-retries=1 --fetch-timeout=15000 2>$null) | Out-String).Trim() } catch { } finally { Pop-Location }
+  $obj = $null
+  try { if ($raw) { $obj = $raw | ConvertFrom-Json } } catch { Write-Host 'GAGAL: keluaran npm outdated tidak terbaca.'; return $false }
+  $pk = @()
+  if ($obj) {
+    foreach ($p in $obj.PSObject.Properties) {
+      $cur = [string]$p.Value.current
+      if (-not $cur -or $cur -eq 'MISSING') { continue }
+      $w = Norm-Ver ([string]$p.Value.wanted)
+      $l = Norm-Ver ([string]$p.Value.latest)
+      if (-not ($w -and $l -and ($w -lt $l))) { continue }
+      $tok = $p.Name + '@' + [string]$p.Value.latest
+      if ($tok -match '^(@[A-Za-z0-9._~-]+/)?[A-Za-z0-9._~-]+@[0-9][0-9A-Za-z.+-]*$') { $pk += $tok } else { Write-Host ('  dilewati (nama/versi tidak wajar): ' + $tok) }
+    }
+  }
+  if ($pk.Count -eq 0) { Write-Host 'Tidak ada versi mayor baru.'; return $true }
+  Write-Host ('Paket yang dinaikkan ke versi mayor: ' + ($pk -join ', '))
+  $was = Test-OverlayJalan
+  if ($was) { Write-Host 'Menutup overlay sebentar...'; [void](Svc 'overlay' 'mati') }
+  $ok = $false
+  if (-not (Save-OverlaySnap)) {
+    Write-Host 'GAGAL: update mayor dibatalkan karena snapshot untuk pemulihan tidak bisa dibuat.'
+  } else {
+    Write-Host 'Menjalankan npm install <paket>@<versi> (bila Electron ikut naik, unduhannya ratusan MB)...'
+    Push-Location -LiteralPath $Proyek
+    try {
+      & $npm install @pk --no-fund --no-audit 2>&1 | ForEach-Object { Write-Host ('   ' + (Strip-Ansi ([string]$_))) }
+      $ok = ($LASTEXITCODE -eq 0)
+    } finally { Pop-Location }
+    if ($ok) { $ok = (Repair-Electron) }
+    if (-not $ok) {
+      Write-Host 'Update mayor gagal; mengembalikan paket ke keadaan sebelum update...'
+      if (Restore-OverlayFiles) { Write-Host 'Paket overlay dikembalikan ke keadaan sebelum update.' }
+      else { Write-Host 'GAGAL mengembalikan paket otomatis. Coba: iris-update.ps1 -Aksi pulihkan -Nama overlay' }
+    }
+  }
+  if ($was) { Write-Host 'Membuka overlay lagi...'; [void](Svc 'overlay' 'nyala') }
+  if ($ok) { Write-Host 'Paket overlay dinaikkan ke versi mayor. Periksa overlay berjalan normal; bila bermasalah: menu Alat > Pulihkan paket overlay.' }
   return $ok
 }
 
@@ -1192,10 +1462,12 @@ if ($Nama -eq 'semua') { $pilih = $Semua }
 else {
   foreach ($x in ($Nama -split '[,;]')) {
     $k = $x.Trim().ToLower()
-    if ($Semua -contains $k) { $pilih += $k }
+    if (($Semua -contains $k) -or ($k -eq 'overlaymayor')) { $pilih += $k }   # overlaymayor: hanya bila disebut sendiri (tidak ikut 'semua')
   }
 }
 if ($pilih.Count -eq 0) { Write-Host 'Tidak ada komponen yang dipilih.'; exit 1 }
+# Cek 'overlay' sudah mengeluarkan baris 'overlaymayor' juga; jangan jalankan npm outdated dua kali.
+if (($Aksi -eq 'cek') -and ($pilih -contains 'overlay') -and ($pilih -contains 'overlaymayor')) { $pilih = @($pilih | Where-Object { $_ -ne 'overlaymayor' }) }
 
 # Cek banyak komponen sekaligus: tiap komponen dijalankan di proses PowerShell sendiri (paralel), hasil dicetak berurutan.
 function Check-Parallel {
@@ -1245,6 +1517,15 @@ function Check-Parallel {
 }
 
 if ($Aksi -eq 'pulihkan') {
+  if ($pilih.Count -eq 1 -and $pilih[0] -eq 'overlay') {
+    $oko = $false
+    try { $oko = Rollback-Overlay } catch { Write-Host ('GAGAL: ' + $_.Exception.Message) }
+    $hso = 'GAGAL'
+    if ($oko -eq $true) { $hso = 'OK (pemulihan)' }
+    Hist 'overlay' '' '' $hso
+    if ($oko -eq $true) { exit 0 }
+    exit 1
+  }
   if ($pilih.Count -eq 1 -and $pilih[0] -eq 'server') {
     $oks = $false
     try { $oks = Rollback-Server } catch { Write-Host ('GAGAL: ' + $_.Exception.Message) }
@@ -1282,6 +1563,8 @@ if ($Aksi -eq 'cek') {
         'overlay'  { Check-Overlay }
         'apt'      { Check-Apt }
         'launcher' { Check-Launcher }
+        'ffmpeg'   { Check-Ffmpeg }
+        'overlaymayor' { Check-Overlay }
       }
     } catch {
       Emit $k '' '' 'galat' $_.Exception.Message
@@ -1291,7 +1574,7 @@ if ($Aksi -eq 'cek') {
 }
 
 # update: urutan tetap, WSL paling akhir (karena mematikan semua layanan di dalamnya)
-$urut = @($Semua | Where-Object { $pilih -contains $_ })
+$urut = @(@('voicevox', 'router', 'hermes', 'server', 'overlay', 'overlaymayor', 'apt', 'launcher', 'wsl') | Where-Object { $pilih -contains $_ })
 $berhasil = @()
 $gagal = @()
 foreach ($k in $urut) {
@@ -1306,6 +1589,7 @@ foreach ($k in $urut) {
       'hermes'   { $ok = Update-Hermes }
       'server'   { $ok = Update-Server }
       'overlay'  { $ok = Update-Overlay }
+      'overlaymayor' { $ok = Update-OverlayMayor }
       'apt'      { $ok = Update-Apt }
       'launcher' { $ok = Update-Launcher }
       'wsl'      { $ok = Update-Wsl }

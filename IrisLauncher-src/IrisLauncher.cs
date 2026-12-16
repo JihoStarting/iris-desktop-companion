@@ -35,6 +35,10 @@ namespace IrisLauncher
         // Dibaca dari AssemblyVersion (Major.Minor.Build), jadi hanya ada satu tempat untuk mengubah versi.
         public static readonly string Version = ReadVersion();
 
+        // Repo GitHub tempat rilis IrisLauncher.exe + IrisLauncher.exe.sig diunggah, format "akun/repo". Kosong = update launcher nonaktif.
+        // Update launcher juga butuh $LauncherPubKeyXml di iris-update.ps1 (lihat iris-sign.ps1 -Init).
+        public const string ReleaseRepo = "";
+
         static string ReadVersion()
         {
             try
@@ -1498,7 +1502,7 @@ namespace IrisLauncher
                 case "update": return "Update tersedia" + v;
                 case "terbaru": return "Sudah terbaru" + v;
                 case "unknown": return "Versi terpasang tidak terbaca" + v;
-                case "major": return "Ada versi mayor (tidak otomatis)";
+                case "major": return u.Key == "overlaymayor" ? "Ada versi mayor (opsional, bisa mengubah perilaku overlay)" : "Ada versi baru (pasang manual)";
                 case "tidakada": return "Tidak terpasang / tidak ditemukan";
                 case "skip": return "Dilewati";
                 default: return "Gagal dicek";
@@ -1541,7 +1545,7 @@ namespace IrisLauncher
             {
                 UpdInfo u = Find(infos, keys[i]);
                 string st = u == null ? "none" : u.Status;
-                bool can = st == "update" || st == "unknown";
+                bool can = st == "update" || st == "unknown" || (keys[i] == "overlaymayor" && st == "major");   // mayor: bisa dipilih, tidak tercentang otomatis
                 Color c = st == "update" ? Theme.Amber
                     : st == "terbaru" ? Theme.Green
                     : (st == "galat" || st == "tidakada") ? Theme.Red : Theme.Muted;
@@ -2177,8 +2181,8 @@ namespace IrisLauncher
         ServiceChip[] chips = new ServiceChip[6];
         static readonly string[] ChipKey = new string[] { "wsl", "voicevox", "router", "hermes", "server", "overlay" };
         static readonly string[] ChipName = new string[] { "WSL", "VOICEVOX", "9Router", "Hermes", "server.py", "Overlay" };
-        static readonly string[] UpdKey = new string[] { "wsl", "voicevox", "router", "hermes", "server", "overlay", "apt", "launcher" };
-        static readonly string[] UpdName = new string[] { "WSL", "VOICEVOX", "9Router", "Hermes", "server.py", "Overlay", "Paket Ubuntu (apt)", "Iris Launcher" };
+        static readonly string[] UpdKey = new string[] { "wsl", "voicevox", "router", "hermes", "server", "overlay", "apt", "launcher", "ffmpeg", "overlaymayor" };
+        static readonly string[] UpdName = new string[] { "WSL", "VOICEVOX", "9Router", "Hermes", "server.py", "Overlay", "Paket Ubuntu (apt)", "Iris Launcher", "ffmpeg (CCTV)", "Overlay: versi mayor" };
         System.Windows.Forms.Timer updTimer;
         System.Windows.Forms.Timer abTimer;   // v121: cek cadangan mingguan
         string lastNotified = "";
@@ -3546,6 +3550,7 @@ namespace IrisLauncher
             ToolStripMenuItem hcfg = Item("Buka config.yaml Hermes (WSL)", delegate { OpenHermesConfig(); });
             hcfg.ToolTipText = "Membuka ~/.hermes/config.yaml di Notepad lewat WSL. Menyalakan WSL bila sedang mati.";
             ToolStripMenuItem pipRb = Item("Pulihkan paket Python (sebelum update)", delegate { RunPipRollback(); });
+            ToolStripMenuItem ovRb = Item("Pulihkan paket overlay (sebelum update)", delegate { RunOverlayRollback(); });
             ToolStripMenuItem bkNow = Item("Cadangkan proyek sekarang", delegate { RunBackup(); });
             ToolStripMenuItem bkRest = Item("Pulihkan cadangan proyek (terbaru)", delegate { RunBackupRestore(); });
             m.Items.Add(proj); m.Items.Add(dl);
@@ -3578,7 +3583,7 @@ namespace IrisLauncher
             m.Items.Add(Item("Simpan log aktivitas...", delegate { SaveLogFile(); }));
             m.Items.Add(Item("Rapikan log lama sekarang", delegate { RotateLogs(true); }));
             m.Items.Add(new ToolStripSeparator());
-            m.Items.Add(pipRb);
+            m.Items.Add(pipRb); m.Items.Add(ovRb);
             m.Items.Add(new ToolStripSeparator());
             m.Items.Add(bkNow); m.Items.Add(bkRest);
             toolsRefresh = delegate
@@ -3606,6 +3611,13 @@ namespace IrisLauncher
                     busy ? "Tunggu tugas yang sedang berjalan selesai."
                          : (hasSnap ? "Mengembalikan paket .venv ke daftar versi sebelum update server.py yang terakhir. " + snap
                                     : "Cadangan dibuat otomatis saat Update server.py; belum ada. " + snap));
+                string ovSnap = OverlaySnap();
+                bool hasOv = File.Exists(ovSnap);
+                Avail(ovRb, hasOv && !busy, "Pulihkan paket overlay (sebelum update)",
+                    busy ? "Pulihkan paket overlay - sedang sibuk" : "Pulihkan paket overlay - belum ada cadangan",
+                    busy ? "Tunggu tugas yang sedang berjalan selesai."
+                         : (hasOv ? "Mengembalikan package.json dan package-lock.json ke keadaan sebelum update overlay yang terakhir, lalu npm install. " + ovSnap
+                                  : "Cadangan dibuat otomatis saat Update overlay; belum ada. " + ovSnap));
                 bool projOk = !string.IsNullOrEmpty(pd) && Directory.Exists(pd);
                 Avail(bkNow, projOk && !busy, "Cadangkan proyek sekarang",
                     busy ? "Cadangkan proyek - sedang sibuk" : "Cadangkan proyek - folder proyek belum diatur",
@@ -4256,6 +4268,8 @@ namespace IrisLauncher
                 + " -TungguDetik " + cfg.TungguDetik;
             if (!cfg.VoiceGpu) a += " -TanpaGPU";
             a += " -Launcher " + Q(Application.ExecutablePath) + " -LauncherVersion " + Q(AppInfo.Version);
+            if (AppInfo.ReleaseRepo.Length > 0 && System.Text.RegularExpressions.Regex.IsMatch(AppInfo.ReleaseRepo, @"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"))
+                a += " -LauncherRepo " + Q(AppInfo.ReleaseRepo);
             return a;
         }
 
@@ -4447,9 +4461,11 @@ namespace IrisLauncher
                 + (keys.Contains("voicevox") ? " Update VOICEVOX mengunduh ribuan MB dan butuh beberapa menit." : "")
                 + (keys.Contains("apt") ? " Update paket Ubuntu bisa makan beberapa menit." : "")
                 + (keys.Contains("launcher") ? " Launcher mengganti exe-nya sendiri, lalu kamu ditawari mulai ulang." : "")
+                + (keys.Contains("overlaymayor") ? "\r\n\r\nVERSI MAYOR (mis. Electron) bisa mengubah perilaku overlay. Cadangan dibuat otomatis; bila overlay bermasalah: menu Alat > Pulihkan paket overlay." : "")
                 + "\r\nTugas /agen Hermes yang sedang jalan bisa terputus. Lanjutkan?";
             if (MessageBox.Show(this, msg, "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             updKeys = new HashSet<string>(keys);
+            if (keys.Contains("overlaymayor")) updKeys.Add("overlay");   // sama-sama menyentuh overlay: kunci chip-nya juga
             Run("Update: " + string.Join(", ", names.ToArray()), "iris-update.ps1", UpdArgs("update", string.Join(",", keys.ToArray())),
                 delegate (int c)
                 {
@@ -4458,7 +4474,7 @@ namespace IrisLauncher
                     BeginInvoke((Action)delegate
                     {
                         // chip Overlay yang tadinya "Gagal" (mis. electron.exe hilang) tidak perlu tetap merah setelah paketnya diperbaiki
-                        if (c == 0 && keys.Contains("overlay") && errChip == 5) { errChip = -1; UpdateChips(); }
+                        if (c == 0 && (keys.Contains("overlay") || keys.Contains("overlaymayor")) && errChip == 5) { errChip = -1; UpdateChips(); }
                         if (keys.Contains("launcher") && File.Exists(Application.ExecutablePath + ".old")) AskRestart();
                         else CheckUpdates(false, string.Join(",", keys.ToArray()));
                     });
@@ -4535,6 +4551,22 @@ namespace IrisLauncher
         static string PipSnap()
         {
             return Path.Combine(Path.GetDirectoryName(Res.ScriptDir()), "pip-pre-update.txt");
+        }
+
+        // Snapshot package.json yang dibuat iris-update.ps1 sebelum update overlay (satu generasi; folder overlay-pre-update).
+        static string OverlaySnap()
+        {
+            return Path.Combine(Path.Combine(Path.GetDirectoryName(Res.ScriptDir()), "overlay-pre-update"), "package.json");
+        }
+
+        void RunOverlayRollback()
+        {
+            if (busy || !Ready()) return;
+            string msg = "package.json dan package-lock.json overlay akan dikembalikan ke keadaan sebelum update overlay yang terakhir, lalu npm install memasang ulang paketnya.\r\n\r\n"
+                + "Overlay ditutup sebentar (dan dibuka lagi bila tadi hidup). Bila Electron ikut turun versi, biner-nya diunduh ulang (ratusan MB). Lanjutkan?";
+            if (MessageBox.Show(this, msg, "Pulihkan paket overlay", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            Run("Pulihkan paket overlay", "iris-update.ps1", UpdArgs("pulihkan", "overlay"),
+                delegate (int c) { BeginInvoke((Action)delegate { CheckUpdates(false, "overlay"); }); });
         }
 
         void RunPipRollback()
