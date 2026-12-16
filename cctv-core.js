@@ -54,7 +54,7 @@ function buildArgs(url, quality, slow, ref) {
   if (rtsp) a.push('-rtsp_transport', 'tcp');
   else {   // portal publik sering menolak ffmpeg polos: sama-kan dengan browser (User-Agent, Referer, Origin), sambung ulang sendiri bila putus
     a.push('-user_agent', UA, '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '4', '-rw_timeout', '15000000');
-    if (/\.m3u8(?:$|[?#])/i.test(url)) a.push('-allowed_extensions', 'ALL', '-live_start_index', '-1');   // -1 = mulai dari segmen terbaru: gambar pertama muncul lebih cepat   // segmen HLS bernama .jpg / .css / tanpa ekstensi lazim di portal pemda
+    if (/\.m3u8(?:$|[?#])/i.test(url)) a.push('-allowed_extensions', 'ALL', '-live_start_index', '-3', '-re');   // -re = putar sesuai kecepatan asli (tanpa ini satu segmen habis sekejap lalu gambar diam); -3 = cadangan 2 segmen. Segmen HLS bernama .jpg / .css / tanpa ekstensi lazim di portal pemda
     if (slow && /^https:/i.test(url)) a.push('-tls_verify', '0');   // percobaan ke-3: sertifikat pemda kedaluwarsa tidak menghalangi (hanya siaran publik)
     if (ref) { a.push('-referer', ref); try { a.push('-headers', 'Origin: ' + new URL(ref).origin + '\r\n'); } catch { /* abaikan */ } }
   }

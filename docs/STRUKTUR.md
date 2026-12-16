@@ -17,7 +17,8 @@
   <a href="STATUS.md">10 Status</a> &nbsp;·&nbsp;
   <a href="PEMECAHAN-MASALAH.md">11 Pemecahan masalah</a> &nbsp;·&nbsp;
   <a href="CHANGELOG.md">12 Changelog</a> &nbsp;·&nbsp;
-  <a href="API.md">13 API</a>
+  <a href="API.md">13 API</a> &nbsp;·&nbsp;
+  <a href="CCTV.md">14 CCTV</a>
 </sub></p>
 <!-- iris-docs-nav:end -->
 
@@ -33,11 +34,15 @@
 ├── ctx.js                   # Konteks dan widget HUD di renderer (jam, cuaca, agenda, tugas, lagu, penyimpanan); dimuat dari ujung app.js lewat import('/ctx.js')
 ├── index.html               # markup dan CSS overlay (HUD, Command Deck, palet, monitor sistem)
 ├── app.js                   # logika overlay (modul): avatar VRM, bubble, perintah /, palet, aura, monitor, lampiran
+├── cctv-main.js             # CCTV: ffmpeg, katalog, peta, dinding, dan hitung kendaraan
+├── cctv-core.js             # pengurai alamat, portal, dan argumen ffmpeg
+├── cctv-preload.js          # jembatan sempit jendela CCTV
+├── cctv.html                # tampilan jendela CCTV
+├── cctv-alat.js             # node cctv-alat.js cek | siapkan
 ├── server.py                # backend FastAPI + WebSocket (termasuk pemeriksa izin otomatis baca-saja, v103.1)
 ├── iris_web.py              # CLI untuk membaca panel mini-browser (dipakai agen)
 ├── iris_translate_img.py    # OCR dan penggambar terjemahan layar
-├── iris_docs.py             # foto -> PDF / Word, alat PDF dan gambar, /notulen, /surat (Pillow wajib; pypdf, python-docx, OpenCV, pypdfium2, reportlab, Tesseract opsional)
-├── iris_convert.py          # /konversi: ubah format Word / PDF / Excel / CSV / TXT (python-docx, pypdf, reportlab, openpyxl; xlrd dan LibreOffice opsional)
+├── iris_docs.py             # foto -> PDF / Word, alat PDF dan gambar, /notulen, /surat, konversi format (Pillow wajib; pypdf, python-docx, OpenCV, pypdfium2, reportlab, Tesseract opsional)
 ├── rea_triage_split/        # kode REA di repositori: rea_triage.py (pemuat, v99.74), rea_parts/ (49 bagian, p01 sampai p49), build_single.py (menggabungkan lagi jadi satu berkas), dan tes (test_*.py). Salin rea_triage.py dan rea_parts/ ke folder yang sama dengan server.py supaya /rea jalan; keduanya wajib bersama
 ├── example_plugin.py        # contoh plugin parser untuk Asset Explorer (format DEMO), dengan helper `_aman()` (menyaring nama dari data paket) dan `_unik()` (mencegah dua entri jatuh ke path yang sama), serta saklar `STRICT` (paket rusak: tulis semua atau tidak sama sekali)
 ├── rea_plugins/             # plugin parser Asset Explorer: rpa_renpy.py (Ren'Py RPA-2.0 / 3.0), xp3_kirikiri.py (KiriKiri XP3, tanpa dekripsi); muat lewat REA_PLUGINS
@@ -85,6 +90,7 @@
     ├── PEMECAHAN-MASALAH.md # 11 gejala umum
     ├── CHANGELOG.md         # 12 riwayat pembaruan
     ├── API.md               # 13 HTTP, WebSocket /ws, dan IPC Electron
+    ├── CCTV.md              # 14 CCTV God Eye
     └── img/                 # banner, diagram (architecture, flow, codemap, security, ...), ikon, header per dokumen
 ```
 

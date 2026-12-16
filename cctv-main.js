@@ -12,8 +12,98 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { app, BrowserWindow, ipcMain: _ipc, safeStorage, shell, net, session } = require('electron');
+const { app, BrowserWindow, ipcMain: _ipc, safeStorage, shell, net, session, powerSaveBlocker } = require('electron');
 const core = require('./cctv-core.js');
+
+// Hitung kendaraan dari beberapa foto CCTV (dulu cctv-hitung.js). Jendela tersembunyi, model lokal (folder models/), gambar tidak dikirim ke mana pun.
+const hitung = (() => {
+let win = null, ready = null, idle = null, queue = Promise.resolve();
+
+// dijalankan DI DALAM halaman tersembunyi
+async function pageInit(wasmB64, modelB64, size) {
+  const bytes = async (b) => new Uint8Array(await (await fetch('data:application/octet-stream;base64,' + b)).arrayBuffer());
+  const wasm = URL.createObjectURL(new Blob([await bytes(wasmB64)], { type: 'application/wasm' }));
+  ort.env.wasm.wasmPaths = { 'ort-wasm-simd.wasm': wasm, 'ort-wasm.wasm': wasm }; ort.env.wasm.numThreads = 1;
+  window.sess = await ort.InferenceSession.create(await bytes(modelB64), { executionProviders: ['wasm'] });
+  window.S = size;
+}
+async function pageCount(frames) {
+  const shots = [];
+  for (const b of frames) {
+    const img = new Image(); img.src = 'data:image/jpeg;base64,' + b; await img.decode();
+    const W = img.width, H = img.height, S = window.S;
+    const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d', { willReadFrequently: true });
+    // gambar utuh + 4 bagian bertumpang tindih (diperbesar), supaya motor yang jauh ikut terhitung
+    const found = [];
+    for (const [x, y, k] of [[0, 0, 1], [0, 0, 0.6], [0.4, 0, 0.6], [0, 0.4, 0.6], [0.4, 0.4, 0.6]]) {
+      const ox = Math.round(x * W), oy = Math.round(y * H), w = Math.round(k * W), h = Math.round(k * H), r = Math.min(S / w, S / h);
+      g.fillStyle = 'rgb(114,114,114)'; g.fillRect(0, 0, S, S); g.drawImage(img, ox, oy, w, h, 0, 0, Math.round(w * r), Math.round(h * r));
+      const buf = DETC.toTensor(g.getImageData(0, 0, S, S).data, S, new Float32Array(3 * S * S));
+      const out = await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', buf, [1, 3, S, S]) });
+      for (const d of DETC.decode(out[sess.outputNames[0]].data, S, 0.25, w, h, DETC.CLS)) {
+        // kotak yang terpotong tepi bagian dibuang: objek itu utuh di bagian lain atau di gambar penuh
+        if (k < 1 && ((d.x1 < 3 && ox > 0) || (d.y1 < 3 && oy > 0) || (d.x2 > w - 3 && ox + w < W - 1) || (d.y2 > h - 3 && oy + h < H - 1))) continue;
+        if (d.c !== 0) found.push({ c: d.c, s: d.s, x1: d.x1 + ox, y1: d.y1 + oy, x2: d.x2 + ox, y2: d.y2 + oy });   // orang tidak dihitung
+      }
+    }
+    // gabungkan temuan ganda antar bagian
+    const list = [], area = (d) => (d.x2 - d.x1) * (d.y2 - d.y1);
+    for (const d of found.sort((a, b) => b.s - a.s)) {
+      if (!list.some((q) => { const i = Math.max(0, Math.min(q.x2, d.x2) - Math.max(q.x1, d.x1)) * Math.max(0, Math.min(q.y2, d.y2) - Math.max(q.y1, d.y1)); return i / (area(q) + area(d) - i) > 0.45 || i / Math.min(area(q), area(d)) > 0.8; })) list.push(d);
+    }
+    shots.push({ img, list });
+  }
+  const mid = shots.slice().sort((a, b) => a.list.length - b.list.length)[shots.length >> 1];   // ambil foto dengan jumlah tengah
+  const c = document.createElement('canvas'); c.width = mid.img.width; c.height = mid.img.height; const g = c.getContext('2d');
+  g.drawImage(mid.img, 0, 0); g.lineWidth = 2;
+  const n = {};
+  for (const d of mid.list) { const [name, col] = DETC.CLS[d.c]; n[name] = (n[name] || 0) + 1; g.strokeStyle = col; g.strokeRect(d.x1, d.y1, d.x2 - d.x1, d.y2 - d.y1); }
+  return { total: mid.list.length, n, img: c.toDataURL('image/jpeg', 0.75) };
+}
+
+// berkas yang dibutuhkan, urutan model sama dengan jendela CCTV
+function files() {
+  const dirs = [path.join(__dirname, 'models'), __dirname];
+  const find = (re) => { for (const d of dirs) { try { const f = fs.readdirSync(d).find((x) => re.test(x)); if (f) return path.join(d, f); } catch { /* tidak ada */ } } return null; };
+  const ort = find(/^ort\.min\.js$/i), wasm = find(/^ort-wasm-simd\.wasm$/i);
+  const model = find(/^yolox_s.*\.onnx$/i) || find(/^yolox_tiny.*\.onnx$/i) || find(/^yolox_nano.*\.onnx$/i);
+  if (!ort || !wasm || !model) throw new Error('berkas deteksi belum ada. Jalankan di folder overlay: node cctv-alat.js siapkan');
+  const core = /\/\/ <det-core>([\s\S]*?)\/\/ <\/det-core>/.exec(fs.readFileSync(path.join(__dirname, 'cctv.html'), 'utf8'));
+  if (!core) throw new Error('inti deteksi tidak ditemukan di cctv.html');
+  return { ort, wasm, model, core: core[1], size: /nano|tiny/i.test(path.basename(model)) ? 416 : 640 };
+}
+function close() { clearTimeout(idle); const w = win; win = null; ready = null; if (w && !w.isDestroyed()) w.destroy(); }
+async function prepare() {
+  if (ready && win && !win.isDestroyed()) return ready;
+  const f = files(), page = path.join(app.getPath('userData'), 'cctv-hitung.html');
+  fs.writeFileSync(page, '<!doctype html><meta charset="utf-8">');
+  win = new BrowserWindow({ show: false, webPreferences: { partition: 'iris-aux', sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+  const run = (code) => win.webContents.executeJavaScript(code);
+  ready = (async () => {
+    await win.loadFile(page);
+    await run(fs.readFileSync(f.ort, 'utf8') + '\n;void 0');
+    await run(f.core.replace('const DETC =', 'window.DETC =') + '\n;void 0');
+    await run('window.pageCount = ' + pageCount.toString() + ';void 0');
+    const b64 = (p) => JSON.stringify(fs.readFileSync(p).toString('base64'));
+    await run('(' + pageInit.toString() + ')(' + b64(f.wasm) + ',' + b64(f.model) + ',' + f.size + ')');
+  })();
+  ready.catch(close);
+  return ready;
+}
+// frames: array Buffer JPEG
+function count(frames) {
+  const job = queue.then(async () => {
+    clearTimeout(idle);
+    await prepare();
+    const r = await win.webContents.executeJavaScript('pageCount(' + JSON.stringify(frames.map((x) => x.toString('base64'))) + ')');
+    idle = setTimeout(close, 300000);   // lepas memori setelah 5 menit tidak dipakai
+    return r;
+  });
+  queue = job.catch(() => {});
+  return job;
+}
+return { count, close };
+})();
 
 module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
   ipcMain = ipcMain || _ipc;
@@ -549,7 +639,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
 
   // ---------- dinding kamera (God Eye) ----------
   // Sampai 12 kamera sekaligus per halaman, masing-masing satu proses ffmpeg berkualitas rendah (3 fps, lebar 400). Klik petak = layar penuh kamera itu.
-  const WALL_Q = { fps: 8, w: 480, q: 8 }, WALL_PER = 12;
+  const WALL_Q = { fps: 15, w: 480, q: 8, light: true }, WALL_PER = 12;
   let wallWanted = false, wallPage = 0, wallTiles = [], wallGen = 0, wallDog = null, wallSubset = null;
   const wallDead = new Map();   // nama kamera (huruf kecil) -> waktu menyerah: tidak dipilih jadi cadangan selama 5 menit
   const SLOW_RETRY = 60000, MAX_SWAP = 5;   // wallSubset = daftar nama kamera dinding dari peta (null = semua)
@@ -679,7 +769,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     w.on('minimize', () => { if (win === w) { stopStream(); wallKill(); setState('idle', 'Dijeda (jendela diminimalkan)'); } });   // hemat CPU
     w.on('restore', () => { if (win === w) { if (wallWanted) wallRun(); else startStream(); } });
     w.on('enter-full-screen', sendWinInfo); w.on('leave-full-screen', sendWinInfo);
-    w.on('closed', () => { if (win === w) { stopStream(); wallKill(); wallWanted = false; win = null; lastFrame = null; rec = []; recBytes = 0; } });
+    w.on('closed', () => { if (win === w) { kioskStop(); stopStream(); wallKill(); wallWanted = false; win = null; lastFrame = null; rec = []; recBytes = 0; } });
     w.loadFile(path.join(__dirname, 'cctv.html')).catch(() => { /* ditutup sebelum selesai */ });
     return true;
   }
@@ -781,6 +871,19 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
   ipcMain.handle('cctv-check', async (e) => (fromCctv(e) ? portalCheck() : { ok: false, msg: 'ditolak' }));
   ipcMain.on('cctv-top', (e, on) => { if (!fromCctv(e)) return; win.setAlwaysOnTop(!!on, 'floating'); sendWinInfo(); });
   ipcMain.on('cctv-fs', (e) => { if (!fromCctv(e)) return; win.setFullScreen(!win.isFullScreen()); });
+  // mode layar besar (kiosk): layar penuh + layar tidak boleh mati selama aktif; keluar mengembalikan keadaan semula
+  let kioskBlock = -1, kioskOn = false, kioskWasFs = false;
+  function kioskStop() { if (kioskBlock >= 0) { try { powerSaveBlocker.stop(kioskBlock); } catch { /* abaikan */ } kioskBlock = -1; } kioskOn = false; }
+  ipcMain.on('cctv-kiosk', (e, on) => {
+    if (!fromCctv(e) || !win || win.isDestroyed()) return;
+    if (on) {
+      if (!kioskOn) { kioskOn = true; kioskWasFs = win.isFullScreen(); try { kioskBlock = powerSaveBlocker.start('prevent-display-sleep'); } catch { /* abaikan */ } }
+      win.setFullScreen(true);
+    } else if (kioskOn) {
+      kioskStop();
+      if (!kioskWasFs && win.isFullScreen()) win.setFullScreen(false);
+    }
+  });
   ipcMain.on('cctv-esc', (e) => { if (fromCctv(e) && win.isFullScreen()) win.setFullScreen(false); });
   ipcMain.handle('cctv-clip', async (e) => {
     if (!fromCctv(e)) return { ok: false, error: 'ditolak' };
@@ -798,6 +901,91 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     } catch (err) { return { ok: false, error: 'Gagal membuat video: ' + String((err && err.message) || err).slice(0, 120) }; }
     finally { recBusy = false; }
   });
+  // ---- rekam otomatis saat ada gerakan (kamera yang sedang dibuka): 10 dtk sebelum gerakan + sampai 15 dtk setelah berhenti, maks 2 menit per klip ----
+  // Memakai penyangga rec di atas, jadi hanya kamera yang dibuka satu per satu (bukan petak dinding). Klip lama dihapus: disimpan maks 60 terakhir.
+  const AR_PRE = 10000, AR_POST = 15000, AR_MAX = 120000, AR_KEEP = 60;
+  let arEv = null, arTimer = null;
+  const arDir = () => path.join(app.getPath('downloads'), 'CCTV-Iris-gerak');
+  function arTrim(dir) {
+    try {
+      const fl = fs.readdirSync(dir).filter((n) => /^GERAK_.*\.mp4$/.test(n)).map((n) => ({ n, t: fs.statSync(path.join(dir, n)).mtimeMs })).sort((a, b) => b.t - a.t);
+      for (const x of fl.slice(AR_KEEP)) { try { fs.unlinkSync(path.join(dir, x.n)); } catch { /* abaikan */ } }
+    } catch { /* abaikan */ }
+  }
+  async function arFinish() {
+    const ev = arEv; arEv = null; if (arTimer) { clearInterval(arTimer); arTimer = null; }
+    if (!ev || ev.cam !== recCam) return;
+    const frames = rec.filter((x) => x.t >= ev.from && x.t <= ev.last + AR_POST);
+    if (frames.length < 10) return;
+    for (let k = 0; k < 10 && recBusy; k++) await new Promise((r) => setTimeout(r, 1500));   // klip manual sedang diproses: tunggu
+    if (recBusy) return;
+    recBusy = true;
+    const d = new Date(frames[0].t), p2 = (n) => String(n).padStart(2, '0'), dir = arDir();
+    const name = 'GERAK_' + ev.cam.replace(/[^\p{L}\p{N}_.-]+/gu, '_').slice(0, 40) + '_' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds()) + '.mp4';
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, name);
+      try { await recEncode(frames, file, 'libx264'); } catch { await recEncode(frames, file, 'mpeg4'); }
+      arTrim(dir);
+      note('Klip gerakan tersimpan: ' + name);
+    } catch (err) { note('Klip gerakan gagal: ' + String((err && err.message) || err).slice(0, 100), false, true); }
+    finally { recBusy = false; }
+  }
+  function arTick() {
+    if (!arEv) { clearInterval(arTimer); arTimer = null; return; }
+    const now = Date.now();
+    if (cur !== arEv.cam || recCam !== arEv.cam) { arEv = null; clearInterval(arTimer); arTimer = null; return; }   // kamera diganti: penyangga sudah dikosongkan
+    if (now - arEv.last > AR_POST || now - arEv.from > AR_MAX + AR_PRE) arFinish();
+  }
+  ipcMain.on('cctv-motion', (e) => {
+    if (!fromCctv(e) || !cur || recCam !== cur) return;
+    const now = Date.now();
+    if (!arEv) { arEv = { cam: cur, from: now - AR_PRE, last: now }; arTimer = setInterval(arTick, 2000); } else arEv.last = now;
+  });
+  ipcMain.on('cctv-clips-open', (e) => { if (!fromCctv(e)) return; try { fs.mkdirSync(arDir(), { recursive: true }); shell.openPath(arDir()); } catch { /* abaikan */ } });
+  // ---- linimasa klip: daftar, putar (berkas dikirim sebagai byte), hapus, buka di pemutar bawaan ----
+  const clipOk = (n) => typeof n === 'string' && /^GERAK_[\p{L}\p{N}_.-]{1,80}\.mp4$/u.test(n) && path.basename(n) === n;
+  ipcMain.handle('cctv-clips', (e) => {
+    if (!fromCctv(e)) return [];
+    try {
+      const dir = arDir();
+      return fs.readdirSync(dir).filter(clipOk).map((n) => {
+        const st = fs.statSync(path.join(dir, n)), m = /^GERAK_(.*)_\d{8}-\d{6}\.mp4$/u.exec(n);
+        return { n, t: Math.round(st.mtimeMs), size: st.size, cam: m ? m[1] : n };
+      }).sort((a, b) => b.t - a.t).slice(0, AR_KEEP);
+    } catch { return []; }
+  });
+  ipcMain.handle('cctv-clip-get', (e, n) => {
+    if (!fromCctv(e) || !clipOk(n)) return null;
+    try { const f = path.join(arDir(), n); if (fs.statSync(f).size > 150 * 1024 * 1024) return null; return fs.readFileSync(f); } catch { return null; }
+  });
+  ipcMain.handle('cctv-clip-del', (e, n) => {
+    if (!fromCctv(e) || !clipOk(n)) return false;
+    try { fs.unlinkSync(path.join(arDir(), n)); return true; } catch { return false; }
+  });
+  // ---- preset dinding: kenali kamera di petak sekarang lewat id (dimuat lagi lewat 'cctv-map-wall') ----
+  ipcMain.handle('cctv-wall-ids', (e) => {
+    if (!fromCctv(e)) return [];
+    return wallTiles.map((t) => (t && t.cam ? (t.cam.id ? t.cam.id : 's:' + t.cam.name) : null)).filter(Boolean).slice(0, WALL_PER);
+  });
+  ipcMain.on('cctv-clip-show', (e, n) => { if (fromCctv(e) && clipOk(n)) { try { shell.showItemInFolder(path.join(arDir(), n)); } catch { /* abaikan */ } } });
+  // ---- foto otomatis saat gerakan: JPEG dikirim jendela (dari kanvas petak / kamera), diperiksa lalu disimpan di folder klip; maks 300 foto terakhir ----
+  ipcMain.handle('cctv-shot', (e, name, data) => {
+    if (!fromCctv(e)) return { ok: false };
+    try {
+      if (!ArrayBuffer.isView(data) || data.byteLength < 1000 || data.byteLength > 4 * 1024 * 1024) return { ok: false };
+      const b = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+      if (b[0] !== 0xff || b[1] !== 0xd8) return { ok: false };
+      const dir = arDir(); fs.mkdirSync(dir, { recursive: true });
+      const d = new Date(), p2 = (n) => String(n).padStart(2, '0');
+      const nm = 'FOTO_' + String(name || '').replace(/[^\p{L}\p{N}_.-]+/gu, '_').slice(0, 40) + '_' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds()) + '.jpg';
+      fs.writeFileSync(path.join(dir, nm), b, { flag: 'wx' });
+      const fl = fs.readdirSync(dir).filter((n) => /^FOTO_.*\.jpg$/.test(n)).map((n) => ({ n, t: fs.statSync(path.join(dir, n)).mtimeMs })).sort((x, y) => y.t - x.t);
+      for (const x of fl.slice(300)) { try { fs.unlinkSync(path.join(dir, x.n)); } catch { /* abaikan */ } }
+      return { ok: true };
+    } catch { return { ok: false }; }
+  });
+  ipcMain.on('cctv-clip-ext', (e, n) => { if (fromCctv(e) && clipOk(n)) { try { shell.openPath(path.join(arDir(), n)); } catch { /* abaikan */ } } });
   ipcMain.handle('cctv-snap', (e) => {
     if (!fromCctv(e)) return { ok: false, error: 'ditolak' };
     if (!lastFrame || Date.now() - lastFrameAt > 15000) return { ok: false, error: 'Belum ada gambar untuk difoto' };
@@ -826,18 +1014,20 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
         body: JSON.stringify({ model: env('NINEROUTER_VISION_MODEL') || env('NINEROUTER_MODEL') || 'Iris', stream: false, messages: [{ role: 'user', content: [{ type: 'text', text: ask }, { type: 'image_url', image_url: { url: img } }] }] }),
       });
       const raw = await r.text();
-      if (!r.ok) return { ok: false, msg: '9Router HTTP ' + r.status };
+      if (!r.ok) return { ok: false, msg: '9Router HTTP ' + r.status + ' ' + raw.replace(/\s+/g, ' ').slice(0, 60) };
       let out = '';
       if (/^\s*data:/.test(raw)) {   // sebagian penyedia tetap membalas streaming
         for (const l of raw.split('\n')) { try { const c = JSON.parse(l.replace(/^data:\s*/, '')).choices[0]; out += (c.delta || c.message).content || ''; } catch { /* baris bukan JSON */ } }
       } else out = JSON.parse(raw).choices[0].message.content || '';
-      const j = JSON.parse((/\{[\s\S]*?\}/.exec(out) || [''])[0]);
+      const found = /\{[\s\S]*?\}/.exec(out);
+      if (!found) return { ok: false, msg: 'balasan model bukan JSON: ' + (out.replace(/\s+/g, ' ').slice(0, 50) || 'kosong') };
+      const j = JSON.parse(found[0]);
       const f = (v) => String(v || '').replace(/[\x00-\x1f]/g, ' ').trim().slice(0, 30);
       return { ok: true, jenis: f(j.jenis), merek: f(j.merek), model: f(j.model), warna: f(j.warna) };
     } catch (err) { return { ok: false, msg: String((err && err.message) || err).slice(0, 100) }; }
   });
   // Deteksi kendaraan: berkas dibaca dari folder models/ (atau folder berkas ini) lalu dikirim sebagai byte; jendela tetap tanpa akses jaringan / berkas.
-  // Siapkan dengan:  node siapkan-deteksi.js [nano|tiny|s]
+  // Siapkan dengan:  node cctv-alat.js siapkan [nano|tiny|s]
   ipcMain.handle('cctv-det', async (e) => {
     if (!fromCctv(e)) return { ok: false, msg: 'ditolak' };
     const dirs = [path.join(__dirname, 'models'), __dirname], rd = async (re) => {
@@ -847,7 +1037,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     try {
       const ort = await rd(/^ort\.min\.js$/i), wasm = await rd(/^ort-wasm-simd\.wasm$/i);
       let model = null; for (const n of ['yolox_s', 'yolox_tiny', 'yolox_nano']) { model = await rd(new RegExp('^' + n + '.*\\.onnx$', 'i')); if (model) break; }
-      if (!ort || !wasm || !model) return { ok: false, msg: 'Berkas deteksi belum ada (' + [!ort && 'ort.min.js', !wasm && 'ort-wasm-simd.wasm', !model && 'model yolox_*.onnx'].filter(Boolean).join(', ') + '). Jalankan di folder overlay:  node siapkan-deteksi.js' };
+      if (!ort || !wasm || !model) return { ok: false, msg: 'Berkas deteksi belum ada (' + [!ort && 'ort.min.js', !wasm && 'ort-wasm-simd.wasm', !model && 'model yolox_*.onnx'].filter(Boolean).join(', ') + '). Jalankan di folder overlay:  node cctv-alat.js siapkan' };
       const rf = (x) => fs.promises.readFile(x.file), [o, w, m] = await Promise.all([rf(ort), rf(wasm), rf(model)]);
       const sz = /_(\d{3})\b/.exec(model.name); 
       return { ok: true, ort: o, wasm: w, model: m, name: model.name.replace(/\.onnx$/i, '').toUpperCase(), size: sz ? Number(sz[1]) : (/nano|tiny/i.test(model.name) ? 416 : 640) };
@@ -1053,6 +1243,42 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     if (!fresh) { sendCams(); startStream(); }   // jendela sudah ada: ganti kamera sekarang; baru dibuat: mulai setelah halaman siap ('cctv-ready')
     return { ok: true, msg: 'Membuka kamera "' + c.name + '"…' };
   }
+  // ---------- cek lalu lintas dari chat ----------
+  // cari kamera dari nama bebas: semua kata harus ada di nama + kota ("nol km" cocok dengan "ATCS Kmnol")
+  function findPlace(q) {
+    const flat = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const words = String(q || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && !/^(di|atcs|cctv|kamera|simpang|jalan|jl|daerah|area)$/.test(w));
+    if (!words.some((w) => w.length >= 3)) return null;
+    const list = cfg.cams.concat(tmp).map((c) => ({ url: c.url, ref: c.ref, name: c.label || c.name, key: flat(c.name + (c.label || '') + (c.city || '')), own: 0 }))
+      .concat(catAll().map((c) => ({ url: c.url, ref: c.ref, name: c.name, key: flat(c.name + (c.area || '') + (c.city || '')), own: 1 })));
+    const hit = list.filter((c) => words.every((w) => c.key.includes(w))).sort((a, b) => a.own - b.own || a.key.length - b.key.length);
+    return hit[0] || null;
+  }
+  // ambil sampai 3 bingkai (jarak 1 detik) tanpa membuka jendela
+  async function grabFrames(cam) {
+    const url = core.isOnDemand(cam.url) ? await onDemand(cam.url, cam.ref, true) : cam.url;
+    return new Promise((ok, bad) => {
+      const got = []; let err = '', done = false;
+      const p = spawn(ffmpegPath(), core.buildArgs(url, { fps: 1, w: 960, q: 4 }, false, cam.ref), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      const end = () => { if (done) return; done = true; clearTimeout(t); try { p.kill(); } catch { /* abaikan */ } if (got.length) ok(got.slice(0, 3)); else bad(new Error(core.explainError(err) || 'tidak ada gambar dari kamera')); };
+      const t = setTimeout(end, 30000);
+      p.stdout.on('data', core.makeSplitter((f) => { got.push(Buffer.from(f)); if (got.length >= 3) end(); }));
+      p.stderr.on('data', (c) => { err = (err + c).slice(-800); });
+      p.on('error', (e) => { err = String(e.message || e); end(); });
+      p.on('exit', end);
+    });
+  }
+  async function cekRamai(q) {
+    const cam = findPlace(q);
+    if (!cam) return { ok: false, none: true, msg: 'Tidak ada kamera yang cocok dengan "' + q.slice(0, 40) + '". Buka dulu kotanya: /cctv kota <nama kota>' };
+    try {
+      const r = await hitung.count(await grabFrames(cam));
+      const level = r.total <= 5 ? 'lengang' : (r.total <= 15 ? 'sedang' : 'ramai');
+      const rinci = Object.entries(r.n).map(([k, v]) => v + ' ' + k.toLowerCase()).join(', ');
+      const jam = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      return { ok: true, img: r.img, msg: cam.name + ' (' + jam + '): ' + level + ', sekitar ' + r.total + ' kendaraan' + (rinci ? ' (' + rinci + ')' : '') + '. Ini perkiraan dari foto, bukan ukuran kecepatan.' };
+    } catch (e) { return { ok: false, msg: 'Gagal mengecek ' + cam.name + ': ' + core.maskUrl(String((e && e.message) || e)).slice(0, 160) }; }
+  }
   async function handle(line) {
     load();
     const s = String(line == null ? '' : line).trim().slice(0, 700);
@@ -1119,6 +1345,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
         return { ok: true, msg: 'Kamera "' + c.name + '" dihapus.' };
       }
 
+      case 'cek': case 'ramai': return cekRamai(rest);   // /cctv cek <nama tempat>
       case 'buka': case 'open': {
         const mid = rest.match(/^#([0-9a-f]{8})$/i);
         if (mid) { const e = catAll().find((x) => x.id === mid[1].toLowerCase()); if (!e) return { ok: false, msg: 'Kamera katalog itu sudah tidak ada. Cari lagi: /cctv kota <nama kota>' }; return openCam(openTmp(e)); }

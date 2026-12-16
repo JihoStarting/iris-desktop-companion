@@ -17,7 +17,8 @@
   <a href="STATUS.md">10 Status</a> &nbsp;·&nbsp;
   <a href="PEMECAHAN-MASALAH.md">11 Pemecahan masalah</a> &nbsp;·&nbsp;
   <a href="CHANGELOG.md">12 Changelog</a> &nbsp;·&nbsp;
-  <a href="API.md">13 API</a>
+  <a href="API.md">13 API</a> &nbsp;·&nbsp;
+  <a href="CCTV.md">14 CCTV</a>
 </sub></p>
 <!-- iris-docs-nav:end -->
 

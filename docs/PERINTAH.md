@@ -17,7 +17,8 @@
   <a href="STATUS.md">10 Status</a> &nbsp;·&nbsp;
   <a href="PEMECAHAN-MASALAH.md">11 Pemecahan masalah</a> &nbsp;·&nbsp;
   <a href="CHANGELOG.md">12 Changelog</a> &nbsp;·&nbsp;
-  <a href="API.md">13 API</a>
+  <a href="API.md">13 API</a> &nbsp;·&nbsp;
+  <a href="CCTV.md">14 CCTV</a>
 </sub></p>
 <!-- iris-docs-nav:end -->
 
@@ -112,9 +113,10 @@ Variabel lingkungan untuk fitur ini ada di tabel [Opsional (`IRIS_*`)](KONFIGURA
 
 ### Ubah format dokumen (`/konversi`)
 
+
 <p align="center"><img src="img/konversi.svg" width="100%" alt="Peta konversi: DOCX, DOC, PDF, TXT, XLSX, XLS, dan CSV ke format tujuan"></p>
 
-Perintah `/konversi` (modul `iris_convert.py`) mengubah format Dokumen dan Spreadsheet tanpa model dan tanpa jaringan. Contoh: lampirkan `laporan.docx` lalu ketik `/konversi pdf`; atau `/konversi csv "D:\data\penjualan.xlsx"`. Hasil disimpan ke Downloads dan kartunya punya tombol **Tampilkan**.
+Perintah `/konversi` (modul konversi di `iris_docs.py`) mengubah format Dokumen dan Spreadsheet tanpa model dan tanpa jaringan. Contoh: lampirkan `laporan.docx` lalu ketik `/konversi pdf`; atau `/konversi csv "D:\data\penjualan.xlsx"`. Hasil disimpan ke Downloads dan kartunya punya tombol **Tampilkan**.
 
 | Dari | Ke | Catatan |
 |---|---|---|

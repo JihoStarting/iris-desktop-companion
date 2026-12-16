@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="id"><head><meta charset="utf-8"><title>CCTV Iris</title>
 <!-- by: KangJiho -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src blob:; img-src data: blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src blob:; img-src data: blob:; media-src blob:">
 <style>
   :root { --acc: #7ab6ff; --acc-rgb: 122, 182, 255; --acc2: #a55bff; --bg: #02040f; --pan: #050a1c; --ink: #e6f0ff; --dim: #6c80a8; --ok: #46f0a0; --warn: #ffb347; --bad: #ff4d5e;
           --hud: "Bahnschrift", "Segoe UI", system-ui, sans-serif; --num: "Cascadia Mono", Consolas, "Courier New", monospace; }
@@ -64,6 +64,27 @@
   #hud .ts { position: absolute; right: 48px; bottom: 14px; padding: 3px 9px; background: rgba(0, 6, 12, .72); font-family: var(--num); font-size: 11px; color: var(--acc); text-align: right; }
   #live { position: absolute; left: 48px; bottom: 14px; padding: 3px 9px; font-family: var(--num); font-size: 11px; color: #fff; background: rgba(0, 6, 12, .72); border-left: 2px solid var(--ok); display: none; pointer-events: none; }
   #live em { font-style: normal; color: var(--ok); }
+  #alp { position: absolute; right: 12px; top: 44px; width: 220px; z-index: 3; display: none; font-size: 11px; background: rgba(0, 6, 12, .85); border: 1px solid rgba(var(--warn), .5); border-color: var(--warn); }
+  #alp header { display: flex; justify-content: space-between; align-items: center; padding: 3px 8px; color: var(--warn); letter-spacing: .12em; font-size: 10px; border-bottom: 1px solid rgba(var(--acc-rgb), .2); } #alp header button { background: none; border: 0; color: var(--dim); cursor: pointer; padding: 0 2px; }
+  #alp div.it { display: flex; gap: 6px; padding: 3px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; } #alp div.it:hover { background: rgba(var(--acc-rgb), .16); } #alp div.it i { font: normal 10px var(--num); color: var(--dim); } #alp div.it span { overflow: hidden; text-overflow: ellipsis; }
+  #clp { position: absolute; right: 12px; bottom: 12px; width: 340px; max-height: 72%; z-index: 4; display: none; flex-direction: column; background: rgba(0, 6, 12, .92); border: 1px solid rgba(var(--acc-rgb), .5); font-size: 11px; }
+  #clp header { display: flex; justify-content: space-between; align-items: center; padding: 4px 8px; letter-spacing: .12em; font-size: 10px; color: var(--acc); border-bottom: 1px solid rgba(var(--acc-rgb), .25); } #clp header button { background: none; border: 0; cursor: pointer; padding: 0 3px; color: var(--dim); }
+  #clVid { display: none; width: 100%; max-height: 190px; background: #000; } #clList { overflow-y: auto; min-height: 0; }
+  #clList p { margin: 0; padding: 10px; color: var(--dim); } #clList h4 { margin: 0; padding: 4px 8px; font-size: 10px; letter-spacing: .1em; color: var(--dim); background: rgba(var(--acc-rgb), .08); }
+  #clList .cl { display: flex; gap: 8px; align-items: center; padding: 4px 8px; cursor: pointer; } #clList .cl:hover, #clList .cl.on { background: rgba(var(--acc-rgb), .18); }
+  #clList .cl i { font: normal 10px var(--num); color: var(--acc); } #clList .cl span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #clList .cl em { font: normal 10px var(--num); color: var(--dim); } #clList .cl button { background: none; border: 0; color: var(--dim); cursor: pointer; } #clList .cl button:hover { color: var(--bad); }
+  #hsp { position: absolute; left: 48px; bottom: 12px; width: 400px; max-height: 66%; z-index: 4; display: none; flex-direction: column; background: rgba(0, 6, 12, .92); border: 1px solid rgba(var(--acc-rgb), .5); font-size: 11px; }
+  #hsp header { display: flex; justify-content: space-between; align-items: center; padding: 4px 8px; letter-spacing: .12em; font-size: 10px; color: var(--acc); border-bottom: 1px solid rgba(var(--acc-rgb), .25); } #hsp header button { background: none; border: 0; cursor: pointer; padding: 0 4px; color: var(--dim); } #hsp header button:hover { color: var(--ink); }
+  #hsSum { padding: 4px 8px; color: var(--dim); font-size: 10px; }
+  #hsHead, #hsList .hr { display: grid; grid-template-columns: 1fr 50px 44px 44px 46px; gap: 4px; align-items: center; padding: 3px 8px; }
+  #hsHead { color: var(--dim); font-size: 10px; border-bottom: 1px solid rgba(var(--acc-rgb), .15); } #hsHead button { background: none; border: 0; padding: 0; text-align: right; color: var(--dim); cursor: pointer; font-size: 10px; } #hsHead button.on { color: var(--acc); } #hsHead i { text-align: right; font-style: normal; }
+  #hsList { overflow-y: auto; min-height: 0; } #hsList p { margin: 0; padding: 10px; color: var(--dim); }
+  #hsList .hr { cursor: pointer; } #hsList .hr:hover { background: rgba(var(--acc-rgb), .16); } #hsList .hr span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #hsList .hr b, #hsList .hr em, #hsList .hr i { text-align: right; font: normal 11px var(--num); } #hsList .hr b { font-weight: 600; } #hsList .hr b.ok { color: var(--ok); } #hsList .hr b.warn { color: var(--warn); } #hsList .hr b.bad { color: var(--bad); } #hsList .hr i { color: var(--dim); }
+  #bHealth.on { border-color: var(--acc); background: rgba(var(--acc-rgb), .3); }
+  #bClips.on { border-color: var(--acc); background: rgba(var(--acc-rgb), .3); }
+  #bAutoRec.on { border-color: var(--bad); background: rgba(255, 77, 94, .22); color: var(--bad); }
+  #bAlert.on { border-color: var(--warn); background: rgba(255, 179, 71, .22); }
   #toast { position: absolute; right: 12px; top: 12px; padding: 5px 11px; font-size: 12px; background: rgba(0, 6, 12, .85); border: 1px solid rgba(var(--acc-rgb), .5); display: none; z-index: 3; }
 
   /* ---- dinding ---- */
@@ -231,11 +252,19 @@
   #bMono { --ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%2210%22%2F%3E%3Cpath%20d%3D%22M12%2018a6%206%200%200%200%200-12v12z%22%2F%3E%3C%2Fsvg%3E"); }
   #bLay { --ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%223%22%20width%3D%2218%22%20height%3D%2218%22%20rx%3D%222%22%2F%3E%3Cline%20x1%3D%223%22%20y1%3D%229%22%20x2%3D%2221%22%20y2%3D%229%22%2F%3E%3Cline%20x1%3D%229%22%20y1%3D%2221%22%20x2%3D%229%22%20y2%3D%229%22%2F%3E%3C%2Fsvg%3E"); }
   #bDead { --ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9.88%209.88a3%203%200%201%200%204.24%204.24%22%2F%3E%3Cpath%20d%3D%22M10.73%205.08A10.43%2010.43%200%200%201%2012%205c7%200%2010%207%2010%207a13.16%2013.16%200%200%201-1.67%202.68%22%2F%3E%3Cpath%20d%3D%22M6.61%206.61A13.53%2013.53%200%200%200%202%2012s3%207%2010%207a9.74%209.74%200%200%200%205.39-1.61%22%2F%3E%3Cline%20x1%3D%222%22%20y1%3D%222%22%20x2%3D%2222%22%20y2%3D%2222%22%2F%3E%3C%2Fsvg%3E"); }
+  #bTour { position: relative; } #bTour.on[data-n]::after { content: attr(data-n); position: absolute; right: 1px; bottom: 0; font: 9px var(--num); color: var(--acc); text-shadow: 0 0 3px #000; pointer-events: none; }
   #bTour { --ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolygon%20points%3D%226%203%2020%2012%206%2021%206%203%22%2F%3E%3C%2Fsvg%3E"); }
   #bRe { --ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2012a9%209%200%200%201%209-9%209.75%209.75%200%200%201%206.74%202.74L21%208%22%2F%3E%3Cpath%20d%3D%22M21%203v5h-5%22%2F%3E%3Cpath%20d%3D%22M21%2012a9%209%200%200%201-9%209%209.75%209.75%200%200%201-6.74-2.74L3%2016%22%2F%3E%3Cpath%20d%3D%22M8%2016H3v5%22%2F%3E%3C%2Fsvg%3E"); }
   #bTop { --ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%2017v5%22%2F%3E%3Cpath%20d%3D%22M9%2010.76a2%202%200%200%201-1.11%201.79l-1.78.9A2%202%200%200%200%205%2015.24V16a1%201%200%200%200%201%201h12a1%201%200%200%200%201-1v-.76a2%202%200%200%200-1.11-1.79l-1.78-.9A2%202%200%200%201%2015%2010.76V7a1%201%200%200%201%201-1%202%202%200%200%200%200-4H8a2%202%200%200%200%200%204%201%201%200%200%201%201%201z%22%2F%3E%3C%2Fsvg%3E"); }
   #bFs { --ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%203H5a2%202%200%200%200-2%202v3%22%2F%3E%3Cpath%20d%3D%22M21%208V5a2%202%200%200%200-2-2h-3%22%2F%3E%3Cpath%20d%3D%22M3%2016v3a2%202%200%200%200%202%202h3%22%2F%3E%3Cpath%20d%3D%22M16%2021h3a2%202%200%200%200%202-2v-3%22%2F%3E%3C%2Fsvg%3E"); }
   #bHelp { --ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%2210%22%2F%3E%3Cpath%20d%3D%22M9.09%209a3%203%200%200%201%205.83%201c0%202-3%203-3%203%22%2F%3E%3Cline%20x1%3D%2212%22%20y1%3D%2217%22%20x2%3D%2212.01%22%20y2%3D%2217%22%2F%3E%3C%2Fsvg%3E"); }
+  #bHealth { --ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M22%2012h-4l-3%209L9%203l-3%209H2%22%2F%3E%3C%2Fsvg%3E"); }
+  #bClips { --ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%223%22%20width%3D%2218%22%20height%3D%2218%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M7%203v18M17%203v18M3%2012h18M3%207.5h4M3%2016.5h4M17%207.5h4M17%2016.5h4%22%2F%3E%3C%2Fsvg%3E"); }
+  #bShot { --ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%223%22%20width%3D%2218%22%20height%3D%2218%22%20rx%3D%222%22%2F%3E%3Ccircle%20cx%3D%229%22%20cy%3D%229%22%20r%3D%222%22%2F%3E%3Cpath%20d%3D%22m21%2015-3.1-3.1a2%202%200%200%200-2.8%200L6%2021%22%2F%3E%3C%2Fsvg%3E"); }
+  #bAutoRec { --ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%2210%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%224%22%20fill%3D%22%23000%22%2F%3E%3C%2Fsvg%3E"); }
+  #bAlert { --ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M6%208a6%206%200%200%201%2012%200c0%207%203%209%203%209H3s3-2%203-9%22%2F%3E%3Cpath%20d%3D%22M10.3%2021a1.94%201.94%200%200%200%203.4%200%22%2F%3E%3C%2Fsvg%3E"); }
+  #bPreset { --ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m19%2021-7-4-7%204V5a2%202%200%200%201%202-2h10a2%202%200%200%201%202%202z%22%2F%3E%3C%2Fsvg%3E"); }
+  #bKiosk { --ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%222%22%20y%3D%223%22%20width%3D%2220%22%20height%3D%2214%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M8%2021h8M12%2017v4%22%2F%3E%3C%2Fsvg%3E"); }
 
   #brand svg { width: 30px; height: 30px; filter: drop-shadow(0 0 5px rgba(95, 180, 255, .6)); } #brand svg .lgRing { transform-origin: 16px 16px; animation: lgspin 16s linear infinite; } #brand svg .lgScan { transform-origin: 16px 16px; animation: lgspin 4s linear infinite; }
   @keyframes lgspin { to { transform: rotate(360deg); } } @media (prefers-reduced-motion: reduce) { #brand svg .lgRing, #brand svg .lgScan { animation: none; } }
@@ -314,6 +343,52 @@
   body.godeye .tile { box-shadow: inset 0 0 0 1px rgba(61, 242, 255, .22), inset 0 0 22px rgba(61, 242, 255, .08); }
   body.godeye #brand svg { filter: drop-shadow(0 0 7px rgba(61, 242, 255, .9)); }
   @media (prefers-reduced-motion: reduce) { #geSweep, #geRadar #geArm, #geRadar circle[id^=geB] { animation: none; } }
+
+  /* ---- mode layar besar (kiosk) ---- */
+  #kb { display: none; position: absolute; left: 0; right: 0; top: 0; z-index: 3; padding: 14px 24px 40px; justify-content: space-between; align-items: flex-start; pointer-events: none; background: linear-gradient(rgba(2, 4, 15, .82), rgba(2, 4, 15, 0)); }
+  body.kiosk #kb { display: flex; }
+  #kb .kn b { display: block; font-size: 26px; font-weight: 600; letter-spacing: .06em; text-shadow: 0 0 12px rgba(var(--acc-rgb), .4); } #kb .kn span { color: var(--dim); font-size: 13px; letter-spacing: .16em; text-transform: uppercase; }
+  #kb .ks { align-self: center; font: 13px var(--num); letter-spacing: .12em; color: var(--ink); white-space: pre; }
+  #kb .kt { text-align: right; } #kb .kt b { display: block; font: 600 34px var(--num); color: var(--acc); text-shadow: 0 0 14px rgba(var(--acc-rgb), .55); } #kb .kt span { color: var(--dim); font-size: 12px; }
+  #kb .kh { position: absolute; left: 50%; top: 78px; transform: translateX(-50%); padding: 4px 14px; font-size: 11px; background: rgba(0, 6, 12, .85); border: 1px solid rgba(var(--acc-rgb), .4); opacity: 0; transition: opacity .4s; white-space: nowrap; } #kb.hint .kh { opacity: 1; }
+  body.kiosk #bar, body.kiosk #tool, body.kiosk #rail, body.kiosk #foot, body.kiosk #bar:hover ~ #tool, body.kiosk #tool:hover, body.kiosk #hud .id, body.kiosk #hud .ts, body.kiosk #live { display: none !important; }
+  body.kiosk.kiosk-idle, body.kiosk.kiosk-idle * { cursor: none !important; }
+  body.kiosk #alp { top: 96px; } body.kiosk #toast { top: 96px; }
+  #bKiosk.on { border-color: var(--acc); background: rgba(var(--acc-rgb), .3); }
+
+  /* ---- penyegaran HUD: panel kaca, sudut bercahaya, vinyet halus, denyut gerakan ---- */
+  #hud .id, #hud .ts, #live, #mov, .tile .nm { background: rgba(4, 10, 26, .55); -webkit-backdrop-filter: blur(6px) saturate(1.3); backdrop-filter: blur(6px) saturate(1.3); border-radius: 3px; box-shadow: 0 2px 10px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(var(--acc-rgb), .2); }
+  #mov { background: rgba(255, 179, 71, .92); }
+  #hud .id b { font-size: 14px; letter-spacing: .05em; text-shadow: 0 0 10px rgba(var(--acc-rgb), .35); } #hud .id { border-left-width: 3px; }
+  #hud .ts, #live, .tile .nm span, .tile .tg { font-variant-numeric: tabular-nums; }
+  #hud .k { opacity: .95; filter: drop-shadow(0 0 4px rgba(var(--acc-rgb), .7)); }
+  #hud::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 58%, rgba(0, 0, 0, .38) 100%); }
+  .tile { box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .12); transition: box-shadow .2s; } .tile:hover { box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .55), 0 0 14px rgba(var(--acc-rgb), .25); z-index: 1; }
+  .tile.live .nm { border-left-color: var(--ok); } .tile.mov { animation: movPulse 1.2s ease-in-out infinite; }
+  @keyframes movPulse { 0%, 100% { box-shadow: inset 0 0 0 2px rgba(255, 179, 71, .95), 0 0 0 rgba(255, 179, 71, 0); } 50% { box-shadow: inset 0 0 0 2px rgba(255, 179, 71, .55), 0 0 16px rgba(255, 179, 71, .45); } }
+  @media (prefers-reduced-motion: reduce) { .tile.mov { animation: none; box-shadow: inset 0 0 0 2px var(--warn); } }
+
+  /* ---- filter klip, preset dinding, penanda malam otomatis, foto gerak ---- */
+  #clFlt { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 8px; border-bottom: 1px solid rgba(var(--acc-rgb), .15); }
+  #clFlt select { background: #030713; color: var(--ink); border: 1px solid rgba(var(--acc-rgb), .3); font: 10px var(--hud); max-width: 120px; padding: 1px 2px; }
+  #clFlt label { color: var(--dim); font-size: 10px; display: flex; align-items: center; gap: 2px; } #clFlt button { background: none; border: 1px solid rgba(var(--acc-rgb), .3); color: var(--ink); font-size: 10px; padding: 1px 6px; cursor: pointer; } #clFlt button:disabled { opacity: .4; cursor: default; } #clDel { margin-left: auto; }
+  #clList .cl input { margin: 0; }
+  #prp { position: absolute; left: 12px; top: 44px; width: 260px; max-height: 60%; z-index: 4; display: none; flex-direction: column; background: rgba(0, 6, 12, .92); border: 1px solid rgba(var(--acc-rgb), .5); font-size: 11px; }
+  #prp header { display: flex; justify-content: space-between; align-items: center; padding: 4px 8px; letter-spacing: .12em; font-size: 10px; color: var(--acc); border-bottom: 1px solid rgba(var(--acc-rgb), .25); } #prp header button { background: none; border: 0; cursor: pointer; padding: 0 4px; color: var(--dim); }
+  #prAdd { display: flex; gap: 4px; padding: 6px 8px; } #prAdd input { flex: 1; min-width: 0; background: #030713; color: var(--ink); border: 1px solid rgba(var(--acc-rgb), .3); padding: 2px 5px; font: 11px var(--hud); user-select: text; } #prAdd button { background: none; border: 1px solid rgba(var(--acc-rgb), .4); color: var(--ink); cursor: pointer; padding: 0 8px; }
+  #prList { overflow-y: auto; min-height: 0; } #prList p { margin: 0; padding: 8px; color: var(--dim); }
+  #prList .pr { display: flex; gap: 8px; align-items: center; padding: 4px 8px; cursor: pointer; } #prList .pr:hover { background: rgba(var(--acc-rgb), .16); } #prList .pr span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #prList .pr em { font: normal 10px var(--num); color: var(--dim); } #prList .pr button { background: none; border: 0; color: var(--dim); cursor: pointer; } #prList .pr button:hover { color: var(--bad); }
+  #bPreset.on, #bShot.on { border-color: var(--acc); background: rgba(var(--acc-rgb), .3); }
+  #bNight[data-auto="1"] { box-shadow: inset 0 -2px 0 var(--acc); }
+  body.kiosk #prp, body.kiosk #clp, body.kiosk #hsp { display: none !important; }
+  /* panel kanan ditumpuk dalam satu kolom supaya tidak saling menimpa */
+  #dock { position: absolute; right: 12px; top: 44px; bottom: 48px; width: 340px; max-width: calc(100% - 24px); z-index: 4; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; pointer-events: none; }
+  #dock > #alp, #dock > #stat, #dock > #clp { position: static; width: auto; max-height: none; pointer-events: auto; }
+  #dock > #alp { flex: 0 1 auto; min-height: 0; overflow: auto; margin-bottom: auto; } #dock > #stat { flex: 0 1 auto; min-height: 0; overflow: auto; } #dock > #clp { flex: 1 1 0; min-height: 150px; overflow: auto; }
+  #plog header button, #stat header button { color: #dbe8ff; background: rgba(122, 182, 255, .14); border: 1px solid rgba(122, 182, 255, .45); }
+  #plog { width: 340px; max-height: 62%; } #plSum { padding: 0 6px 4px; line-height: 1.5; color: #ffd98a; } #plSum:empty { display: none; }
+  #plList div { cursor: pointer; flex: none; } #plList span { display: flex; flex-direction: column; min-width: 0; } #plList b { font-size: 12px; } #plList small { color: var(--dim); font-size: 10px; }
+  #plList div.besar { flex-wrap: wrap; } #plList div.besar img { width: 100%; height: auto; max-height: 220px; }
 </style></head>
 <body class="single">
 <header id="bar">
@@ -326,9 +401,9 @@
   <div id="btns">
     <span class="grp"><i class="gcap">NAVIGASI</i><button data-l="Wilayah" id="bRail" title="Panel wilayah (B)">☰</button><button data-l="Dinding" id="bWall" title="Dinding kamera (G)">▦</button><button data-l="Peta" id="bMap" title="Peta God Eye (M)">🗺</button><button data-l="Favorit" id="bFav" title="Dinding favorit (maks 12 kamera yang kamu beri bintang)">★</button><button data-l="Semua" id="bAll" title="Campuran semua kota (A)">◎</button></span>
     <span class="grp"><span id="pg" style="display:none"></span><button id="bPrev" title="Halaman sebelumnya ( , )" style="display:none">◀</button><button id="bNext" title="Halaman berikutnya ( . )" style="display:none">▶</button></span>
-    <span class="grp"><i class="gcap">ANALISIS</i><button data-l="Kendaraan" id="bDet" title="Deteksi kendaraan: mobil, motor, sepeda, bus, truk, orang (O)">🚗</button><button data-l="Statistik" id="bStat" title="Statistik lalu lintas: arus per menit dan kepadatan (Y)">📊</button><button data-l="Foto" id="bSn" title="Simpan foto ke Downloads (S)">📷</button><button data-l="Unduh 5 mnt" id="bClip" title="Unduh rekaman 5 menit terakhir (MP4)">⏬</button></span>
-    <span class="grp"><i class="gcap">TAMPILAN</i><button data-l="Malam" id="bNight" title="Mode malam: terangkan gambar (E)">☾</button><button data-l="Hitam-putih" id="bMono" title="Hitam-putih (K)">◐</button><button data-l="Tata letak" id="bLay" title="Tata letak dinding (L)">▤</button><button data-l="Sembunyikan mati" id="bDead" title="Sembunyikan kamera mati (H)">⊘</button><button data-l="Putar" id="bTour" title="Putar otomatis tiap 20 detik (P)">⏵</button></span>
-    <span class="grp"><i class="gcap">SISTEM</i><button data-l="Sambung" id="bRe" title="Sambung ulang (R)">⟳</button><button data-l="Di atas" id="bTop" title="Selalu di atas (T)">📌</button><button data-l="Penuh" id="bFs" title="Layar penuh (F atau klik dua kali gambar)">⛶</button><button data-l="God Eye" id="bEye" title="Mode God Eye: HUD radar dan jaringan kamera (Z)">◉</button><button data-l="Bantuan" id="bHelp" title="Pintasan (?)">?</button></span>
+    <span class="grp"><i class="gcap">ANALISIS</i><button data-l="Kesehatan" id="bHealth" title="Statistik per kamera: uptime, putus, gerakan (hari ini)">🩺</button><button data-l="Klip" id="bClips" title="Linimasa klip gerakan (J)">🎞</button><button data-l="Foto gerak" id="bShot" title="Foto otomatis saat gerakan (klik kanan: buka folder)">📸</button><button data-l="Rekam gerak" id="bAutoRec" title="Rekam otomatis saat ada gerakan (kamera yang sedang dibuka). Klik kanan: buka folder klip">⏺</button><button data-l="Notifikasi" id="bAlert" title="Notifikasi gerakan: bunyi, daftar kejadian, dan pemberitahuan sistem saat jendela tidak aktif (N)">🔔</button><button data-l="Kendaraan" id="bDet" title="Deteksi kendaraan: mobil, motor, sepeda, bus, truk, orang (O)">🚗</button><button data-l="Statistik" id="bStat" title="Statistik lalu lintas: arus per menit dan kepadatan (Y)">📊</button><button data-l="Foto" id="bSn" title="Simpan foto ke Downloads (S)">📷</button><button data-l="Unduh 5 mnt" id="bClip" title="Unduh rekaman 5 menit terakhir (MP4)">⏬</button></span>
+    <span class="grp"><i class="gcap">TAMPILAN</i><button data-l="Malam" id="bNight" title="Mode malam: terangkan gambar (E). Klik kanan: otomatis 18:00 sampai 06:00">☾</button><button data-l="Hitam-putih" id="bMono" title="Hitam-putih (K)">◐</button><button data-l="Preset" id="bPreset" title="Preset dinding: simpan dan muat kelompok kamera">📑</button><button data-l="Tata letak" id="bLay" title="Tata letak dinding (L)">▤</button><button data-l="Sembunyikan mati" id="bDead" title="Sembunyikan kamera mati (H)">⊘</button><button data-l="Putar" id="bTour" title="Putar otomatis tiap 20 detik (P)">⏵</button></span>
+    <span class="grp"><i class="gcap">SISTEM</i><button data-l="Sambung" id="bRe" title="Sambung ulang (R)">⟳</button><button data-l="Di atas" id="bTop" title="Selalu di atas (T)">📌</button><button data-l="Layar besar" id="bKiosk" title="Mode layar besar / kiosk: tanpa bilah, jam besar, putar otomatis (B). Keluar: Esc">🖥</button><button data-l="Penuh" id="bFs" title="Layar penuh (F atau klik dua kali gambar)">⛶</button><button data-l="God Eye" id="bEye" title="Mode God Eye: HUD radar dan jaringan kamera (Z)">◉</button><button data-l="Bantuan" id="bHelp" title="Pintasan (?)">?</button></span>
   </div>
   <div id="tabs"></div>
 </nav>
@@ -362,7 +437,7 @@
     </div><div id="msg">Menyiapkan…</div>
     <div id="hud"><i class="k tl"></i><i class="k tr"></i><i class="k bl"></i><i class="k br"></i><i class="ctr"></i>
       <div class="id"><b id="hName">-</b><span id="hCity"></span></div><div class="ts" id="hTs"></div><div id="zm"></div></div>
-    <div id="dcount"></div><div id="rs"><header><b>RISET POLA LALU LINTAS</b><button data-m="jam">Pola jam</button><button data-m="hari">Per hari</button><button data-m="banding">Banding kamera</button><button id="rsCsv">CSV</button><button id="rsClr" title="Hapus semua data riset tersimpan">Hapus data</button><button id="rsX">✕</button></header><canvas id="rsCv" width="880" height="380"></canvas><div id="rsTx"></div></div><div id="stat"><header><b>STATISTIK LALU LINTAS</b><span id="stLv">-</span><button id="stRs" title="Riset pola: per jam, per hari, banding kamera (data tersimpan)">Riset</button><button id="stCsv" title="Simpan data per menit sebagai CSV">CSV</button></header><canvas id="stCv" width="640" height="220"></canvas><div id="stTx"></div></div><div id="plog"><header><b>KENDARAAN LEWAT</b><button id="plAi" title="Kenali jenis, merek, dan warna (foto kendaraan dikirim ke model gambar lewat 9Router)">AI: mati</button><button id="plLine" title="Pasang / hapus garis hitung untuk kamera ini">Garis</button><button id="plCsv" title="Simpan daftar sebagai CSV">CSV</button><button id="plClr" title="Kosongkan daftar">Hapus</button></header><div id="plTot"></div><div id="plFind"><select id="plJenis"><option value="">semua jenis</option><option value="2">Mobil</option><option value="3">Motor</option><option value="5">Bus</option><option value="7">Truk</option><option value="1">Sepeda</option></select><select id="plArah"><option value="">semua arah</option><option>masuk</option><option>keluar</option></select><input id="plCam" placeholder="cari kamera / lokasi" maxlength="40" autocomplete="off"></div><div id="plList"></div></div><div id="live"><em>●</em> LIVE <span id="fps"></span></div><div id="toast"></div><div id="mov">● GERAK</div>
+    <div id="alp"><header><span>GERAKAN</span><button id="alClr" title="Kosongkan daftar">×</button></header><div id="alList"></div></div><div id="clp"><header><b>KLIP GERAKAN</b><span><button id="clDir" title="Buka folder klip">📁</button><button id="clClose" title="Tutup">×</button></span></header><div id="clFlt"><select id="clCam" title="Saring per kamera"></select><select id="clRange" title="Saring per waktu"><option value="all">Semua waktu</option><option value="today">Hari ini</option><option value="w">7 hari</option></select><label title="Pilih semua yang tampil"><input type="checkbox" id="clAll">semua</label><button id="clShow" title="Tampilkan klip di folder">📂</button><button id="clDel" disabled>Hapus (0)</button></div><video id="clVid" controls></video><div id="clList"></div></div><div id="hsp"><header><b>STATISTIK KAMERA</b><span><button id="hsCsv" title="Simpan CSV">CSV</button><button id="hsReset" title="Reset hari ini">↺</button><button id="hsClose" title="Tutup">×</button></span></header><div id="hsSum"></div><div id="hsHead"><span>Kamera</span><button data-k="up" title="Uptime terendah dulu">Aktif</button><button data-k="drops" title="Paling sering putus dulu">Putus</button><button data-k="mov" title="Paling banyak gerakan dulu">Gerak</button><i>Akhir</i></div><div id="hsList"></div></div><div id="kb"><div class="kn"><b id="kbName"></b><span id="kbSub"></span></div><div class="ks" id="kbStat"></div><div class="kt"><b id="kbClock"></b><span id="kbDate"></span></div><div class="kh">Esc atau B: keluar dari layar besar</div></div><div id="prp"><header><b>PRESET DINDING</b><button id="prClose" title="Tutup">×</button></header><div id="prAdd"><input id="prName" maxlength="30" placeholder="Nama preset"><button id="prSave" title="Simpan kamera di dinding sekarang">Simpan</button></div><div id="prList"></div></div><div id="dcount"></div><div id="rs"><header><b>RISET POLA LALU LINTAS</b><button data-m="jam">Pola jam</button><button data-m="hari">Per hari</button><button data-m="banding">Banding kamera</button><button id="rsCsv">CSV</button><button id="rsClr" title="Hapus semua data riset tersimpan">Hapus data</button><button id="rsX">✕</button></header><canvas id="rsCv" width="880" height="380"></canvas><div id="rsTx"></div></div><div id="stat"><header><b>STATISTIK LALU LINTAS</b><span id="stLv">-</span><button id="stRs" title="Riset pola: per jam, per hari, banding kamera (data tersimpan)">Riset</button><button id="stCsv" title="Simpan data per menit sebagai CSV">CSV</button></header><canvas id="stCv" width="640" height="220"></canvas><div id="stTx"></div></div><div id="plog"><header><b>KENDARAAN LEWAT</b><button id="plAi" title="Kenali jenis, merek, dan warna (foto kendaraan dikirim ke model gambar lewat 9Router)">AI: mati</button><button id="plLine" title="Pasang / hapus garis hitung untuk kamera ini">Garis</button><button id="plCsv" title="Simpan daftar sebagai CSV">CSV</button><button id="plClr" title="Kosongkan daftar">Hapus</button></header><div id="plTot"></div><div id="plFind"><select id="plJenis"><option value="">semua jenis</option><option value="2">Mobil</option><option value="3">Motor</option><option value="5">Bus</option><option value="7">Truk</option><option value="1">Sepeda</option></select><select id="plArah"><option value="">semua arah</option><option>masuk</option><option>keluar</option></select><input id="plCam" placeholder="cari kamera / lokasi" maxlength="40" autocomplete="off"></div><div id="plList"></div></div><div id="live"><em>●</em> LIVE <span id="fps"></span></div><div id="toast"></div><div id="mov">● GERAK</div>
     <div id="help">PINTASAN
 1-9 pilih kamera    G dinding    A semua kota    B panel    / cari kota
 , . ganti halaman   L tata letak   H sembunyikan mati   P putar otomatis
@@ -424,8 +499,8 @@ cctv.onCams((p) => {
   if (cur !== lastCur) { lastCur = cur; resetZoom(); }
   drawTabs(); updHud(); markCity(); document.title = 'CCTV Iris' + (cur ? ' · ' + (labels[cams.indexOf(cur)] || cur) : '');
 });
-cctv.onWin((p) => { document.body.classList.toggle('fs', !!p.fs); $('bTop').classList.toggle('on', !!p.top); });
-cctv.onNote((p) => { if (!p) return; note(p.msg, p.busy ? 'busy' : (p.err ? 'err' : '')); if (!p.busy) loadCities(); });
+cctv.onWin((p) => { document.body.classList.toggle('fs', !!p.fs); $('bTop').classList.toggle('on', !!p.top); if (kiosk.on && !p.fs && Date.now() - kiosk.t > 1500) kioskToggle(false); });
+cctv.onNote((p) => { if (!p) return; note(p.msg, p.busy ? 'busy' : (p.err ? 'err' : '')); if (!p.busy) loadCities(); if (cl.open && /^Klip gerakan tersimpan/.test(p.msg)) clRender(); });
 
 // jam + penghitung bingkai
 setInterval(() => {
@@ -530,7 +605,7 @@ addEventListener('keydown', (e) => {
   else if (k === 'b') $('bRail').click();
   else if (k === '/') { e.preventDefault(); if (mapOn) $('mSrch').focus(); else { document.body.classList.remove('rail-off'); $('q').focus(); } }
   else if (wallOn && (k === ',' || k === '.' || k === 'pageup' || k === 'pagedown')) cctv.wall(true, (k === ',' || k === 'pageup') ? -1 : 1);
-  else if (k === 'r') cctv.reconnect(); else if (k === 's') snap(); else if (k === 't') $('bTop').click(); else if (k === 'f') cctv.fullscreen(); else if (k === 'escape') cctv.esc();
+  else if (k === 'r') cctv.reconnect(); else if (k === 's') snap(); else if (k === 't') $('bTop').click(); else if (k === 'f') cctv.fullscreen(); else if (k === 'escape') { if (kiosk.on) kioskToggle(false); else cctv.esc(); }
 });
 
 // ---- tata letak, filter gambar, zoom, gerak, putar otomatis, portal ----
@@ -573,18 +648,301 @@ function motionOf(c, o) {
 }
 setInterval(() => {
   const now = Date.now(); let on = 0, dead = 0, mv = 0;
-  if (wallOn) for (const x of tiles) { if (x.live) { on++; x.d.classList.toggle('frz', now - x.last > 6000); const m = motionOf(x.c, x); x.d.classList.toggle('mov', m); if (m) mv++; } else if (x.dead) dead++; }
-  else if (state === 'live') { on = 1; const m = motionOf(mapOn ? pv : cv, sMov); lastMov = m; $('mov').style.display = m ? 'block' : 'none'; if (m) mv = 1; }
+  if (wallOn) for (const x of tiles) { if (x.live) { on++; x.d.classList.toggle('frz', now - x.last > 6000); const m = motionOf(x.c, x); x.d.classList.toggle('mov', m); if (m) mv++; x.mh = m ? (x.mh || 0) + 1 : 0; if (x.mh === 3) { hsMotion(x.name); if (al.on) motionAlert(x.name); if (shot.on) shotAuto(x.name, x.c); } } else if (x.dead) dead++; }
+  else if (state === 'live') { on = 1; const m = motionOf(mapOn ? pv : cv, sMov); lastMov = m; $('mov').style.display = m ? 'block' : 'none'; if (m) mv = 1; sMov.mh = m ? (sMov.mh || 0) + 1 : 0; if (sMov.mh === 3) { hsMotion(cur); if (al.on) motionAlert(cur); if (shot.on) shotAuto(cur, cv); } if (sMov.mh >= 3 && ar.on) cctv.motion(); }
   else $('mov').style.display = 'none';
   $('fOn').textContent = on; $('fDead').textContent = dead; $('fMov').textContent = mv; $('fFps').textContent = totFps;
 }, 700);
 
-let tourT = null;
-$('bTour').onclick = () => {
-  if (tourT) { clearInterval(tourT); tourT = null; }
-  else tourT = setInterval(() => { if (wallOn) { if (wallPages > 1) cctv.wall(true, 1); } else if (cams.length > 1) cctv.select(cams[(cams.indexOf(cur) + 1) % cams.length]); }, 20000);
-  $('bTour').classList.toggle('on', !!tourT); toast(tourT ? 'Putar otomatis tiap 20 detik' : 'Putar otomatis mati');
+// ---- notifikasi gerakan: gerakan harus bertahan ~2 dtk (menyaring kedipan), satu kamera paling cepat sekali per 30 dtk ----
+const al = { on: false, log: [], last: new Map(), beepAt: 0, ac: null };
+try { al.on = localStorage.getItem('iris.cctvNotif') === '1'; } catch { /* abaikan */ }
+const alName = (n) => labels[cams.indexOf(n)] || n;
+function alBeep() {
+  const now = Date.now(); if (now - al.beepAt < 2500) return; al.beepAt = now;
+  try { const A = al.ac || (al.ac = new AudioContext()), o = A.createOscillator(), g = A.createGain(); o.frequency.value = 880; g.gain.value = 0.05; o.connect(g); g.connect(A.destination); o.start(); o.stop(A.currentTime + 0.12); } catch { /* abaikan */ }
+}
+function alRender() {
+  const box = $('alList'); box.replaceChildren();
+  for (const e of al.log.slice(0, 6)) {
+    const d = document.createElement('div'); d.className = 'it'; const t = document.createElement('i'), n = document.createElement('span');
+    t.textContent = new Date(e.t).toTimeString().slice(0, 8); n.textContent = alName(e.name); d.append(t, n); d.onclick = () => cctv.select(e.name); box.appendChild(d);
+  }
+  $('alp').style.display = al.on && al.log.length ? 'block' : 'none';
+}
+function motionAlert(name) {
+  if (!name) return;
+  const now = Date.now(); if (now - (al.last.get(name) || 0) < 30000) return; al.last.set(name, now);
+  al.log.unshift({ t: now, name }); if (al.log.length > 30) al.log.length = 30;
+  alBeep(); toast('Gerakan: ' + alName(name)); alRender();
+  if (!document.hasFocus() && typeof Notification !== 'undefined' && Notification.permission === 'granted') { try { new Notification('CCTV Iris: gerakan', { body: alName(name), silent: true }); } catch { /* abaikan */ } }
+}
+$('bAlert').onclick = () => {
+  al.on = !al.on; try { localStorage.setItem('iris.cctvNotif', al.on ? '1' : '0'); } catch { /* abaikan */ }
+  $('bAlert').classList.toggle('on', al.on); alRender();
+  if (al.on && typeof Notification !== 'undefined' && Notification.permission === 'default') { try { Notification.requestPermission(); } catch { /* abaikan */ } }
+  toast(al.on ? 'Notifikasi gerakan aktif' : 'Notifikasi gerakan mati');
 };
+const ar = { on: false };
+try { ar.on = localStorage.getItem('iris.cctvAutoRec') === '1'; } catch { /* abaikan */ }
+$('bAutoRec').classList.toggle('on', ar.on);
+$('bAutoRec').onclick = () => {
+  ar.on = !ar.on; try { localStorage.setItem('iris.cctvAutoRec', ar.on ? '1' : '0'); } catch { /* abaikan */ }
+  $('bAutoRec').classList.toggle('on', ar.on);
+  toast(ar.on ? 'Rekam otomatis aktif (buka satu kamera; dinding tidak direkam)' : 'Rekam otomatis mati');
+};
+$('bAutoRec').addEventListener('contextmenu', (e) => { e.preventDefault(); cctv.openClips(); });
+// ---- linimasa klip: daftar klip gerakan (rekam otomatis), putar di jendela ini ----
+const cl = { open: false, url: '', cur: '', cam: '', range: 'all', sel: new Set(), vis: [], armed: 0 };
+function clSize(b) { return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+async function clRender() {
+  const box = $('clList'); let list = [];
+  try { list = (await cctv.clips()) || []; } catch { list = []; }
+  const cams = [...new Set(list.map((c) => c.cam))].sort(), sel = $('clCam');
+  if (cl.cam && !cams.includes(cl.cam)) cl.cam = '';
+  sel.replaceChildren(new Option('Semua kamera', ''), ...cams.map((c) => new Option(c.replace(/_/g, ' '), c))); sel.value = cl.cam; $('clRange').value = cl.range;
+  const lim = { all: 0, today: new Date().setHours(0, 0, 0, 0), w: Date.now() - 7 * 86400000 }[cl.range] || 0;
+  const rows = list.filter((c) => (!cl.cam || c.cam === cl.cam) && c.t >= lim);
+  for (const n of [...cl.sel]) if (!list.some((c) => c.n === n)) cl.sel.delete(n);
+  box.replaceChildren();
+  if (!rows.length) { const p = document.createElement('p'); p.textContent = list.length ? 'Tidak ada klip yang cocok dengan saringan.' : 'Belum ada klip. Nyalakan ⏺ di satu kamera dan tunggu ada gerakan.'; box.appendChild(p); }
+  let day = '';
+  const today = new Date().toDateString();
+  for (const c of rows) {
+    const d = new Date(c.t), ds = d.toDateString();
+    if (ds !== day) { day = ds; const h = document.createElement('h4'); h.textContent = ds === today ? 'Hari ini' : d.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' }); box.appendChild(h); }
+    const row = document.createElement('div'); row.className = 'cl' + (c.n === cl.cur ? ' on' : '');
+    const ck = document.createElement('input'), t = document.createElement('i'), n = document.createElement('span'), z = document.createElement('em'), x = document.createElement('button');
+    ck.type = 'checkbox'; ck.checked = cl.sel.has(c.n); ck.onclick = (ev) => { ev.stopPropagation(); if (ck.checked) cl.sel.add(c.n); else cl.sel.delete(c.n); clCount(rows); };
+    t.textContent = d.toTimeString().slice(0, 8); n.textContent = c.cam.replace(/_/g, ' '); z.textContent = clSize(c.size); x.textContent = '×'; x.title = 'Hapus klip';
+    row.onclick = () => clPlay(c.n);
+    x.onclick = async (ev) => { ev.stopPropagation(); await cctv.clipDel(c.n); cl.sel.delete(c.n); if (cl.cur === c.n) { $('clVid').removeAttribute('src'); $('clVid').style.display = 'none'; cl.cur = ''; } clRender(); };
+    row.append(ck, t, n, z, x); box.appendChild(row);
+  }
+  cl.vis = rows; clCount(rows);
+}
+function clCount(rows) {
+  $('clDel').textContent = (cl.armed > Date.now() ? 'Yakin? (' : 'Hapus (') + cl.sel.size + ')'; $('clDel').disabled = !cl.sel.size;
+  $('clAll').checked = rows.length > 0 && rows.every((c) => cl.sel.has(c.n));
+}
+async function clPlay(n) {
+  const u8 = await cctv.clipGet(n), v = $('clVid');
+  if (!u8) { toast('Klip tidak terbaca'); return; }
+  if (cl.url) URL.revokeObjectURL(cl.url);
+  cl.cur = n; cl.url = URL.createObjectURL(new Blob([u8], { type: 'video/mp4' }));
+  v.style.display = 'block'; v.onerror = () => { toast('Format klip tidak bisa diputar di sini, dibuka di pemutar bawaan'); cctv.clipExt(n); };
+  v.src = cl.url; v.play().catch(() => { /* ditolak: pemakai bisa menekan putar */ });
+  clRender();   // tandai baris yang sedang diputar
+}
+function clToggle(on) {
+  cl.open = on === undefined ? !cl.open : on; $('clp').style.display = cl.open ? 'flex' : 'none'; $('bClips').classList.toggle('on', cl.open);
+  if (cl.open) clRender(); else { const v = $('clVid'); v.pause(); }
+}
+$('bClips').onclick = () => clToggle();
+$('clCam').onchange = () => { cl.cam = $('clCam').value; clRender(); };
+$('clRange').onchange = () => { cl.range = $('clRange').value; clRender(); };
+$('clAll').onchange = () => { for (const c of cl.vis) { if ($('clAll').checked) cl.sel.add(c.n); else cl.sel.delete(c.n); } clRender(); };
+$('clShow').onclick = () => { const n = cl.cur || [...cl.sel][0]; if (n) cctv.clipShow(n); else cctv.openClips(); };
+$('clDel').onclick = async () => {   // dua langkah: klik pertama meminta yakin (3 dtk), klik kedua menghapus
+  if (!cl.sel.size) return;
+  if (!(cl.armed > Date.now())) { cl.armed = Date.now() + 3000; clCount(cl.vis); setTimeout(() => clCount(cl.vis), 3100); return; }
+  cl.armed = 0; const del = [...cl.sel]; let ok = 0;
+  for (const n of del) { if (await cctv.clipDel(n)) ok++; if (cl.cur === n) { $('clVid').removeAttribute('src'); $('clVid').style.display = 'none'; cl.cur = ''; } }
+  cl.sel.clear(); toast(ok + ' klip dihapus'); clRender();
+};
+$('clClose').onclick = () => clToggle(false);
+$('clDir').onclick = () => cctv.openClips();
+$('alClr').onclick = () => { al.log.length = 0; alRender(); };
+$('bAlert').classList.toggle('on', al.on);
+
+// ---- statistik per kamera: uptime (dari waktu kamera tampil di layar), jumlah putus, jumlah gerakan; direset tiap hari, disimpan di jendela ini ----
+const hs = { day: '', cams: {}, st: new Map(), sort: 'up', open: false };
+const hsDay = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+try { const o = JSON.parse(localStorage.getItem('iris.cctvSehat')); if (o && o.day === hsDay() && o.cams && typeof o.cams === 'object') { hs.day = o.day; hs.cams = o.cams; } } catch { /* abaikan */ }
+if (!hs.day) hs.day = hsDay();
+function hsGet(name) {
+  let r = hs.cams[name];
+  if (!r) { if (Object.keys(hs.cams).length >= 300) return { on: 0, tot: 0, drops: 0, mov: 0, lastMov: 0 }; r = hs.cams[name] = { on: 0, tot: 0, drops: 0, mov: 0, lastMov: 0 }; }
+  return r;
+}
+function hsState(name, st) {
+  if (!name) return;
+  const was = hs.st.get(name); hs.st.set(name, st);
+  if (was === 'live' && (st === 'error' || st === 'fatal')) hsGet(name).drops++;
+}
+function hsMotion(name) { if (!name) return; const r = hsGet(name); r.mov++; r.lastMov = Date.now(); }
+function hsSave() { try { localStorage.setItem('iris.cctvSehat', JSON.stringify({ day: hs.day, cams: hs.cams })); } catch { /* abaikan */ } }
+cctv.onState((s) => { if (s) hsState(s.cam || cur, s.state); });
+cctv.onWState((p) => { const t = p && tiles[p.i]; if (t) hsState(t.name, p.state); });
+setInterval(() => {
+  if (hsDay() !== hs.day) { hs.day = hsDay(); hs.cams = {}; hs.st.clear(); }
+  if (document.hidden || mapOn) return;
+  const seen = wallOn ? tiles.map((x) => ({ n: x.name, live: x.live })) : (cur ? [{ n: cur, live: state === 'live' }] : []);
+  for (const x of seen) { if (!x.n) continue; const r = hsGet(x.n); r.tot++; if (x.live) r.on++; }
+}, 1000);
+setInterval(hsSave, 20000); addEventListener('pagehide', hsSave);
+const hsPct = (r) => (r.tot ? Math.round(r.on / r.tot * 100) : 0);
+function hsRender() {
+  const rows = Object.entries(hs.cams).filter(([, r]) => r.tot >= 5);
+  const key = { up: (a, b) => hsPct(a[1]) - hsPct(b[1]), drops: (a, b) => b[1].drops - a[1].drops, mov: (a, b) => b[1].mov - a[1].mov }[hs.sort];
+  rows.sort(key);
+  const box = $('hsList'); box.replaceChildren();
+  for (const b of $('hsHead').querySelectorAll('button')) b.classList.toggle('on', b.dataset.k === hs.sort);
+  if (!rows.length) { const p = document.createElement('p'); p.textContent = 'Belum ada data. Kamera yang tampil di layar mulai dihitung otomatis.'; box.appendChild(p); $('hsSum').textContent = ''; return; }
+  const avg = Math.round(rows.reduce((a, [, r]) => a + hsPct(r), 0) / rows.length);
+  $('hsSum').textContent = 'Hari ini · ' + rows.length + ' kamera dipantau · uptime rata-rata ' + avg + '%';
+  for (const [n, r] of rows) {
+    const row = document.createElement('div'), p = hsPct(r);
+    row.className = 'hr'; row.onclick = () => cctv.select(n);
+    const a = document.createElement('span'), u = document.createElement('b'), d = document.createElement('em'), m = document.createElement('em'), l = document.createElement('i');
+    a.textContent = alName(n); u.textContent = p + '%'; u.className = p >= 90 ? 'ok' : p >= 60 ? 'warn' : 'bad';
+    d.textContent = r.drops; d.title = 'kali putus'; m.textContent = r.mov; m.title = 'kali gerakan';
+    l.textContent = r.lastMov ? new Date(r.lastMov).toTimeString().slice(0, 5) : '-'; l.title = 'gerakan terakhir';
+    row.append(a, u, d, m, l); box.appendChild(row);
+  }
+}
+function hsToggle(on) {
+  hs.open = on === undefined ? !hs.open : on; $('hsp').style.display = hs.open ? 'flex' : 'none'; $('bHealth').classList.toggle('on', hs.open);
+  if (hs.open) hsRender();
+}
+setInterval(() => { if (hs.open) hsRender(); }, 2000);
+$('bHealth').onclick = () => hsToggle();
+$('hsClose').onclick = () => hsToggle(false);
+for (const b of $('hsHead').querySelectorAll('button')) b.onclick = () => { hs.sort = b.dataset.k; hsRender(); };
+$('hsReset').onclick = () => { hs.cams = {}; hs.st.clear(); hsSave(); hsRender(); toast('Statistik hari ini direset'); };
+$('hsCsv').onclick = () => {
+  const rows = [['kamera', 'uptime_persen', 'detik_dipantau', 'putus', 'gerakan', 'gerakan_terakhir']];
+  for (const [n, r] of Object.entries(hs.cams)) if (r.tot) rows.push([alName(n), hsPct(r), r.tot, r.drops, r.mov, r.lastMov ? new Date(r.lastMov).toLocaleString('id-ID') : '']);
+  if (rows.length < 2) { toast('Belum ada data'); return; }
+  const q = (v) => '"' + String(v).replace(/"/g, '""') + '"', a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((r) => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = 'kesehatan-kamera-' + hs.day + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+
+// ---- mode layar besar (kiosk): tanpa bilah, jam besar, putar otomatis, kursor hilang saat diam. Keluar: Esc atau B ----
+const kiosk = { on: false, t: 0, mouse: 0, startedTour: false };
+function kioskTick() {
+  if (!kiosk.on) return;
+  const now = Date.now(), d = new Date();
+  $('kbName').textContent = wallOn ? 'DINDING KAMERA' : (cur ? alName(cur) : 'CCTV IRIS');
+  $('kbSub').textContent = wallOn ? 'Halaman ' + $('pg').textContent : (cityOf[cams.indexOf(cur)] || '');
+  $('kbClock').textContent = d.toTimeString().slice(0, 8);
+  $('kbDate').textContent = d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  $('kbStat').textContent = 'ONLINE ' + $('fOn').textContent + '   MATI ' + $('fDead').textContent + '   GERAK ' + $('fMov').textContent;
+  document.body.classList.toggle('kiosk-idle', now - kiosk.mouse > 3000);
+  $('kb').classList.toggle('hint', now - kiosk.t < 5000 || now - kiosk.mouse < 2000);
+}
+function kioskToggle(on) {
+  kiosk.on = on === undefined ? !kiosk.on : on;
+  document.body.classList.toggle('kiosk', kiosk.on); $('bKiosk').classList.toggle('on', kiosk.on);
+  cctv.kiosk(kiosk.on);
+  if (kiosk.on) {
+    kiosk.t = Date.now(); kiosk.mouse = 0; kiosk.startedTour = false;
+    hsToggle(false); clToggle(false); if (typeof statToggle === 'function') statToggle(false);
+    if (!tourT) { $('bTour').click(); kiosk.startedTour = true; }
+    kioskTick();
+  } else {
+    document.body.classList.remove('kiosk-idle');
+    if (kiosk.startedTour && tourT) $('bTour').click();
+  }
+}
+addEventListener('mousemove', () => { kiosk.mouse = Date.now(); });
+setInterval(kioskTick, 1000);
+$('bKiosk').onclick = () => kioskToggle();
+
+// ---- preset dinding: simpan kamera di dinding sekarang, muat lagi dengan satu klik (disimpan di jendela ini) ----
+const pr = { list: [], open: false };
+try { const o = JSON.parse(localStorage.getItem('iris.cctvPreset')); if (Array.isArray(o)) pr.list = o.filter((x) => x && typeof x.n === 'string' && Array.isArray(x.ids)).slice(0, 20); } catch { /* abaikan */ }
+const prStore = () => { try { localStorage.setItem('iris.cctvPreset', JSON.stringify(pr.list)); } catch { /* abaikan */ } };
+function prRender() {
+  const box = $('prList'); box.replaceChildren();
+  if (!pr.list.length) { const p = document.createElement('p'); p.textContent = 'Belum ada preset. Buka dinding, ketik nama, lalu tekan Simpan.'; box.appendChild(p); return; }
+  pr.list.forEach((p, i) => {
+    const row = document.createElement('div'), n = document.createElement('span'), c = document.createElement('em'), x = document.createElement('button');
+    row.className = 'pr'; n.textContent = p.n; c.textContent = p.ids.length + ' kam'; x.textContent = '×'; x.title = 'Hapus preset';
+    row.onclick = () => { cctv.mapWall(p.ids); toast('Preset ' + p.n + ' dimuat'); };
+    x.onclick = (ev) => { ev.stopPropagation(); pr.list.splice(i, 1); prStore(); prRender(); };
+    row.append(n, c, x); box.appendChild(row);
+  });
+}
+function prToggle(on) { pr.open = on === undefined ? !pr.open : on; $('prp').style.display = pr.open ? 'flex' : 'none'; $('bPreset').classList.toggle('on', pr.open); if (pr.open) prRender(); }
+$('bPreset').onclick = () => prToggle();
+$('prClose').onclick = () => prToggle(false);
+$('prName').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') $('prSave').click(); });
+$('prSave').onclick = async () => {
+  const name = $('prName').value.trim().slice(0, 30);
+  if (!wallOn) { toast('Buka dinding dulu, lalu simpan preset'); return; }
+  if (!name) { toast('Isi nama preset'); return; }
+  const ids = ((await cctv.wallIds()) || []).filter((x) => typeof x === 'string');
+  if (!ids.length) { toast('Tidak ada kamera di dinding'); return; }
+  const i = pr.list.findIndex((p) => p.n.toLowerCase() === name.toLowerCase());
+  if (i >= 0) pr.list[i] = { n: name, ids }; else if (pr.list.length < 20) pr.list.push({ n: name, ids }); else { toast('Maksimal 20 preset'); return; }
+  prStore(); $('prName').value = ''; prRender(); toast('Preset ' + name + ' disimpan (' + ids.length + ' kamera)');
+};
+
+// ---- mode malam otomatis (klik kanan tombol ☾): malam 18:00 sampai 06:00; klik biasa tetap bisa mengubah sementara ----
+const nt = { auto: false, was: null };
+try { nt.auto = localStorage.getItem('iris.cctvMalamAuto') === '1'; } catch { /* abaikan */ }
+function nightTick() {
+  if (!nt.auto) return;
+  const h = new Date().getHours(), want = h >= 18 || h < 6;
+  if (want !== nt.was) { nt.was = want; if (document.body.classList.contains('night') !== want) $('bNight').click(); }
+}
+$('bNight').dataset.auto = nt.auto ? '1' : '';
+$('bNight').addEventListener('contextmenu', (e) => {
+  e.preventDefault(); nt.auto = !nt.auto; nt.was = null; $('bNight').dataset.auto = nt.auto ? '1' : '';
+  try { localStorage.setItem('iris.cctvMalamAuto', nt.auto ? '1' : '0'); } catch { /* abaikan */ }
+  toast(nt.auto ? 'Mode malam otomatis: aktif 18:00 sampai 06:00' : 'Mode malam otomatis mati'); nightTick();
+});
+setInterval(nightTick, 30000); setTimeout(nightTick, 800);
+
+// ---- foto otomatis saat gerakan: satu foto per kamera paling cepat tiap 30 dtk, disimpan di folder klip (FOTO_*.jpg, maks 300) ----
+const shot = { on: false, last: new Map(), n: 0 };
+try { shot.on = localStorage.getItem('iris.cctvFoto') === '1'; } catch { /* abaikan */ }
+$('bShot').classList.toggle('on', shot.on);
+function shotAuto(name, c) {
+  if (!name || !c || !c.width) return;
+  const now = Date.now(); if (now - (shot.last.get(name) || 0) < 30000) return; shot.last.set(name, now);
+  try {
+    c.toBlob(async (b) => {
+      if (!b) return;
+      try { const r = await cctv.saveShot(name, new Uint8Array(await b.arrayBuffer())); if (r && r.ok && !shot.n++) toast('Foto gerakan pertama tersimpan di folder klip'); } catch { /* abaikan */ }
+    }, 'image/jpeg', 0.85);
+  } catch { /* abaikan */ }
+}
+$('bShot').onclick = () => {
+  shot.on = !shot.on; try { localStorage.setItem('iris.cctvFoto', shot.on ? '1' : '0'); } catch { /* abaikan */ }
+  $('bShot').classList.toggle('on', shot.on); toast(shot.on ? 'Foto otomatis saat gerakan: aktif' : 'Foto otomatis mati');
+};
+$('bShot').addEventListener('contextmenu', (e) => { e.preventDefault(); cctv.openClips(); });
+
+// ---- rotasi kamera: interval bisa diganti (klik kanan tombol), jeda saat kursor di atas gambar / jendela tersembunyi / peta, lewati kamera mati ----
+let tourT = null, tourSec = 20, tourLeft = 20, tourHold = false, tourBad = 0;
+const TOUR_STEPS = [10, 20, 30, 60];
+const tourTitle = () => 'Putar otomatis tiap ' + tourSec + ' detik (P). Klik kanan: ganti interval';
+function tourNext() {
+  tourLeft = tourSec; tourBad = 0;
+  if (wallOn) { if (wallPages > 1) cctv.wall(true, 1); }
+  else if (cams.length > 1) cctv.select(cams[(cams.indexOf(cur) + 1) % cams.length]);
+}
+function tourTick() {
+  if (document.hidden || mapOn) return;
+  $('bTour').dataset.n = tourHold ? 'jeda' : String(tourLeft);
+  if (tourHold) return;
+  if (!wallOn && (state === 'error' || state === 'fatal') && ++tourBad >= 4) { tourNext(); return; }   // kamera mati: jangan tunggu sampai interval habis
+  if (--tourLeft <= 0) tourNext();
+}
+$('stage').addEventListener('mouseenter', () => { tourHold = true; });
+$('stage').addEventListener('mouseleave', () => { tourHold = false; });
+$('bTour').onclick = () => {
+  if (tourT) { clearInterval(tourT); tourT = null; delete $('bTour').dataset.n; }
+  else { tourLeft = tourSec; tourBad = 0; tourT = setInterval(tourTick, 1000); }
+  $('bTour').classList.toggle('on', !!tourT); toast(tourT ? 'Putar otomatis tiap ' + tourSec + ' detik' : 'Putar otomatis mati');
+};
+$('bTour').addEventListener('contextmenu', (e) => {
+  e.preventDefault(); tourSec = TOUR_STEPS[(TOUR_STEPS.indexOf(tourSec) + 1) % TOUR_STEPS.length]; tourLeft = Math.min(tourLeft, tourSec);
+  $('bTour').title = tourTitle(); toast('Interval putar: ' + tourSec + ' detik');
+});
+$('bTour').title = tourTitle();
 for (const id of ['pmCity', 'pmUrl']) $(id).addEventListener('keydown', (e) => e.stopPropagation());
 $('pmAdd').onclick = async () => {
   const c = $('pmCity').value.trim(), u = $('pmUrl').value.trim(); if (!c || !u) { note('Isi nama kota dan alamat halaman portalnya.', 'err'); return; }
@@ -597,7 +955,7 @@ $('pmChk').onclick = async () => {
 };
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.altKey || e.metaKey) return;
-  const k = e.key.toLowerCase(), m = { l: 'bLay', h: 'bDead', e: 'bNight', k: 'bMono', p: 'bTour', '?': 'bHelp' }[k];
+  const k = e.key.toLowerCase(), m = { l: 'bLay', h: 'bDead', e: 'bNight', k: 'bMono', p: 'bTour', n: 'bAlert', j: 'bClips', b: 'bKiosk', '?': 'bHelp' }[k];
   if (m) $(m).click(); else if (k === '0') resetZoom(); else if (k === 'escape') $('help').classList.remove('on');
 });
 
@@ -1335,21 +1693,64 @@ function passTrack(e) {
     if (dir) pass.dir[dir] = (pass.dir[dir] || 0) + 1;
     k.no = pass.n[k.c] = (pass.n[k.c] || 0) + 1;
     pass.tot[k.c] = (pass.tot[k.c] || 0) + 1; statAdd(cur, k.c, dir);
-    const w = Math.max(1, d.x2 - d.x1), h = Math.max(1, d.y2 - d.y1), r = Math.min(1, 480 / w, 360 / h), c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(w * r)); c.height = Math.max(1, Math.round(h * r));
-    c.getContext('2d').drawImage(cv, d.x1, d.y1, w, h, 0, 0, c.width, c.height);   // catatan: bingkai bisa sedikit lebih baru dari kotaknya
-    pass.log.unshift({ at: new Date(), arah: dir > 0 ? 'masuk' : dir < 0 ? 'keluar' : '', c: k.c, no: k.no, k, cam: cur, img: c.toDataURL('image/jpeg', 0.75) });
-    if (pass.log.length > 500) pass.log.pop();
-    passRow(pass.log[0]);
-    if (ai.on && k.c !== 1) { ai.q.push(pass.log[0]); if (ai.q.length > 20) ai.q.shift().el.lastChild.textContent += ' · dilewati'; aiRun(); }
+    const shot = passCrop(d, e);
+    const x = { at: new Date(), arah: dir > 0 ? 'masuk' : dir < 0 ? 'keluar' : '', c: k.c, no: k.no, k, cam: cur, img: shot.img, nilai: shot.nilai, sisi: shot.sisi };
+    k.catat = x; pass.log.unshift(x); if (pass.log.length > 500) pass.log.pop();
+    if (ai.on && k.c !== 1) x.ai = 'wait';
+    passRow(x);
+    if (k.c !== 1) setTimeout(() => aiAntre(x), 2500);   // tunggu dulu: foto terbaik biasanya muncul setelah kendaraan mendekat
+  }
+  // selama belum dikirim ke AI, ganti fotonya bila ada tampilan yang lebih besar dan utuh
+  for (const d of e.list) {
+    const x = d.k && d.k.catat; if (!x || x.kirim || passNilai(d, e) <= x.nilai * 1.15) continue;
+    const shot = passCrop(d, e); x.img = shot.img; x.nilai = shot.nilai; x.sisi = shot.sisi; x.cBaik = d.c; if (x.el) x.el.firstChild.src = x.img;
   }
   for (const d of e.list) if (d.k && d.k.no) { d.c2 = d.k.c; d.no = d.k.no; }
 }
+function passNilai(d, e) {   // makin besar, yakin, dan tidak terpotong tepi = makin bagus
+  return (d.x2 - d.x1) * (d.y2 - d.y1) * d.s * (d.x1 < 3 || d.y1 < 3 || d.x2 > e.w - 3 || d.y2 > e.h - 3 ? 0.4 : 1);
+}
+function passCrop(d, e) {
+  const mx = (d.x2 - d.x1) * 0.12, my = (d.y2 - d.y1) * 0.12;   // sisakan tepi supaya bentuk bodi utuh
+  const x = Math.max(0, d.x1 - mx), y = Math.max(0, d.y1 - my), w = Math.max(1, Math.min(e.w, d.x2 + mx) - x), h = Math.max(1, Math.min(e.h, d.y2 + my) - y);
+  const r = Math.min(4, 512 / Math.max(w, h)), c = document.createElement('canvas');   // foto kecil diperbesar halus
+  c.width = Math.max(1, Math.round(w * r)); c.height = Math.max(1, Math.round(h * r));
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(e.frame || cv, x, y, w, h, 0, 0, c.width, c.height);
+  return { img: c.toDataURL('image/jpeg', 0.92), nilai: passNilai(d, e), sisi: Math.min(d.x2 - d.x1, d.y2 - d.y1) };
+}
+function aiAntre(x) {
+  if (x.kirim || !pass.log.includes(x)) return;
+  x.kirim = true;
+  if (x.cBaik !== undefined && x.cBaik !== x.c && PASS.KINDS.includes(x.cBaik)) {
+    pass.tot[x.c]--; x.c = x.cBaik; pass.tot[x.c] = (pass.tot[x.c] || 0) + 1; x.no = pass.n[x.c] = (pass.n[x.c] || 0) + 1;
+    if (x.el) x.el.style.setProperty('--c', DETC.CLS[x.c][1]); passShow();
+  }
+  if (!ai.on) x.ai = '';
+  else if (x.sisi < 32) x.ai = 'kecil';   // terlalu sedikit piksel: AI hanya akan mengarang
+  else { ai.q.push(x); if (ai.q.length > 20) { const old = ai.q.shift(); old.ai = 'skip'; passText(old); } aiRun(); }
+  passText(x);
+}
 function passRow(x) {
   const [name, col] = DETC.CLS[x.c], row = document.createElement('div'), img = document.createElement('img'), t = document.createElement('span');
-  row.style.setProperty('--c', col); img.src = x.img; t.textContent = name + ' #' + x.no + (x.arah ? ' ' + x.arah : '') + ' · ' + x.at.toLocaleTimeString('id-ID') + ' · ' + x.cam + (x.jenis ? ' · ' + x.jenis : ''); t.title = x.cam;
-  row.append(img, t); x.el = row; if (!passMatch(x)) return; $('plList').prepend(row);
+  row.style.setProperty('--c', col); img.src = x.img; t.append(document.createElement('b'), document.createElement('small')); row.onclick = () => row.classList.toggle('besar');
+  row.append(img, t); x.el = row; passText(x); if (!passMatch(x)) return; $('plList').prepend(row);
   while ($('plList').children.length > 50) $('plList').lastChild.remove();
+}
+function passText(x) {
+  if (!x.el) return;
+  const mm = [x.merek, x.model].filter(Boolean).join(' ');
+  const why = String(x.err || '').slice(0, 60);
+  const st = x.ai === 'wait' ? (why ? 'mencoba lagi… (' + why + ')' : 'mengenali…') : x.ai === 'fail' ? 'gagal: ' + (why || 'tidak diketahui') : x.ai === 'skip' ? 'dilewati (antrean penuh)' : x.ai === 'kecil' ? 'terlalu kecil untuk dikenali' : x.ai === 'done' ? 'merek tidak terbaca' : '';
+  const t = x.el.lastChild;
+  t.firstChild.textContent = DETC.CLS[x.c][0] + ' #' + x.no + (mm || st ? ' · ' + (mm || st) : '');
+  t.lastChild.textContent = [x.jenis, x.warna, x.arah, x.at.toLocaleTimeString('id-ID'), x.cam].filter(Boolean).join(' · ');
+  x.el.title = x.err || 'Klik untuk memperbesar foto';
+}
+function passSum() {   // merek / model apa saja yang sudah lewat, terbanyak dulu
+  let el = $('plSum'); if (!el) { el = document.createElement('div'); el.id = 'plSum'; $('plTot').after(el); }
+  const n = {};
+  for (const x of pass.log) { const k = [x.merek, x.model].filter(Boolean).join(' ').replace(/\?/g, '').trim(); if (k) n[k] = (n[k] || 0) + 1; }
+  el.textContent = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => k + ' ×' + v).join(' · ');
 }
 function passMatch(x) {
   const j = $('plJenis').value, a = $('plArah').value, q = $('plCam').value.trim().toLowerCase();
@@ -1358,21 +1759,29 @@ function passMatch(x) {
 function passList() { $('plList').replaceChildren(); for (const x of pass.log.filter(passMatch).slice(0, 50).reverse()) passRow(x); }
 for (const id of ['plJenis', 'plArah', 'plCam']) $(id).oninput = passList;
 function passShow() {
+  passSum();
   $('plog').style.display = (det.on || pass.log.length) && !mapOn ? 'flex' : 'none';
   $('plTot').textContent = PASS.KINDS.map((c) => DETC.CLS[c][0] + ' ' + (pass.tot[c] || 0)).join(' · ') + (lines[cur] || pass.dir[1] || pass.dir[-1] ? ' | masuk ' + (pass.dir[1] || 0) + ' · keluar ' + (pass.dir[-1] || 0) : '');
   $('plLine').textContent = linePts ? 'Batal' : lines[cur] ? 'Hapus garis' : 'Garis';
 }
 const ai = { on: true, busy: false, q: [], fail: 0 };
-function aiSet(on) { ai.on = on; ai.fail = 0; if (!on) ai.q.length = 0; $('plAi').textContent = 'AI: ' + (on ? 'nyala' : 'mati'); $('plAi').classList.toggle('on', on); }
+function aiSet(on) { ai.on = on; ai.fail = 0; if (!on) for (const x of ai.q.splice(0)) { x.ai = ''; passText(x); } $('plAi').textContent = 'AI: ' + (on ? 'nyala' : 'mati'); $('plAi').classList.toggle('on', on);
+  if (on) { for (const x of pass.log.slice(0, 20).reverse()) if ((x.ai === 'fail' || !x.ai) && x.c !== 1 && x.sisi >= 32) { x.ai = 'wait'; x.coba = 0; x.kirim = true; ai.q.push(x); passText(x); } aiRun(); }
+}
 async function aiRun() {
   if (ai.busy) return; ai.busy = true;
   while (ai.on && ai.q.length) {
-    const x = ai.q.shift(), r = await cctv.kenali(x.img).catch((e) => ({ ok: false, msg: String(e && e.message || e) }));
+    const x = ai.q.shift(); if (!pass.log.includes(x)) continue;
+    const r = await cctv.kenali(x.img).catch((e) => ({ ok: false, msg: String(e && e.message || e) }));
     if (r.ok) {
-      ai.fail = 0; x.jenis = r.jenis; x.merek = r.merek; x.model = r.model; x.warna = r.warna; rsAddModel(x.cam, r); if (x.k) x.k.lbl = [r.merek, r.model].filter(Boolean).join(' ').replace(/\?+$/, '').trim().slice(0, 22);
-      x.el.lastChild.textContent += ' · ' + ([[r.merek, r.model].filter(Boolean).join(' '), r.jenis, r.warna].filter(Boolean).join(', ') || 'tidak jelas');
-    } else if (++ai.fail >= 3) { aiSet(false); toast('AI dimatikan: ' + r.msg); }
-    else toast('Gagal mengenali: ' + r.msg);
+      ai.fail = 0; x.ai = 'done'; x.err = ''; x.jenis = r.jenis; x.merek = r.merek; x.model = r.model; x.warna = r.warna; rsAddModel(x.cam, r); if (x.k) x.k.lbl = [r.merek, r.model].filter(Boolean).join(' ').replace(/\?+$/, '').trim().slice(0, 22);
+      passText(x); passSum();
+    } else {   // gagal: jangan matikan AI, coba lagi dengan jeda yang makin panjang (maks 3 kali per kendaraan)
+      ai.fail++; x.err = r.msg; x.coba = (x.coba || 0) + 1;
+      if (x.coba < 3) { x.ai = 'wait'; ai.q.unshift(x); } else x.ai = 'fail';
+      passText(x);
+    }
+    if (ai.q.length) await new Promise((f) => setTimeout(f, r.ok ? 1500 : Math.min(60000, 5000 * 2 ** (ai.fail - 1))));   // jeda supaya tidak kena batas pemakaian
   }
   ai.busy = false;
 }
@@ -1403,6 +1812,7 @@ $('plCsv').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((r) => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = 'kendaraan-lewat-' + Date.now() + '.csv'; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
+{ const dock = document.createElement('div'); dock.id = 'dock'; $('stat').parentNode.appendChild(dock); dock.append($('alp'), $('stat'), $('clp')); }
 const dv = $('dv'), lb = document.createElement('canvas'), lg = lb.getContext('2d', { willReadFrequently: true });
 const det = { on: false, st: 'idle', sess: null, S: 416, buf: null, inName: '', outName: '', thr: 0.35, off: new Set(), res: new Map(), timer: null, ms: 0, name: '', lastCur: '', rr: 0 };
 const MAIN = { c: cv, main: true };
@@ -1435,11 +1845,12 @@ async function runModel(src, W, H) {
 }
 async function infer(src) {
   const W = src.width, H = src.height; if (!W || !H) return null;
+  let frame = null; if (src === cv) { frame = document.createElement('canvas'); frame.width = W; frame.height = H; frame.getContext('2d').drawImage(src, 0, 0); src = frame; }   // simpan bingkainya untuk foto kendaraan
   const t0 = performance.now(); let o = await runModel(src, W, H);
   const N = o.dims[1], S2 = DETC.sizeOf(N);
   if (S2 !== det.S && S2 >= 160 && S2 <= 1280) { det.S = S2; lb.width = lb.height = S2; det.buf = new Float32Array(3 * S2 * S2); o = await runModel(src, W, H); }   // nama berkas menyesatkan: pakai ukuran dari keluaran model
   const list = DETC.decode(o.data, det.S, det.thr, W, H, DETC.CLS); det.ms = Math.round(performance.now() - t0);
-  return { list, w: W, h: H, t: Date.now() };
+  return { list, w: W, h: H, t: Date.now(), frame };
 }
 function paint(t, e) {
   let o = t.main ? dv : t.o; if (!o) { o = t.o = document.createElement('canvas'); o.className = 'dvl'; t.c.after(o); }

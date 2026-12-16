@@ -17,7 +17,8 @@
   <a href="STATUS.md">10 Status</a> &nbsp;·&nbsp;
   <a href="PEMECAHAN-MASALAH.md">11 Pemecahan masalah</a> &nbsp;·&nbsp;
   <a href="CHANGELOG.md">12 Changelog</a> &nbsp;·&nbsp;
-  <a href="API.md">13 API</a>
+  <a href="API.md">13 API</a> &nbsp;·&nbsp;
+  <a href="CCTV.md">14 CCTV</a>
 </sub></p>
 <!-- iris-docs-nav:end -->
 
@@ -49,8 +50,8 @@
 | Hermes Agent (WSL2) | Tangan dan memori: menjalankan tugas di komputer |
 | `iris_web.py` | CLI untuk membaca panel mini-browser (dipakai agen) |
 | `iris_translate_img.py` | OCR dan penggambar ulang terjemahan layar (winocr atau Tesseract) |
-| `iris_docs.py` | Pengolah dokumen untuk `/pdf`, `/docx`, `/gabung`, alat PDF dan gambar, `/notulen`, dan `/surat`. Hanya menerima bytes dari `server.py` (yang memvalidasi path), tanpa jaringan dan tanpa mengimpor `server.py` |
-| `iris_convert.py` | Pengubah format Dokumen dan Spreadsheet untuk `/konversi` (DOCX, DOC, PDF, TXT, XLSX, XLS, CSV). Mengimpor `Result` dan `DocError` dari `iris_docs.py`, hanya menerima bytes dari `server.py`, tanpa jaringan. Dimuat opsional: bila gagal dimuat, `/konversi` memberi pesan dan fitur lain tetap jalan. LibreOffice (bila ada) dipanggil sebagai proses terpisah dengan profil sementara dan batas waktu |
+| `iris_docs.py` | Pengolah dokumen untuk `/pdf`, `/docx`, `/gabung`, alat PDF dan gambar, `/notulen`, dan `/surat`. Hanya menerima bytes dari `server.py` (yang memvalidasi path), tanpa jaringan dan tanpa mengimpor `server.py`. Juga memuat konversi format (dulu `iris_convert.py`) untuk `/konversi` |
+| `cctv-main.js` | Sisi main fitur [CCTV](CCTV.md): menjalankan `ffmpeg`, katalog dan peta, serta hitung kendaraan di jendela tersembunyi |
 | `rea_triage.py` (di repositori: `rea_triage_split/`) | Triase statis file untuk `/rea` (hash, jenis, header, impor, string, IOC, indikasi kemampuan, skor heuristik, draf YARA); hanya pustaka standar Python. Versi saat ini v99.74 (v97 menambah Mach-O, metadata .NET, CTPH, dan perburuan XOR/ADD/ROL; v98 menambah RE Lab untuk PE x86/x64; v99.x menambah Asset Explorer, bytecode Dalvik, metadata .NET + IL, CFG, micro-emulation, ekstraktor konfigurasi, dan deobfuscation skrip; v99.21 sampai v99.74 menambah SerializedFile Unity, RE Lab untuk ELF / Mach-O ARM dan AArch64, dekoder Zstandard, AES-256 untuk Unreal pak, serta disassembler ARM 32-bit dan AArch64 bawaan tanpa `capstone`); sejak 23 November 2026 juga memuat modul ekstraksi container dan Binary Workbench. **Sejak v99.72 kodenya dipecah:** `rea_triage.py` hanya pemuat yang menjalankan 49 bagian di folder `rea_parts/` dalam satu namespace, jadi keduanya harus ikut bersama (CLI dan impor tetap sama; `python build_single.py` menggabungkannya lagi jadi satu berkas) |
 | `rea_extract.py` | Penjelajah container untuk `/rea` (ZIP, TAR/gz, GZIP, ISO 9660, ISO PSP). Sejak 23 November 2026 digabung ke `rea_triage.py` (opsi `--ex`); berkas terpisah tidak diperlukan |
 | `rea_binary.py` | Binary Workbench (hex view, data inspector, pencarian, perbandingan, patch berundo). Sejak 23 November 2026 digabung ke `rea_triage.py` (opsi `--bin`); berkas terpisah tidak diperlukan |

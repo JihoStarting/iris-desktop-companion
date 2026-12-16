@@ -17,7 +17,8 @@
   <a href="STATUS.md">10 Status</a> &nbsp;·&nbsp;
   <a href="PEMECAHAN-MASALAH.md">11 Pemecahan masalah</a> &nbsp;·&nbsp;
   <a href="CHANGELOG.md">12 Changelog</a> &nbsp;·&nbsp;
-  <a href="API.md">13 API</a>
+  <a href="API.md">13 API</a> &nbsp;·&nbsp;
+  <a href="CCTV.md">14 CCTV</a>
 </sub></p>
 <!-- iris-docs-nav:end -->
 
@@ -78,9 +79,10 @@
 
 - **Lampiran gambar** lewat tempel (`Ctrl+V`), tombol klip, atau seret berkas; thumbnail bisa diklik, dengan penampil besar (zoom, Salin gambar, Simpan)
 - **Lampiran file** (v105, eksperimental): PDF, Word (`.docx`), Excel (`.xlsx`, `.xlsm`), PowerPoint (`.pptx`), teks / kode, audio, dan video, lewat tombol klip, tempel, atau seret; maksimal 3 file per pesan. Isinya dibaca server dan dijadikan bahan jawaban (PDF butuh `pip install pypdf`; audio dan video ditranskrip dengan faster-whisper, video juga dikirim sebagai beberapa frame). Isi file diperlakukan sebagai data, bukan perintah. Skrip (`.bat .cmd .ps1 .vbs .js .sh`) yang diseret tetap ke `/rea cepat`, dan menahan Shift saat menjatuhkan membuat semua file non-gambar ke `/rea`. Pertanyaan lanjutan tentang file terakhir bisa dijawab selama 30 menit. **Batas ukuran (v106):** dokumen 40 MB, audio / video 1536 MB, gambar 30 MB atau 64 juta piksel (video sampai 36 juta piksel per frame; sampai 6 frame ikut dikirim), dan semuanya dicek sebelum didekode, juga untuk file yang dikirim sebagai path. **Daftar tolak (v106, `server.py`):** path yang diterima dari overlay diperiksa lagi pada path nyata (symlink sudah diurai) dan ditolak bila berada di folder rahasia (`.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`, `.azure`, `gcloud`, profil Chrome / Edge `User Data`, `mozilla`), di bawah `/proc`, `/sys`, `/dev`, atau `/etc`, atau bernama kunci / kredensial (`id_rsa`, `id_ed25519`, `.env`, `.netrc`, `.npmrc`, `Login Data`, `Cookies`, dan sejenisnya). Berkas yang bukan berkas biasa (FIFO, perangkat) ditolak. Batas dan variabelnya ada di [Opsional (`IRIS_*`)](KONFIGURASI.md#opsional-iris_)
+- **CCTV God Eye** (`/cctv`): kamera IP sendiri dan CCTV publik daerah, dinding banyak kamera, peta, dan hitung kendaraan. Lihat [CCTV](CCTV.md)
 - **Screenshot layar** langsung jadi lampiran (tombol kamera, pintasan, atau tray)
 - **Terjemah layar:** teks Jepang atau Inggris dikenali lewat OCR, diterjemahkan ke Indonesia, lalu digambar menimpa teks asli. Lihat [Terjemah layar](PANDUAN.md#terjemah-layar-ocr)
-- **Dokumen dan berkas** (v147 sampai v153, belum dites di overlay): `/ocr`, `/pdf`, `/docx`, `/gabung`, `/pisah`, `/rotasi`, `/kompres`, `/pdf2img`, `/kecilkan`, `/ubah`, `/konversi` (ubah format Word, PDF, Excel, CSV, TXT), `/notulen`, `/surat`, dan `/berkas`. Sumbernya sama dengan lampiran file (lampiran, path dalam tanda kutip, folder, atau clipboard), semua path memakai daftar tolak lampiran yang sama dengan `/rea`, dan hasil biner disimpan ke Downloads lewat `save-file` di `main.js`. Modul pengolahnya `iris_docs.py` dan `iris_convert.py` (khusus `/konversi`) tidak mengimpor apa pun dari `server.py` dan tidak memakai jaringan. Rinciannya ada di [Dokumen dan berkas](PERINTAH.md#dokumen-dan-berkas) pada bagian perintah.
+- **Dokumen dan berkas** (v147 sampai v153, belum dites di overlay): `/ocr`, `/pdf`, `/docx`, `/gabung`, `/pisah`, `/rotasi`, `/kompres`, `/pdf2img`, `/kecilkan`, `/ubah`, `/konversi` (ubah format Word, PDF, Excel, CSV, TXT), `/notulen`, `/surat`, dan `/berkas`. Sumbernya sama dengan lampiran file (lampiran, path dalam tanda kutip, folder, atau clipboard), semua path memakai daftar tolak lampiran yang sama dengan `/rea`, dan hasil biner disimpan ke Downloads lewat `save-file` di `main.js`. Modul pengolahnya `iris_docs.py` (termasuk kode `/konversi`) tidak mengimpor apa pun dari `server.py` dan tidak memakai jaringan. Rinciannya ada di [Dokumen dan berkas](PERINTAH.md#dokumen-dan-berkas) pada bagian perintah.
 - **Tawaran aksi saat menyalin** (`/tawar`, bawaan mati): popup Terjemah, Rangkum, atau Perbaiki. Teks yang mirip kata sandi, token, atau nomor kartu tidak pernah ditawarkan
 - **`/rangkum`:** merangkum halaman `/chrome`, sebuah link, atau sebuah file. **`/clip`:** menanyakan isi clipboard. **`/pantau`:** komentar layar otomatis (ditandai 👁)
 - **Bicara lewat mikrofon** (STT opsional, faster-whisper). Lihat [Bicara lewat mikrofon](PANDUAN.md#bicara-lewat-mikrofon)

@@ -17,7 +17,8 @@
   <a href="STATUS.md">10 Status</a> &nbsp;·&nbsp;
   <a href="PEMECAHAN-MASALAH.md">11 Pemecahan masalah</a> &nbsp;·&nbsp;
   <a href="CHANGELOG.md">12 Changelog</a> &nbsp;·&nbsp;
-  <b>13 API</b>
+  <b>13 API</b> &nbsp;·&nbsp;
+  <a href="CCTV.md">14 CCTV</a>
 </sub></p>
 <!-- iris-docs-nav:end -->
 
@@ -182,6 +183,6 @@ JSON yang rusak, bukan objek, atau bersarang terlalu dalam tidak mematikan konek
 <table width="100%"><tr>
 <td align="left" width="33%"><a href="CHANGELOG.md">← Changelog</a></td>
 <td align="center" width="34%"><a href="../README.md">Kembali ke README</a></td>
-<td align="right" width="33%"></td>
+<td align="right" width="33%"><a href="CCTV.md">CCTV →</a></td>
 </tr></table>
 <!-- iris-docs-nav:end -->
