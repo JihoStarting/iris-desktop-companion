@@ -58,7 +58,6 @@
 ├── iris_games.py            # game teka-teki /tekateki (opsional)
 ├── data/                    # tekateki.json (bank bawaan); tekateki_dinamis.json dan tekateki_state.json dibuat saat dipakai
 ├── rea-reports/             # laporan /rea (dibuat saat dipakai; jangan di-commit)
-├── clips.json               # daftar klip (salinan; aplikasi membaca assets/animations/clips.json)
 ├── requirements.txt         # dependency Python
 ├── package.json             # dependency Node
 ├── package-lock.json        # versi dependency Node yang terkunci
