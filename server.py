@@ -1167,6 +1167,20 @@ _INVIS_RE = re.compile("[" + _INVIS_CHARS + "]")
 _CTRL_INVIS_RE = re.compile("[" + _CTRL_CHARS + _INVIS_CHARS + "]")
 
 BASE_DIR = Path(__file__).resolve().parent
+
+# Data runtime pribadi dipusatkan di storage/data (berkas lama dipindah otomatis sekali).
+DATA_DIR = BASE_DIR / "storage" / "data"
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+def _data_path(nama: str) -> Path:
+    baru, lama = DATA_DIR / nama, BASE_DIR / nama
+    if lama.exists() and not baru.exists():
+        try:
+            lama.replace(baru)
+        except OSError:
+            return lama
+    return baru
+
 app = FastAPI(title="AI Companion Backend")
 
 # v102: penjaga header Host (DNS rebinding). Origin sudah dicek untuk WebSocket, tetapi HTTP (/health) dan klien yang
@@ -1248,7 +1262,7 @@ import atexit
 import threading
 
 USAGE_ON = os.getenv("IRIS_USAGE", "1").strip().lower() not in ("0", "off", "mati", "false", "no")
-USAGE_FILE = Path(os.getenv("IRIS_USAGE_FILE", "").strip() or (BASE_DIR / "iris-usage.json"))
+USAGE_FILE = Path(os.getenv("IRIS_USAGE_FILE", "").strip() or _data_path("iris-usage.json"))
 USAGE_DAYS = 35            # hari yang disimpan
 _usage_lock = threading.Lock()
 _usage_data: dict | None = None
@@ -2526,7 +2540,7 @@ def describe_hermes_error(e: Exception) -> str:
 # v42: riwayat obrolan persisten. Disimpan ke iris-history.json (teks saja; gambar tidak pernah masuk riwayat).
 # Pasangan pesan yang memuat kata rahasia (_SECRET_RE) tidak ditulis ke disk. Matikan: IRIS_HISTORY=0.
 HISTORY_ON = os.getenv("IRIS_HISTORY", "1").strip() != "0"
-HISTORY_FILE = Path(os.getenv("IRIS_HISTORY_FILE", "").strip() or (BASE_DIR / "iris-history.json"))
+HISTORY_FILE = Path(os.getenv("IRIS_HISTORY_FILE", "").strip() or _data_path("iris-history.json"))
 try:
     HISTORY_DAYS = float(os.getenv("IRIS_HISTORY_DAYS", "3") or 3)
 except ValueError:
