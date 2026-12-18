@@ -111,7 +111,7 @@ Bila kamera satu kota tidak tampil, jalankan di folder overlay:
 node cctv-alat.js cek surakarta
 ```
 
-Hasilnya ada di `cek-cctv-hasil.txt` (alamat dengan sandi disamarkan). Tanpa nama kota, semua portal dicek satu per satu.
+Hasilnya ada di `storage/logs/cek-cctv-hasil.txt` (alamat dengan sandi disamarkan). Tanpa nama kota, semua portal dicek satu per satu.
 
 ## Privasi dan batas
 

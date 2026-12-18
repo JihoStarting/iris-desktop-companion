@@ -1,5 +1,5 @@
 // Alat CCTV Iris (gabungan cek-cctv.js + siapkan-deteksi.js). Taruh di folder overlay.
-//   node cctv-alat.js cek [kota]                 diagnosis portal, hasil di cek-cctv-hasil.txt
+//   node cctv-alat.js cek [kota]                 diagnosis portal, hasil di storage/logs/cek-cctv-hasil.txt
 //   node cctv-alat.js siapkan [nano|tiny|s]      unduh berkas deteksi kendaraan ke models/
 'use strict';
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process'), crypto = require('crypto');
@@ -71,7 +71,8 @@ function cek() {
         }
       } catch (e) { log('portal gagal: ' + err(e)); }
     }
-    fs.writeFileSync(path.join(__dirname, 'cek-cctv-hasil.txt'), out.join('\n'), 'utf8');
+    fs.mkdirSync(path.join(__dirname, 'storage', 'logs'), { recursive: true });
+    fs.writeFileSync(path.join(__dirname, 'storage', 'logs', 'cek-cctv-hasil.txt'), out.join('\n'), 'utf8');
     console.log('\nSelesai. Kirim cek-cctv-hasil.txt.');
     process.exit(0);
   })();
