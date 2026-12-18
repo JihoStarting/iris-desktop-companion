@@ -1,5 +1,6 @@
 const { app, BrowserWindow, WebContentsView, nativeTheme, ipcMain, screen, globalShortcut, session, protocol, net, Tray, Menu, nativeImage, desktopCapturer, clipboard, shell, powerMonitor, dialog } = require('electron');
 const path = require('path');
+const ROOT = path.resolve(__dirname, '..');   // folder proyek (main.js ada di electron/)
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { spawn } = require('child_process');
@@ -37,8 +38,8 @@ let COMPANION_TOKEN_SRC = '';   // v39b: asal token (untuk diagnosa)
 function loadCompanionToken() {
   const fromEnv = (process.env.COMPANION_TOKEN || '').trim();
   if (fromEnv) { COMPANION_TOKEN_SRC = 'variabel environment COMPANION_TOKEN'; return fromEnv; }
-  const file = [path.join(os.homedir(), '.env'), path.join(__dirname, '.env')].find((f) => fs.existsSync(f));
-  COMPANION_TOKEN_SRC = file || '(tidak ada file .env di ' + os.homedir() + ' maupun ' + __dirname + ')';
+  const file = [path.join(os.homedir(), '.env'), path.join(ROOT, '.env')].find((f) => fs.existsSync(f));
+  COMPANION_TOKEN_SRC = file || '(tidak ada file .env di ' + os.homedir() + ' maupun ' + ROOT + ')';
   return file ? readEnvFileVar(file, 'COMPANION_TOKEN') : '';
 }
 const COMPANION_TOKEN = loadCompanionToken();
@@ -49,7 +50,7 @@ let BRIDGE_TOKEN_SRC = '';
 function loadBridgeToken() {
   const fromEnv = (process.env.IRIS_BRIDGE_TOKEN || '').trim();
   if (fromEnv) { BRIDGE_TOKEN_SRC = 'variabel environment IRIS_BRIDGE_TOKEN'; return fromEnv; }
-  const file = [path.join(os.homedir(), '.env'), path.join(__dirname, '.env')].find((f) => fs.existsSync(f));
+  const file = [path.join(os.homedir(), '.env'), path.join(ROOT, '.env')].find((f) => fs.existsSync(f));
   const v = file ? readEnvFileVar(file, 'IRIS_BRIDGE_TOKEN') : '';
   if (v) { BRIDGE_TOKEN_SRC = file; return v; }
   BRIDGE_TOKEN_SRC = 'cadangan: COMPANION_TOKEN';
@@ -69,7 +70,7 @@ const WIN_W = BASE_W + RIGHT_PAD;
 const WIN_H = 620; // lebih tinggi dari sebelumnya (560) untuk ruang avatar
 const CHAT_EXTRA = 220; // v32: tinggi tambahan maksimum saat kotak chat dipanjangkan (dibatasi ruang di atas jendela)
 const CHAT_GROW = 160; // tinggi tambahan saat panel chat dibuka (panel 150 + jarak 10); samakan dengan #log di index.html
-const TRAY_ICON = path.join(__dirname, 'assets', 'tray.png');
+const TRAY_ICON = path.join(ROOT, 'assets', 'tray.png');
 
 // Protokol app:// supaya halaman bisa fetch model .vrm dan memuat modul ES
 // (fetch ke file:// diblokir Chromium). Harus didaftarkan sebelum app ready.
@@ -388,7 +389,7 @@ function parkWebView(full) {
   if (audible) console.log('Chrome: tab ' + a.nama + ' tetap bersuara di latar belakang.');
   webParked.delete(a.partisi); webParked.set(a.partisi, { view: v, acct: a });
   while (webParked.size > (full ? WEB_KEEP : WEB_KEEP - 1)) {   // full = tidak ada tab aktif lagi (tutup panel)
-   
+
     const k = webParked.keys().next().value, p = webParked.get(k); webParked.delete(k);
     destroyWebView(p.view, p.acct);
   }
@@ -425,15 +426,15 @@ const WEB_WALL = { bsod: ['bsod_web.jpg', 'bsod_wallpaper.jpg'], bsodgelap: ['bs
 const webWallCache = new Map();
 function webWallpaper(name) {
   const L = WEB_WALL[name]; if (!L) return '';
-  const f = L.find((x) => { try { return fs.existsSync(path.join(__dirname, 'assets', x)); } catch { return false; } }); if (!f) return '';
+  const f = L.find((x) => { try { return fs.existsSync(path.join(ROOT, 'assets', x)); } catch { return false; } }); if (!f) return '';
   if (webWallCache.has(f)) return webWallCache.get(f);
   let url = '';
   try {
-    let img = nativeImage.createFromPath(path.join(__dirname, 'assets', f));
+    let img = nativeImage.createFromPath(path.join(ROOT, 'assets', f));
     if (!img.isEmpty()) {
       // v201: tidak lagi diperkecil ke 1600 px + JPEG 80 (gambar jadi lembek saat panel tinggi / layar berskala). File asli dipakai apa adanya;
       // hanya gambar raksasa (> 3840 px atau > 6 MB) yang diperkecil, dengan kualitas JPEG 95.
-      const fp = path.join(__dirname, 'assets', f), sz = img.getSize(), bytes = fs.statSync(fp).size;
+      const fp = path.join(ROOT, 'assets', f), sz = img.getSize(), bytes = fs.statSync(fp).size;
       if (sz.width > 3840 || bytes > 6 * 1024 * 1024) { if (sz.width > 3840) img = img.resize({ width: 3840, quality: 'best' }); url = 'data:image/jpeg;base64,' + img.toJPEG(95).toString('base64'); }
       else url = 'data:image/jpeg;base64,' + fs.readFileSync(fp).toString('base64');
     }
@@ -2676,7 +2677,7 @@ function applyTrayHealth(h) {
 function readEnvAny(name) {
   const v = (process.env[name] || '').trim();
   if (v) return v;
-  for (const f of [path.join(os.homedir(), '.env'), path.join(__dirname, '.env')]) {
+  for (const f of [path.join(os.homedir(), '.env'), path.join(ROOT, '.env')]) {
     if (fs.existsSync(f)) { const x = readEnvFileVar(f, name); if (x) return x; }
   }
   return '';
@@ -2698,7 +2699,7 @@ function voiceSvc(aksi) {
   return new Promise((resolve) => {
     if (process.platform !== 'win32' || !fs.existsSync(VOICE_SVC_SCRIPT)) return resolve(false);
     const distro = /^[A-Za-z0-9._-]+$/.test(process.env.IRIS_DISTRO || '') ? process.env.IRIS_DISTRO : 'Ubuntu';
-    const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', VOICE_SVC_SCRIPT, '-Nama', 'voicevox', '-Aksi', aksi, '-Proyek', __dirname, '-Distro', distro, '-TungguDetik', '90'];
+    const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', VOICE_SVC_SCRIPT, '-Nama', 'voicevox', '-Aksi', aksi, '-Proyek', ROOT, '-Distro', distro, '-TungguDetik', '90'];
     if (process.env.IRIS_VOICE_GPU === '0') args.push('-TanpaGPU');
     let p; try { p = spawn(PS_EXE, args, { windowsHide: true, stdio: 'ignore' }); } catch { return resolve(false); }
     const kill = setTimeout(() => { try { p.kill(); } catch { /* sudah selesai */ } resolve(false); }, 180000);
@@ -2875,7 +2876,8 @@ app.whenReady().then(() => {
   // Layani file dari folder proyek lewat app://local/...
   // v91: daftar putih. Dulu seluruh folder proyek bisa dibaca halaman (app://local/.env, server.py, iris-history.json, iris-memory.json).
   // Sekarang hanya halaman utama, folder assets, dan modul three / @pixiv di node_modules; segmen berawalan titik atau bertanda ":" ditolak.
-  const APP_ALLOW_FILES = new Set(['/index.html', '/app.js', '/ctx.js', '/favicon.ico']);   // v134: ctx.js = widget HUD
+  const APP_ALLOW_FILES = new Set(['/index.html', '/app.js', '/ctx.js', '/favicon.ico']);
+  const APP_RENDERER_FILES = new Set(['/index.html', '/app.js', '/ctx.js']);   // tiga berkas antarmuka ada di renderer/; favicon, assets, node_modules tetap di folder proyek   // v134: ctx.js = widget HUD
   const APP_ALLOW_DIRS = ['/assets/', '/node_modules/three/', '/node_modules/@pixiv/'];
   const appDenied = new Set();
   protocol.handle('app', (request) => {
@@ -2888,8 +2890,9 @@ app.whenReady().then(() => {
       if (!appDenied.has(posix)) { appDenied.add(posix); console.warn('app:// ditolak (di luar daftar putih):', posix); }
       return new Response('forbidden', { status: 403 });
     }
-    const file = path.normalize(path.join(__dirname, posix));
-    if (!file.startsWith(__dirname + path.sep)) {
+    const base = APP_RENDERER_FILES.has(posix) ? path.join(ROOT, 'renderer') : ROOT;
+    const file = path.normalize(path.join(base, posix));
+    if (!file.startsWith(base + path.sep)) {
       return new Response('forbidden', { status: 403 });
     }
     // File tidak ada (mis. clips.json opsional, favicon.ico): balas 404 biasa, jangan lempar error ke terminal.
@@ -3302,7 +3305,7 @@ const fromOverlay = (e) => !!(win && !win.isDestroyed() && e && e.sender === win
 try { require('./ctx-main.js')({ ipcMain, fromOverlay, getWin: () => win, spawn, PS_EXE }); } catch (e) { console.warn('ctx-main.js gagal dimuat:', e && e.message); }
 // by: KangJiho: CCTV Iris (kamera IP / RTSP di jendela sendiri, lewat ffmpeg). Gagal dimuat = /cctv mati, overlay tetap jalan.
 let cctvApi = null;
-try { cctvApi = require('./cctv-main.js')({ ipcMain, fromOverlay, spawn }); } catch (e) { console.warn('cctv-main.js gagal dimuat:', e && e.message); }
+try { cctvApi = require('./cctv/cctv-main.js')({ ipcMain, fromOverlay, spawn }); } catch (e) { console.warn('cctv-main.js gagal dimuat:', e && e.message); }
 const WIN_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;   // nama perangkat Windows tidak boleh jadi nama berkas
 function safeBaseName(name, fallback, extRe) {
   let b = String(name || fallback).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(extRe, '').replace(/[. ]+$/g, '').slice(0, 80);
@@ -3341,7 +3344,7 @@ ipcMain.handle('sys-stats', (e) => {
 // v108: daftar file .vrma di assets/animations untuk /animasi (hanya nama file, tanpa path)
 ipcMain.handle('list-anims', (e) => {
   if (!fromOverlay(e)) return [];
-  try { return fs.readdirSync(path.join(__dirname, 'assets', 'animations')).filter((f) => /^[\w .-]{1,80}\.vrma$/i.test(f)).slice(0, 300); } catch { return []; }
+  try { return fs.readdirSync(path.join(ROOT, 'assets', 'animations')).filter((f) => /^[\w .-]{1,80}\.vrma$/i.test(f)).slice(0, 300); } catch { return []; }
 });
 ipcMain.handle('voice-sleep-now', async (e) => {   // v121
   if (!fromOverlay(e)) return { ok: false, error: 'ditolak' };

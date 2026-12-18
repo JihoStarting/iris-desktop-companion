@@ -20,7 +20,7 @@ Pengaturan .env (semua opsional):
   IRIS_TL_TIMEOUT=45         (v93: detik maksimum satu permintaan ke model sebelum dianggap gagal dan diulang)
   IRIS_TL_CACHE=1000         (v124: jumlah blok terjemahan yang diingat di memori server agar blok sama tidak dikirim ke model lagi; 0 = matikan)
   IRIS_TL_CACHE_FILE=        (v125: kosong = cache hanya di memori (bawaan). Isi dengan jalur berkas .json agar cache bertahan sesudah server restart; lihat catatan privasi di bawah)
-  IRIS_TL_GLOSSARY=          (v126: jalur berkas glosarium; bawaan data/glosarium.txt di sebelah modul ini; 0/off = matikan). Isi: satu pasangan per baris, "istilah asal = terjemahan"; baris berawalan # diabaikan
+  IRIS_TL_GLOSSARY=          (v126: jalur berkas glosarium; bawaan data/glosarium.txt di folder proyek; 0/off = matikan). Isi: satu pasangan per baris, "istilah asal = terjemahan"; baris berawalan # diabaikan
   IRIS_TL_ALIGN=left|center  (v93: center = teks satu baris diratakan tengah di kotaknya; cocok untuk judul/tombol)
 
 Modul ini tidak mengimpor apa pun dari server.py. `complete` (pemanggil LLM) diberikan oleh pemanggil, jadi bisa diuji sendiri.
@@ -621,7 +621,7 @@ def _gl_path() -> str:
     v = os.getenv("IRIS_TL_GLOSSARY", "").strip()
     if v.lower() in ("0", "off", "mati", "false", "no"):
         return ""
-    return v or os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "glosarium.txt")
+    return v or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "glosarium.txt")
 
 
 def _gl_neutral(t: str, limit: int) -> str:

@@ -61,7 +61,7 @@ function Test-IrisServerKill($Proc) {
   if (-not $Proc -or -not $Proc.CommandLine) { return $false }
   if ($Proc.CommandLine -notlike '*server.py*') { return $false }
   if (Test-IrisServer ([int]$Proc.ProcessId)) { return $true }
-  if ($Proyek -and $Proc.CommandLine.IndexOf(($Proyek + '\server.py'), [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
+  if ($Proyek -and (($Proc.CommandLine.IndexOf(($Proyek + '\backend\server.py'), [StringComparison]::OrdinalIgnoreCase) -ge 0) -or ($Proc.CommandLine.IndexOf(($Proyek + '\server.py'), [StringComparison]::OrdinalIgnoreCase) -ge 0))) { return $true }
   Write-Host ('PERINGATAN: proses di :8765 (PID ' + $Proc.ProcessId + ') bukan server.py proyek ini; tidak dimatikan.')
   return $false
 }

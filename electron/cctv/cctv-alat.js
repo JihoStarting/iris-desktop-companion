@@ -1,12 +1,13 @@
-// Alat CCTV Iris (gabungan cek-cctv.js + siapkan-deteksi.js). Taruh di folder overlay.
-//   node cctv-alat.js cek [kota]                 diagnosis portal, hasil di storage/logs/cek-cctv-hasil.txt
-//   node cctv-alat.js siapkan [nano|tiny|s]      unduh berkas deteksi kendaraan ke models/
+// Alat CCTV Iris (gabungan cek-cctv.js + siapkan-deteksi.js). Jalankan dari folder proyek.
+//   node electron/cctv/cctv-alat.js cek [kota]                 diagnosis portal, hasil di storage/logs/cek-cctv-hasil.txt
+//   node electron/cctv/cctv-alat.js siapkan [nano|tiny|s]      unduh berkas deteksi kendaraan ke models/
 'use strict';
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process'), crypto = require('crypto');
+const ROOT = path.resolve(__dirname, '..', '..');   // folder proyek (modul ini ada di electron/cctv/)
 
 function cek() {
   const core = require('./cctv-core.js');
-  const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+  const UA = core.UA;
   const PORTALS = {
     Bantul: 'https://bantulkab.go.id/cctv.html', Semarang: 'https://pantausemar.semarangkota.go.id/', Surakarta: 'https://ccroom-dishub.surakarta.go.id/index.php/cctv',
     Yogyakarta: 'https://cctv.jogjakota.go.id/', DIY: 'https://cctv.jogjaprov.go.id/', Sleman: 'https://24jam.slemankab.go.id/api-list-cctv.php',
@@ -20,7 +21,7 @@ function cek() {
   };
   const err = (e) => String((e && e.cause && (e.cause.code || e.cause.message)) || (e && e.message) || e);
   function tryFfmpeg(url, ref) {
-    const local = path.join(__dirname, 'ffmpeg.exe');
+    const local = path.join(ROOT, 'ffmpeg.exe');
     return new Promise((done) => {
       let tail = '', p;
       const end = (s) => { clearTimeout(t); try { p.kill(); } catch { /* abaikan */ } done(s); };
@@ -71,8 +72,8 @@ function cek() {
         }
       } catch (e) { log('portal gagal: ' + err(e)); }
     }
-    fs.mkdirSync(path.join(__dirname, 'storage', 'logs'), { recursive: true });
-    fs.writeFileSync(path.join(__dirname, 'storage', 'logs', 'cek-cctv-hasil.txt'), out.join('\n'), 'utf8');
+    fs.mkdirSync(path.join(ROOT, 'storage', 'logs'), { recursive: true });
+    fs.writeFileSync(path.join(ROOT, 'storage', 'logs', 'cek-cctv-hasil.txt'), out.join('\n'), 'utf8');
     console.log('\nSelesai. Kirim cek-cctv-hasil.txt.');
     process.exit(0);
   })();
@@ -92,7 +93,7 @@ function siapkan() {
     'yolox_s.onnx': 'c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063',
   };
   const cocok = (data, name) => crypto.createHash('sha256').update(data).digest('hex') === SHA256[name];
-  const dir = path.join(__dirname, 'models');
+  const dir = path.join(ROOT, 'models');
   (async () => {
     fs.mkdirSync(dir, { recursive: true });
     for (const [name, base] of FILES) {
@@ -115,4 +116,4 @@ function siapkan() {
 const cmd = (process.argv[2] || '').toLowerCase();
 if (cmd === 'cek') cek();
 else if (cmd === 'siapkan') siapkan();
-else { console.error('Pakai: node cctv-alat.js cek [kota]  |  node cctv-alat.js siapkan [nano|tiny|s]'); process.exit(1); }
+else { console.error('Pakai: node electron/cctv/cctv-alat.js cek [kota]  |  node electron/cctv/cctv-alat.js siapkan [nano|tiny|s]'); process.exit(1); }

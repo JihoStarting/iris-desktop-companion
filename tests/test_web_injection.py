@@ -54,7 +54,7 @@ o = w.harden({"title": "Judul\u200b halaman", "url": "https://a.id/"}, "state")
 cek("judul state dibersihkan", "\u200b" not in o["title"])
 
 # 9. Paragraf keamanan ada di HERMES_SYSTEM (server.py dibaca sebagai teks, tanpa mengimpor httpx/fastapi)
-src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server.py"), encoding="utf-8").read()
+src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend", "server.py"), encoding="utf-8").read()
 m = re.search(r"^HERMES_SYSTEM = \((.*?)^\)\s*$", src, re.S | re.M)
 sistem = ast.literal_eval("(" + m.group(1) + ")") if m else ""
 cek("HERMES_SYSTEM memuat KEAMANAN ISI WEB", "KEAMANAN ISI WEB" in sistem and "injection_warning" in sistem)

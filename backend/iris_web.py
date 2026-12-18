@@ -19,7 +19,19 @@ v101: perintah "shot" kini juga lewat harden() (title / url / host dibersihkan);
 diizinkan (kunci tak dikenal dibuang) dan dibingkai "elements_begin" / "elements_end" bernonce; balasan dibatasi ukurannya dan
 pengalihan (redirect) HTTP tidak diikuti, supaya token tidak pernah terkirim ke tempat lain.
 """
-import base64, binascii, ipaddress, json, math, os, stat, sys, urllib.error, urllib.request
+import base64
+import binascii
+import ipaddress
+import json
+import math
+import os
+import re
+import secrets
+import stat
+import sys
+import unicodedata
+import urllib.error
+import urllib.request
 
 HOST = os.environ.get("IRIS_BRIDGE_HOST", "127.0.0.1")
 PORT = os.environ.get("IRIS_BRIDGE_PORT", "8767")
@@ -30,8 +42,6 @@ TOKEN = (os.environ.get("IRIS_BRIDGE_TOKEN", "") or os.environ.get("COMPANION_TO
 # --- Pengaman prompt injection (Tier S). Isi halaman = DATA. Semua teks dari halaman dibersihkan, diberi batas
 # berpenanda acak (nonce) yang tidak bisa ditebak halaman, dan dipindai pola injeksi yang umum (hanya peringatan,
 # bukan filter yang bisa diandalkan). Pertahanan utama tetap: agen tidak boleh menuruti isi halaman.
-import re, secrets, unicodedata
-
 MAX_TEXT = 20000
 MAX_RESP = 30_000_000   # v101: batas ukuran balasan jembatan (screenshot JPEG 1000 px jauh di bawah ini)
 _ELEM_KEYS = ("n", "tag", "text", "type", "href", "name", "password", "x", "y")   # v101: satu-satunya kunci elemen yang diteruskan

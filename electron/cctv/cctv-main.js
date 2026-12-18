@@ -1,6 +1,6 @@
 // by: KangJiho
 // CCTV Iris: lihat kamera IP / RTSP (live) di jendela sendiri. Dipasang dari main.js lewat
-//   require('./cctv-main.js')({ ipcMain, fromOverlay, spawn })
+//   require('./electron/cctv/cctv-main.js')({ ipcMain, fromOverlay, spawn })
 //
 // Cara kerja: satu proses ffmpeg membaca RTSP (atau MJPEG / HLS lewat http) dan mengeluarkan JPEG berurutan ke stdout; main.js memecahnya jadi bingkai
 // dan mengirimnya ke jendela CCTV (canvas). Tanpa server, tanpa port, tanpa kunci API. ffmpeg hanya jalan selama jendela CCTV terbuka dan tidak
@@ -12,6 +12,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const ROOT = path.resolve(__dirname, '..', '..');   // folder proyek (modul ini ada di electron/cctv/)
 const { app, BrowserWindow, ipcMain: _ipc, safeStorage, shell, net, session, powerSaveBlocker } = require('electron');
 const core = require('./cctv-core.js');
 
@@ -68,11 +69,11 @@ async function pageCount(frames) {
 
 // berkas yang dibutuhkan, urutan model sama dengan jendela CCTV
 function files() {
-  const dirs = [path.join(__dirname, 'models'), __dirname];
+  const dirs = [path.join(ROOT, 'models'), ROOT];
   const find = (re) => { for (const d of dirs) { try { const f = fs.readdirSync(d).find((x) => re.test(x)); if (f) return path.join(d, f); } catch { /* tidak ada */ } } return null; };
   const ort = find(/^ort\.min\.js$/i), wasm = find(/^ort-wasm-simd\.wasm$/i);
   const model = find(/^yolox_s.*\.onnx$/i) || find(/^yolox_tiny.*\.onnx$/i) || find(/^yolox_nano.*\.onnx$/i);
-  if (!ort || !wasm || !model) throw new Error('berkas deteksi belum ada. Jalankan di folder overlay: node cctv-alat.js siapkan');
+  if (!ort || !wasm || !model) throw new Error('berkas deteksi belum ada. Jalankan di folder proyek: node electron/cctv/cctv-alat.js siapkan');
   const core = /\/\/ <det-core>([\s\S]*?)\/\/ <\/det-core>/.exec(fs.readFileSync(path.join(__dirname, 'cctv.html'), 'utf8'));
   if (!core) throw new Error('inti deteksi tidak ditemukan di cctv.html');
   return { ort, wasm, model, core: core[1], size: /nano|tiny/i.test(path.basename(model)) ? 416 : 640 };
@@ -191,7 +192,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
   function loadCatalog() {
     if (catLoaded) return; catLoaded = true;
     catLocal = [];
-    for (const f of [path.join(__dirname, 'cctv-katalog.json'), path.join(app.getPath('userData'), 'cctv-katalog.json')]) { const o = readJson(f); if (o) catLocal.push(...core.parseCatalog(o, {})); }
+    for (const f of [path.join(ROOT, 'cctv-katalog.json'), path.join(app.getPath('userData'), 'cctv-katalog.json')]) { const o = readJson(f); if (o) catLocal.push(...core.parseCatalog(o, {})); }
     const c = readJson(cacheFile());
     if (c && c.data && typeof c.data === 'object') { catAt = Number(c.at) || 0; rebuildRemote(c.data); }
   }
@@ -542,7 +543,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
 
   // ---------- ffmpeg ----------
   function ffmpegPath() {
-    const L = [cfg.ffmpeg, process.env.IRIS_FFMPEG, path.join(__dirname, 'ffmpeg.exe'), path.join(__dirname, 'bin', 'ffmpeg.exe'), path.join(__dirname, 'ffmpeg', 'bin', 'ffmpeg.exe')];
+    const L = [cfg.ffmpeg, process.env.IRIS_FFMPEG, path.join(ROOT, 'ffmpeg.exe'), path.join(ROOT, 'bin', 'ffmpeg.exe'), path.join(ROOT, 'ffmpeg', 'bin', 'ffmpeg.exe')];
     for (const c of L) { try { if (c && path.isAbsolute(c) && fs.statSync(c).isFile()) return c; } catch { /* coba berikutnya */ } }
     return 'ffmpeg';   // PATH
   }
@@ -771,7 +772,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
   // ---------- jendela ----------
   const fromCctv = (e) => !!(win && !win.isDestroyed() && e && e.sender === win.webContents);
   function iconPath() {   // ikon jendela: assets/cctv-icon.ico, lalu folder yang sama dengan berkas ini
-    for (const f of [path.join(__dirname, 'assets', 'cctv-icon.ico'), path.join(__dirname, 'cctv-icon.ico')]) { try { if (fs.statSync(f).isFile()) return f; } catch { /* coba berikutnya */ } }
+    for (const f of [path.join(ROOT, 'assets', 'cctv-icon.ico'), path.join(ROOT, 'cctv-icon.ico')]) { try { if (fs.statSync(f).isFile()) return f; } catch { /* coba berikutnya */ } }
     return undefined;
   }
   function ensureWindow() {
@@ -1023,7 +1024,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     if (!fromCctv(e)) return { ok: false, msg: 'ditolak' };
     if (typeof img !== 'string' || img.length > 400000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(img)) return { ok: false, msg: 'foto tidak valid' };
     try {
-      const file = [path.join(require('os').homedir(), '.env'), path.join(__dirname, '.env')].find((f) => fs.existsSync(f));
+      const file = [path.join(require('os').homedir(), '.env'), path.join(ROOT, '.env')].find((f) => fs.existsSync(f));
       const txt = file ? fs.readFileSync(file, 'utf8') : '';
       const env = (k) => { const m = new RegExp('^\\s*(?:export\\s+)?' + k + '\\s*=\\s*(.*)$', 'm').exec(txt); return String(process.env[k] || (m ? m[1] : '')).trim().replace(/^(["'])(.*)\1$/, '$2'); };
       const base = (env('NINEROUTER_URL') || 'http://localhost:20128/v1').replace(/\/+$/, ''), key = env('NINEROUTER_API_KEY');
@@ -1047,10 +1048,10 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     } catch (err) { return { ok: false, msg: String((err && err.message) || err).slice(0, 100) }; }
   });
   // Deteksi kendaraan: berkas dibaca dari folder models/ (atau folder berkas ini) lalu dikirim sebagai byte; jendela tetap tanpa akses jaringan / berkas.
-  // Siapkan dengan:  node cctv-alat.js siapkan [nano|tiny|s]
+  // Siapkan dengan:  node electron/cctv/cctv-alat.js siapkan [nano|tiny|s]
   ipcMain.handle('cctv-det', async (e) => {
     if (!fromCctv(e)) return { ok: false, msg: 'ditolak' };
-    const dirs = [path.join(__dirname, 'models'), __dirname], rd = async (re) => {
+    const dirs = [path.join(ROOT, 'models'), ROOT], rd = async (re) => {
       for (const d of dirs) { try { const f = fs.readdirSync(d).filter((n) => re.test(n)); if (f.length) return { file: path.join(d, f[0]), name: f[0] }; } catch { /* folder tidak ada */ } }
       return null;
     };
@@ -1059,7 +1060,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
       let model = null; for (const n of ['yolox_s', 'yolox_tiny', 'yolox_nano']) { model = await rd(new RegExp('^' + n + '.*\\.onnx$', 'i')); if (model) break; }
       if (!ort || !wasm || !model) return { ok: false, msg: 'Berkas deteksi belum ada (' + [!ort && 'ort.min.js', !wasm && 'ort-wasm-simd.wasm', !model && 'model yolox_*.onnx'].filter(Boolean).join(', ') + '). Jalankan di folder overlay:  node cctv-alat.js siapkan' };
       const rf = (x) => fs.promises.readFile(x.file), [o, w, m] = await Promise.all([rf(ort), rf(wasm), rf(model)]);
-      const sz = /_(\d{3})\b/.exec(model.name); 
+      const sz = /_(\d{3})\b/.exec(model.name);
       return { ok: true, ort: o, wasm: w, model: m, name: model.name.replace(/\.onnx$/i, '').toUpperCase(), size: sz ? Number(sz[1]) : (/nano|tiny/i.test(model.name) ? 416 : 640) };
     } catch (err) { return { ok: false, msg: 'Gagal membaca berkas deteksi: ' + String((err && err.message) || err).slice(0, 120) }; }
   });
@@ -1103,7 +1104,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     topo: (z, x, y) => 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/' + z + '/' + y + '/' + x,
     lbl: (z, x, y) => 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/' + z + '/' + y + '/' + x,   // label di atas satelit (Satelit+)
   };
-  const TILE_TTL = 14 * 24 * 3600 * 1000, ttlOf = (s) => (s === 'sat' ? 60 : 14) * 24 * 3600 * 1000;   // citra satelit jarang berubah: simpan lebih lama
+  const ttlOf = (s) => (s === 'sat' ? 60 : 14) * 24 * 3600 * 1000;   // citra satelit jarang berubah: simpan lebih lama
   function pruneTiles() {   // cache tile dibatasi ~400 MB: buang yang sangat basi, lalu yang tertua
     try {
       const root = path.join(app.getPath('userData'), 'cctv-tiles'); if (!fs.existsSync(root)) return;

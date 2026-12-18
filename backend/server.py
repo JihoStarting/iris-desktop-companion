@@ -1166,7 +1166,7 @@ _CTRL_CHARS = "\x00-\x08\x0b-\x1f\x7f-\x9f"   # tab dan baris baru sengaja tidak
 _INVIS_RE = re.compile("[" + _INVIS_CHARS + "]")
 _CTRL_INVIS_RE = re.compile("[" + _CTRL_CHARS + _INVIS_CHARS + "]")
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent.parent   # folder proyek (server.py ada di backend/)
 
 # Data runtime pribadi dipusatkan di storage/data (berkas lama dipindah otomatis sekali).
 DATA_DIR = BASE_DIR / "storage" / "data"
@@ -1734,13 +1734,13 @@ REA_DIR_MAX_FILES = int(env_float("REA_DIR_MAX_FILES", 3000.0))  # v91: folder d
 # v93: REA_CARVE=1 menyalin payload tertanam (PE polos / XOR / base64 / resource) sebagai .bin ke rea-input\carved. Bawaan MATI:
 # berkas hasil bisa memicu antivirus (riwayat deteksi Defender proyek ini). Tidak pernah dijalankan.
 REA_CARVE = os.getenv("REA_CARVE", "0").strip().lower() in ("1", "true", "on", "yes")
-REA_REPORT_DIR = Path(os.getenv("REA_REPORT_DIR", "").strip() or (Path(__file__).resolve().parent / "rea-reports"))
+REA_REPORT_DIR = Path(os.getenv("REA_REPORT_DIR", "").strip() or (BASE_DIR / "rea-reports"))
 _rea_triage_var: "contextvars.ContextVar[str]" = contextvars.ContextVar("rea_triage", default="")
 try:
     # REA versi terpisah (rea_triage.py + rea_parts/) boleh tinggal di subfolder rea_triage_split; folder itu didaftarkan ke jalur impor.
     # Folder yang sama dengan server.py tetap dicari lebih dulu bila rea_triage.py juga ada di sana (jalur lama tidak berubah).
     import sys as _sys
-    _rea_dir = Path(__file__).resolve().parent / "rea_triage_split"
+    _rea_dir = BASE_DIR / "rea_triage_split"
     if (_rea_dir / "rea_triage.py").is_file() and not (Path(__file__).resolve().parent / "rea_triage.py").is_file() and str(_rea_dir) not in _sys.path:
         _sys.path.insert(0, str(_rea_dir))
     import rea_triage as _rt   # v91: berkas rea_triage.py di folder yang sama dengan server.py (atau di rea_triage_split)

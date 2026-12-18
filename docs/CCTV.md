@@ -42,8 +42,8 @@ flowchart LR
 | Kebutuhan | Keterangan |
 |---|---|
 | `ffmpeg` | `ffmpeg.exe` di folder overlay atau di PATH. Jalur lain: `/cctv ffmpeg <jalur>` atau variabel `IRIS_FFMPEG` |
-| Berkas | `cctv-main.js`, `cctv-core.js`, `cctv-preload.js`, `cctv.html` |
-| Deteksi kendaraan | Opsional: `node cctv-alat.js siapkan [nano\|tiny\|s]` (bawaan `tiny`). Unduhan diperiksa SHA-256 dan tidak disimpan bila tidak cocok |
+| Berkas | `electron/cctv/cctv-main.js`, `cctv-core.js`, `cctv-preload.js`, `cctv.html`, dan `cctv-alat.js` |
+| Deteksi kendaraan | Opsional: `node electron/cctv/cctv-alat.js siapkan [nano\|tiny\|s]` (bawaan `tiny`). Unduhan diperiksa SHA-256 dan tidak disimpan bila tidak cocok |
 | Pengenalan jenis, merek, warna | Opsional: model yang bisa membaca gambar di 9Router; hanya jalan bila tombol AI dinyalakan |
 
 ## Perintah
@@ -108,7 +108,7 @@ Untuk kamera sendiri, pakai sub-stream supaya ringan: Hikvision biasanya `/Strea
 Bila kamera satu kota tidak tampil, jalankan di folder overlay:
 
 ```powershell
-node cctv-alat.js cek surakarta
+node electron/cctv/cctv-alat.js cek surakarta
 ```
 
 Hasilnya ada di `storage/logs/cek-cctv-hasil.txt` (alamat dengan sandi disamarkan). Tanpa nama kota, semua portal dicek satu per satu.

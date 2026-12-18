@@ -193,7 +193,7 @@ Selain gerak prosedural (napas, kedip, tatapan), Iris memutar klip `.vrma` dari 
 
 Aturan tag: entri yang sudah punya `emo` dipakai **apa adanya**. Entri tanpa `emo` (atau dengan `"auto": true`) memakai tag otomatis berdasarkan nama berkas (daftar `CLIP_AUTO` di `app.js`). Berkas bernama `angguk`, `dagu`, `geleng`, `hormat`, `melambai`, `miring`, `tari_ceria`, atau `tunduk` yang belum ada di `clips.json` ikut dimuat otomatis (matikan dengan `CLIP_DISCOVER = false`). `duduk_iris` dan `idle_loop` tidak pernah masuk pilihan acak. Nama yang dipakai kode punya alias: `mikir` → `dagu`, `greet` → `melambai`, `cheer` → `tari_ceria`.
 
-**Menyetel di `app.js`:** `GATE` (peluang dan jeda), `IDLE_MIN` dan `IDLE_VAR` (jeda idle), `PHRASES` dan `PHRASE_CFG` (frasa pemicu), `TOUCH_CLIP` (klip untuk sentuhan). Uji di konsol (`Ctrl+Alt+D`): `clips()` daftar klip yang termuat, `playClip('tari_ceria')`, `phraseTest('hore')`. Saat dimuat, konsol mencetak "Klip VRMA aksi siap" beserta tag tiap klip, dan menyebut berkas yang gagal dimuat.
+**Menyetel di `renderer/app.js`:** `GATE` (peluang dan jeda), `IDLE_MIN` dan `IDLE_VAR` (jeda idle), `PHRASES` dan `PHRASE_CFG` (frasa pemicu), `TOUCH_CLIP` (klip untuk sentuhan). Uji di konsol (`Ctrl+Alt+D`): `clips()` daftar klip yang termuat, `playClip('tari_ceria')`, `phraseTest('hore')`. Saat dimuat, konsol mencetak "Klip VRMA aksi siap" beserta tag tiap klip, dan menyebut berkas yang gagal dimuat.
 
 **Reaksi ke kejadian sistem (v125, belum dites di overlay).** Iris memakai klip yang sudah ada untuk bereaksi pada: tugas `/agen` selesai (`angguk`; `tari_ceria` bila tugas berjalan 45 detik atau lebih) atau gagal (`geleng` / `tunduk`), hanya untuk tugas yang berjalan sedikitnya 8 detik; layanan (VOICEVOX, 9Router, Hermes) mati (`tunduk` / `miring`) dan hidup lagi (`angguk`), dan VOICEVOX yang sengaja tidur tidak dihitung; serta RAM mencapai 90% (`miring` / `dagu`). Ada efek emoji kecil, dan klip yang tidak ada dilewati. Reaksi tidak jalan saat tidur, mode fokus, mengintip, tab tersembunyi, atau ada klip lain yang sedang main, dengan jeda 6 detik antar reaksi dan jeda tersendiri per kejadian (15 detik untuk tugas, 60 detik untuk layanan, 5 menit untuk RAM). Matikan di Pengaturan, "Reaksi ke kejadian sistem" (`SET.sysReact`). Uji dari konsol DevTools: `sysReact('taskDone', true)`, dengan kejadian `taskDone`, `taskDoneLong`, `taskFail`, `svcDown`, `svcUp`, `ramHigh`.
 
@@ -255,7 +255,7 @@ Memungkinkan Hermes membaca isi panel mini-browser (tanpa mengklik atau mengisi 
 | `/web/elements` | Sampai 120 elemen terlihat (tag, teks, `href`, posisi) |
 | `/web/shot` | Screenshot panel (JPEG, lebar maksimal 1000 px) |
 
-Klien: `python3 iris_web.py state | text [maks] | elements | shot [berkas.jpg]`.
+Klien: `python3 backend/iris_web.py state | text [maks] | elements | shot [berkas.jpg]`.
 
 > Risiko injeksi prompt tetap ada begitu Hermes membaca halaman akun yang sudah login. Pakai akun uji dulu dan jangan nyalakan jembatan ini permanen sebelum kamu mengujinya.
 

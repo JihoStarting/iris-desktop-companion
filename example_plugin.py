@@ -116,7 +116,7 @@ def register_formats(reg):
         return {"lines": lines, "extract": "semua entri"}
 
     def extract(d, p, out, opts):
-        n, entri, galat, sisa = _pindai(d)   # validasi dulu; header rusak langsung melempar ValueError
+        _n, entri, galat, _sisa = _pindai(d)   # validasi dulu; header rusak langsung melempar ValueError
         if galat and STRICT:
             raise ValueError(galat)
         for i, (pos, ln) in enumerate(entri):

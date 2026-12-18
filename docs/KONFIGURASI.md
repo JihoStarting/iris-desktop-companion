@@ -61,7 +61,7 @@ Semua pengaturan dibaca dari file `.env` (di folder proyek atau di folder user W
 | `REA_DIR_MAX_FILES` | Batas jumlah berkas saat folder dikemas jadi zip untuk `/rea` | `3000` |
 | `REA_KEEP_DAYS` | Berkas di `rea-input` yang lebih tua dari ini dihapus otomatis (`0` = jangan hapus) | `7` |
 | `REA_MAX_CHARS` | Batas karakter kartu hasil `/rea` (tugas `/agen` biasa tetap lebih pendek, 3000) | `9000` |
-| `REA_REPORT_DIR` | Folder laporan penuh `/rea` | `rea-reports` di samping `server.py` |
+| `REA_REPORT_DIR` | Folder laporan penuh `/rea` | `rea-reports` di folder proyek |
 | `REA_CARVE` | `1` mengekstrak payload yang tertanam (PE polos, base64, XOR) ke `rea-input\carved`. **Bawaan mati** karena hasil ekstraksi bisa memicu Windows Defender | `0` |
 | `REA_RAW_ONLY` | `0` mengembalikan ceritaan ulang oleh Iris; bawaan hasil `/rea` hanya tampil sebagai kartu mentah | `1` |
 | `REA_PLUGINS` | Folder plugin parser untuk Asset Explorer. Plugin adalah kode yang dijalankan, jadi hanya dimuat lewat variabel ini atau `--plugins`, tidak pernah lewat permintaan API agen | kosong |

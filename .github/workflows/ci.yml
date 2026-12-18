@@ -20,12 +20,12 @@ jobs:
           node-version: "20"
 
       - name: Cek sintaks Python
-        run: python -m py_compile server.py iris_web.py scripts/buat_klip_vrma.py scripts/cek-cancel-hermes.py
+        run: python -m py_compile backend/server.py backend/iris_web.py scripts/buat_klip_vrma.py scripts/cek-cancel-hermes.py
 
       - name: Cek sintaks JavaScript
         run: |
-          node --check main.js
-          node --check preload.js
+          node --check electron/main.js
+          node --check electron/preload.js
 
       - name: Cek package.json valid
         run: node -e "JSON.parse(require('fs').readFileSync('package.json','utf8'))"

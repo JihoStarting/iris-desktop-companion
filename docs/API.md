@@ -172,7 +172,7 @@ JSON yang rusak, bukan objek, atau bersarang terlalu dalam tidak mematikan konek
 
 - Tidak ada `ipcRenderer` mentah yang terbuka ke halaman; hanya fungsi di atas.
 - Handler yang menyentuh clipboard, berkas, layar, atau program memeriksa pengirimnya dan hanya menerima panggilan dari jendela overlay (v101 dan v103.2).
-- Halaman dilayani lewat `app://local/` dengan daftar putih berkas (`index.html`, `app.js`, `ctx.js`, `favicon.ico`, folder `assets/`, serta modul `three` dan `@pixiv`); jendela baru, navigasi, dan `<webview>` diblokir.
+- Halaman dilayani lewat `app://local/` dengan daftar putih berkas (`index.html`, `app.js`, `ctx.js` dari `renderer/`, serta `favicon.ico`, folder `assets/`, serta modul `three` dan `@pixiv`); jendela baru, navigasi, dan `<webview>` diblokir.
 - Rincian dan batasnya ada di [Keamanan](KEAMANAN.md).
 
 ---

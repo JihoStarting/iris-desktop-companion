@@ -55,7 +55,7 @@ function Test-IrisServerKill($Proc) {
   if (-not $Proc -or -not $Proc.CommandLine) { return $false }
   if ($Proc.CommandLine -notlike '*server.py*') { return $false }
   if (Test-IrisServer ([int]$Proc.ProcessId)) { return $true }
-  if ($Proyek -and $Proc.CommandLine.IndexOf(($Proyek + '\server.py'), [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
+  if ($Proyek -and (($Proc.CommandLine.IndexOf(($Proyek + '\backend\server.py'), [StringComparison]::OrdinalIgnoreCase) -ge 0) -or ($Proc.CommandLine.IndexOf(($Proyek + '\server.py'), [StringComparison]::OrdinalIgnoreCase) -ge 0))) { return $true }
   Write-Host ('PERINGATAN: proses di :8765 (PID ' + $Proc.ProcessId + ') bukan server.py proyek ini; tidak dimatikan.')
   return $false
 }
@@ -290,7 +290,7 @@ if ((Get-HttpCode 'http://127.0.0.1:8765/ping') -gt 0) {
     exit 1
   }
   Arsip-Log (Join-Path $LogDir 'iris-server.out.log'); Arsip-Log (Join-Path $LogDir 'iris-server.err.log')
-  Start-Process -FilePath $py -ArgumentList @('-u', 'server.py') -WorkingDirectory $Proyek -WindowStyle Hidden `
+  Start-Process -FilePath $py -ArgumentList @('-u', $(if (Test-Path -LiteralPath (Join-Path $Proyek 'backend\server.py')) { 'backend\server.py' } else { 'server.py' })) -WorkingDirectory $Proyek -WindowStyle Hidden `
     -RedirectStandardOutput (Join-Path $LogDir 'iris-server.out.log') `
     -RedirectStandardError (Join-Path $LogDir 'iris-server.err.log') | Out-Null
   Log 'server.py dijalankan (tersembunyi); menunggu /ping (maks 120 detik)'

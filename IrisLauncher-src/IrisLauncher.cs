@@ -958,7 +958,7 @@ namespace IrisLauncher
 
         public static bool IsProject(string dir)
         {
-            return !string.IsNullOrEmpty(dir) && Directory.Exists(dir) && File.Exists(Path.Combine(dir, "server.py"));
+            return !string.IsNullOrEmpty(dir) && Directory.Exists(dir) && (File.Exists(Path.Combine(Path.Combine(dir, "backend"), "server.py")) || File.Exists(Path.Combine(dir, "server.py")));
         }
 
         static bool B(string v, bool d)

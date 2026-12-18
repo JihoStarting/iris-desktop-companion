@@ -21,7 +21,8 @@ contextBridge.exposeInMainWorld('cctv', {
   wall: (enable, d) => ipcRenderer.send('cctv-wall', !!enable, Number(d) || 0),   // d = geser halaman (-1 / +1)
   city: (q) => ipcRenderer.send('cctv-city', String(q || '').slice(0, 40)),
   cities: () => ipcRenderer.invoke('cctv-cities'),   // [{city, n, portal, st: 'ok'|'err'|'empty'}]
-  addPortal: (city, url) => { url = String(url || ''); return url.length > 500 ? Promise.resolve({ ok: false, msg: 'Alamat terlalu panjang (maks 500 huruf).' }) : ipcRenderer.invoke('cctv-portal-add', String(city || '').slice(0, 40), url); },   // tidak dipotong diam-diam: alamat terpotong = alamat lain   // {ok, msg}
+  // alamat tidak dipotong diam-diam: alamat terpotong = alamat lain. Hasil: {ok, msg}
+  addPortal: (city, url) => { url = String(url || ''); return url.length > 500 ? Promise.resolve({ ok: false, msg: 'Alamat terlalu panjang (maks 500 huruf).' }) : ipcRenderer.invoke('cctv-portal-add', String(city || '').slice(0, 40), url); },
   check: () => ipcRenderer.invoke('cctv-check'),   // tes semua portal: {ok, msg}
   // peta God Eye
   onMapCmd: (cb) => on('cctv-map-cmd', cb),   // {q}: buka peta (opsional langsung ke kota q)
@@ -44,7 +45,8 @@ contextBridge.exposeInMainWorld('cctv', {
   top: (v) => ipcRenderer.send('cctv-top', !!v),
   fullscreen: () => ipcRenderer.send('cctv-fs'),
   esc: () => ipcRenderer.send('cctv-esc'),
-  kenali: (img) => { img = String(img || ''); return img.length > 400000 ? Promise.resolve({ ok: false, msg: 'foto terlalu besar' }) : ipcRenderer.invoke('cctv-kenali', img); },   // tidak dipotong: base64 terpotong tetap lolos regex main dan jadi JPEG rusak   // foto potongan kendaraan -> {ok, jenis, merek, warna} atau {ok:false, msg}
+  // foto potongan kendaraan -> {ok, jenis, merek, warna} atau {ok:false, msg}. Tidak dipotong: base64 terpotong tetap lolos regex main dan jadi JPEG rusak
+  kenali: (img) => { img = String(img || ''); return img.length > 400000 ? Promise.resolve({ ok: false, msg: 'foto terlalu besar' }) : ipcRenderer.invoke('cctv-kenali', img); },
   kiosk: (on) => ipcRenderer.send('cctv-kiosk', !!on),   // mode layar besar: layar penuh + cegah layar mati
   wallIds: () => ipcRenderer.invoke('cctv-wall-ids'),   // id kamera di petak dinding sekarang (untuk preset)
   clipShow: (n) => ipcRenderer.send('cctv-clip-show', String(n || '').slice(0, 120)),   // tampilkan klip di folder

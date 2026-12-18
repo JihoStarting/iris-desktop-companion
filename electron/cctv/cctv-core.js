@@ -356,4 +356,4 @@ function pageNav(html, base) {
   }
   return Array.from(out).slice(0, 6);
 }
-module.exports = { isOnDemand, onDemandUrl, makeOnDemand, antHls, validGeo, geoOfObj, nearGeo, STALE, isAuthError, pageNav, endpointHints, nearNames, deriveName, extractStreams, pageLinks, SCHEMES, NAME_RE, MAX_CAMS, QUALITY, validName, parseCamUrl, maskUrl, buildArgs, makeSplitter, explainError, norm, isPrivateHost, parseCatalog, searchCatalog, qTokens, camName };
+module.exports = { UA, isOnDemand, onDemandUrl, makeOnDemand, antHls, validGeo, geoOfObj, nearGeo, STALE, isAuthError, pageNav, endpointHints, nearNames, deriveName, extractStreams, pageLinks, SCHEMES, NAME_RE, MAX_CAMS, QUALITY, validName, parseCamUrl, maskUrl, buildArgs, makeSplitter, explainError, norm, isPrivateHost, parseCatalog, searchCatalog, qTokens, camName };

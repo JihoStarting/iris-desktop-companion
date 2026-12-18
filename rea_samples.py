@@ -1,5 +1,8 @@
 """Pembuat arsip sintetis untuk menguji plugin REA (Ren'Py RPA dan KiriKiri XP3). Dibuat dari pemahaman spesifikasi, BUKAN dari game nyata."""
-import hashlib, pickle, struct, zlib
+import hashlib
+import pickle
+import struct
+import zlib
 
 SIG_XP3 = b"XP3\r\n \n\x1a\x8b\x67\x01"
 

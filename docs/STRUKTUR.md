@@ -28,22 +28,26 @@
 
 ```
 .
-├── main.js                  # proses utama Electron (jendela, tray, IPC)
-├── preload.js               # jembatan aman antara renderer dan main
-├── ctx-main.js              # sisi main untuk widget HUD: cuaca Open-Meteo (plus nama tempat dari koordinat lewat Nominatim), pembaca NAMA program depan dan lagu (PowerShell), kalender .ics, kartu penyimpanan dan jaringan; dimuat main.js lewat require
-├── ctx.js                   # Konteks dan widget HUD di renderer (jam, cuaca, agenda, tugas, lagu, penyimpanan); dimuat dari ujung app.js lewat import('/ctx.js')
-├── index.html               # markup dan CSS overlay (HUD, Command Deck, palet, monitor sistem)
-├── app.js                   # logika overlay (modul): avatar VRM, bubble, perintah /, palet, aura, monitor, lampiran
-├── cctv-main.js             # CCTV: ffmpeg, katalog, peta, dinding, dan hitung kendaraan
-├── cctv-core.js             # pengurai alamat, portal, dan argumen ffmpeg
-├── cctv-preload.js          # jembatan sempit jendela CCTV
-├── cctv.html                # tampilan jendela CCTV
-├── cctv-alat.js             # node cctv-alat.js cek | siapkan
-├── server.py                # backend FastAPI + WebSocket (termasuk pemeriksa izin otomatis baca-saja, v103.1)
-├── iris_web.py              # CLI untuk membaca panel mini-browser (dipakai agen)
-├── iris_translate_img.py    # OCR dan penggambar terjemahan layar
-├── iris_docs.py             # foto -> PDF / Word, alat PDF dan gambar, /notulen, /surat, konversi format (Pillow wajib; pypdf, python-docx, OpenCV, pypdfium2, reportlab, Tesseract opsional)
-├── rea_triage_split/        # kode REA di repositori: rea_triage.py (pemuat, v99.74), rea_parts/ (49 bagian, p01 sampai p49), build_single.py (menggabungkan lagi jadi satu berkas), dan tes (test_*.py). Salin rea_triage.py dan rea_parts/ ke folder yang sama dengan server.py supaya /rea jalan; keduanya wajib bersama
+├── electron/                # proses utama Electron dan CCTV
+│   ├── main.js              # proses utama Electron (jendela, tray, IPC)
+│   ├── preload.js           # jembatan aman antara renderer dan main
+│   ├── ctx-main.js          # sisi main untuk widget HUD: cuaca Open-Meteo (plus nama tempat dari koordinat lewat Nominatim), pembaca NAMA program depan dan lagu (PowerShell), kalender .ics, kartu penyimpanan dan jaringan; dimuat main.js lewat require
+│   ├── cctv/cctv-main.js    # CCTV: ffmpeg, katalog, peta, dinding, dan hitung kendaraan
+│   ├── cctv/cctv-core.js    # pengurai alamat, portal, dan argumen ffmpeg
+│   ├── cctv/cctv-preload.js # jembatan sempit jendela CCTV
+│   ├── cctv/cctv.html       # tampilan jendela CCTV
+│   └── cctv/cctv-alat.js    # node electron/cctv/cctv-alat.js cek | siapkan
+├── renderer/                # antarmuka layar yang dimuat overlay
+│   ├── index.html           # markup dan CSS overlay (HUD, Command Deck, palet, monitor sistem)
+│   ├── app.js               # logika overlay (modul): avatar VRM, bubble, perintah /, palet, aura, monitor, lampiran
+│   └── ctx.js               # Konteks dan widget HUD di renderer (jam, cuaca, agenda, tugas, lagu, penyimpanan); dimuat dari ujung app.js lewat import('/ctx.js')
+├── backend/                 # kode Python
+│   ├── server.py            # backend FastAPI + WebSocket (termasuk pemeriksa izin otomatis baca-saja, v103.1)
+│   ├── iris_web.py          # CLI untuk membaca panel mini-browser (dipakai agen)
+│   ├── iris_translate_img.py # OCR dan penggambar terjemahan layar
+│   ├── iris_docs.py         # foto -> PDF / Word, alat PDF dan gambar, /notulen, /surat, konversi format (Pillow wajib; pypdf, python-docx, OpenCV, pypdfium2, reportlab, Tesseract opsional)
+│   └── iris_games.py        # game teka-teki /tekateki (opsional)
+├── rea_triage_split/        # kode REA di repositori: rea_triage.py (pemuat, v99.74), rea_parts/ (49 bagian, p01 sampai p49), build_single.py (menggabungkan lagi jadi satu berkas), dan tes (test_*.py). Folder ini dibaca langsung oleh backend/server.py dari folder proyek (salinan di samping server.py juga dikenali); rea_triage.py dan rea_parts/ wajib bersama
 ├── example_plugin.py        # contoh plugin parser untuk Asset Explorer (format DEMO), dengan helper `_aman()` (menyaring nama dari data paket) dan `_unik()` (mencegah dua entri jatuh ke path yang sama), serta saklar `STRICT` (paket rusak: tulis semua atau tidak sama sekali)
 ├── rea_plugins/             # plugin parser Asset Explorer: rpa_renpy.py (Ren'Py RPA-2.0 / 3.0), xp3_kirikiri.py (KiriKiri XP3, tanpa dekripsi); muat lewat REA_PLUGINS
 ├── test_rea_plugins.py      # tes kedua plugin dengan host tiruan (python test_rea_plugins.py); simpan di luar folder plugin
@@ -53,9 +57,9 @@
 ├── test_uji.js              # tes /uji di Node (node test_uji.js; membaca app.js di folder yang sama)
 ├── test_pagi.js             # tes /pagi di Node (node test_pagi.js; membaca app.js di folder yang sama)
 ├── test_kartu_dari.js       # tes sisi overlay /kartu dari di Node (node test_kartu_dari.js)
-├── test_kartu_dari.py       # tes sisi server /kartu dari (python test_kartu_dari.py [server.py]; fungsi asli lewat ast, model palsu)
+├── test_kartu_dari.py       # tes sisi server /kartu dari (python test_kartu_dari.py [backend/server.py]; fungsi asli lewat ast, model palsu)
 ├── rea_samples.py           # pembuat arsip RPA / XP3 / DEMO / Godot PCK sintetis untuk tes
-├── iris_games.py            # game teka-teki /tekateki (opsional)
+├── storage/                 # data dan keluaran runtime: data/ (iris-history.json, iris-usage.json), logs/ (log peluncur dan server); tidak masuk repositori
 ├── data/                    # tekateki.json (bank bawaan); tekateki_dinamis.json dan tekateki_state.json dibuat saat dipakai
 ├── rea-reports/             # laporan /rea (dibuat saat dipakai; jangan di-commit)
 ├── requirements.txt         # dependency Python
@@ -72,6 +76,7 @@
 │   ├── buat_klip_vrma.py    # skrip pembuat klip animasi VRMA
 │   ├── cek-cancel-hermes.py # skrip ukur pembatalan tugas Hermes (tanpa stop)
 │   └── cek-stop-hermes.py   # skrip uji tombol Stop menghentikan agen Hermes
+├── tools/dev/               # skrip dan patch sementara (tidak masuk repositori)
 ├── dev/
 │   └── test_client.html     # halaman tes koneksi (hanya untuk pengembangan, tanpa token)
 ├── tests/                   # tes otomatis (mis. test_path_berspasi.py, test_approval_gate.py, test_iris_games_web.py)
@@ -99,7 +104,7 @@
 
 <p align="center"><img src="img/codemap.svg" width="100%" alt="Ukuran dua belas modul utama IRIS dalam baris kode, dikelompokkan menurut Electron, renderer, dan Python"></p>
 
-Pembagian kerjanya: **renderer** (`app.js`, `index.html`, `ctx.js`) menggambar avatar dan menjalankan perintah `/`; **Electron** (`main.js`, `preload.js`, `ctx-main.js`) memegang jendela, tray, hotkey, dan semua hal yang menyentuh sistem; **Python** (`server.py` dan modul `iris_*.py`) menjadi otak yang menghubungi model, suara, dan Hermes. Antarmuka antar lapisan dirinci di [Referensi API](API.md).
+Pembagian kerjanya: **renderer** (`renderer/app.js`, `renderer/index.html`, `renderer/ctx.js`) menggambar avatar dan menjalankan perintah `/`; **Electron** (`electron/main.js`, `electron/preload.js`, `electron/ctx-main.js`) memegang jendela, tray, hotkey, dan semua hal yang menyentuh sistem; **Python** (`backend/server.py` dan modul `backend/iris_*.py`) menjadi otak yang menghubungi model, suara, dan Hermes. Antarmuka antar lapisan dirinci di [Referensi API](API.md).
 
 ---
 

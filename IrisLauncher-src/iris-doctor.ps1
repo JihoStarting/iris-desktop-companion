@@ -207,7 +207,7 @@ if (-not (Test-Path -LiteralPath $Proyek)) {
   Simpan-Laporan
   exit 1
 }
-$core = @('server.py', 'main.js', 'preload.js', 'index.html', 'package.json', 'requirements.txt')
+$core = if (Test-Path -LiteralPath (Join-Path $Proyek 'backend\server.py')) { @('backend\server.py', 'electron\main.js', 'electron\preload.js', 'renderer\index.html', 'package.json', 'requirements.txt') } else { @('server.py', 'main.js', 'preload.js', 'index.html', 'package.json', 'requirements.txt') }   # tata letak lama (semua di root) tetap dikenali
 $missingCore = @()
 foreach ($f in $core) {
   if (-not (Test-Path -LiteralPath (Join-Path $Proyek $f))) { $missingCore += $f }
@@ -345,13 +345,13 @@ foreach ($c in $tsCand) { if ($c -and (Test-Path -LiteralPath $c)) { $tsExe = $c
 if ($tsExe) { Say 'OK' ('Tesseract ada: ' + $tsExe) }
 else { Say 'INFO' 'Tesseract tidak ditemukan' 'Hanya cadangan OCR (utama: winocr bawaan Windows). Abaikan kalau terjemah gambar dan dokumen sudah jalan.' }
 
-# Berkas deteksi kendaraan CCTV (opsional): dibuat oleh `node cctv-alat.js siapkan`; versinya dikunci (onnxruntime-web 1.16.3, YOLOX 0.1.1rc0).
+# Berkas deteksi kendaraan CCTV (opsional): dibuat oleh `node electron\cctv\cctv-alat.js siapkan`; versinya dikunci (onnxruntime-web 1.16.3, YOLOX 0.1.1rc0).
 $mdl = Join-Path $Proyek 'models'
-if (Test-Path -LiteralPath (Join-Path $Proyek 'cctv-main.js')) {
+if (Test-Path -LiteralPath (Join-Path $Proyek 'electron\cctv\cctv-main.js')) {
   $adaOrt = (Test-Path -LiteralPath (Join-Path $mdl 'ort.min.js')) -and (Test-Path -LiteralPath (Join-Path $mdl 'ort-wasm-simd.wasm'))
   $adaMdl = @(Get-ChildItem -LiteralPath $mdl -Filter 'yolox_*.onnx' -File -ErrorAction SilentlyContinue).Count -gt 0
   if ($adaOrt -and $adaMdl) { Say 'OK' 'Berkas deteksi kendaraan CCTV lengkap (models\)' }
-  else { Say 'INFO' 'Berkas deteksi kendaraan CCTV belum ada (opsional)' 'Di folder proyek: node cctv-alat.js siapkan tiny   (lalu tombol O di jendela CCTV)' }
+  else { Say 'INFO' 'Berkas deteksi kendaraan CCTV belum ada (opsional)' 'Di folder proyek: node electron\cctv\cctv-alat.js siapkan tiny   (lalu tombol O di jendela CCTV)' }
 }
 
 Head '4. Konfigurasi (.env)'

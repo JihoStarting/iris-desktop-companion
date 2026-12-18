@@ -84,7 +84,7 @@ Periksa syarat lisensi model sebelum memakainya, terutama bila hasilnya akan dib
 
 **Animasi idle (disarankan).** File `.vrma` yang bernama `idle_loop.vrma` membuat gerakan badan lebih halus. Kalau file ini tidak ada atau gagal dimuat, Iris kembali ke gerakan prosedural bawaan, jadi aplikasi tetap jalan.
 
-**Baju tambahan (opsional).** Satu file VRM per baju di `assets/`, misalnya `Iris_winter.vrm`, lalu daftarkan di array `OUTFITS` pada `index.html`.
+**Baju tambahan (opsional).** Satu file VRM per baju di `assets/`, misalnya `Iris_winter.vrm`, lalu daftarkan di array `OUTFITS` pada `renderer/index.html`.
 
 **Klip gerak tambahan (opsional).** Letakkan file `.vrma` di `assets/animations/` dan daftarkan di `assets/animations/clips.json`. Tanpa ini Iris tetap bergerak memakai animasi idle.
 
@@ -132,7 +132,7 @@ Buka dua terminal di folder proyek.
 **Terminal 1: server**
 
 ```powershell
-.\.venv\Scripts\python.exe server.py
+.\.venv\Scripts\python.exe -u backend\server.py
 ```
 
 **Terminal 2: overlay**

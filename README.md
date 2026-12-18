@@ -133,8 +133,8 @@ Hanya chat dan karakter yang wajib. Fitur lain gagal sendiri-sendiri, dengan pes
 | Foto ke PDF / Word, alat PDF dan gambar | Pillow wajib; opsional `pypdf`, `python-docx`, `reportlab`, `pypdfium2`, OpenCV, Tesseract | Fitur terkait memberi galat yang menyebut paket yang kurang |
 | Ubah format (`/konversi`) | `openpyxl`, `reportlab`, `python-docx`, `pypdf`; LibreOffice opsional untuk `.doc` / `.xls` | Konversi yang butuh paket itu gagal dengan pesan jelas |
 | Terjemah layar dan `/ocr` | Pillow, OCR (`winocr` atau Tesseract), dan model yang bisa membaca gambar (`NINEROUTER_VISION_MODEL`; kosong berarti memakai `NINEROUTER_MODEL`) | Terjemahan tidak muncul; cek `/health` dan log server |
-| CCTV | `ffmpeg` di folder overlay atau PATH; opsional model YOLOX lewat `node cctv-alat.js siapkan` | Jendela CCTV tidak membuka siaran; hitung kendaraan mati |
-| Bedah file (`/rea`) | Hanya pustaka standar Python; `rea_triage.py` dan `rea_parts/` harus ada di samping `server.py` | `/rea` tidak tersedia |
+| CCTV | `ffmpeg` di folder overlay atau PATH; opsional model YOLOX lewat `node electron/cctv/cctv-alat.js siapkan` | Jendela CCTV tidak membuka siaran; hitung kendaraan mati |
+| Bedah file (`/rea`) | Hanya pustaka standar Python; `rea_triage_split/` (berisi `rea_triage.py` dan `rea_parts/`) harus ada di folder proyek | `/rea` tidak tersedia |
 | Mini-browser (`/chrome`) | Bawaan Electron, tanpa tambahan | Bukan masalah |
 | Ganti baju | File VRM tambahan di `assets/` yang didaftarkan di `OUTFITS` | Baju tersimpan yang hilang diganti ke baju bawaan |
 | Animasi | `assets/animations/*.vrma` dan `clips.json` | Memakai gerakan prosedural bawaan |
@@ -360,19 +360,19 @@ Kodenya terbagi tiga lapisan dengan batas yang jelas:
 
 | Lapisan | Berkas utama | Baris | Tugas |
 |---|---|--:|---|
-| **Python** | `server.py` | 6.558 | Otak: WebSocket, LLM, suara, agen, izin, kesehatan |
-| | `iris_docs.py` | 2.724 | Dokumen: foto ke PDF / Word, alat PDF, konversi, notulen, surat |
-| | `iris_translate_img.py` | 1.767 | OCR dan penggambar ulang terjemahan layar |
-| **Renderer** | `app.js` | 8.778 | Avatar VRM, bubble, perintah `/`, palet, monitor |
-| | `index.html` | 4.113 | Markup dan CSS overlay |
-| | `ctx.js` | 1.508 | Widget HUD: jam, cuaca, agenda, tugas, lagu |
-| **Electron** | `main.js` | 3.693 | Jendela, tray, pintasan, IPC, keamanan jendela |
-| | `cctv-main.js` | 1.554 | `ffmpeg`, katalog, peta, penanda, klip gerakan, hitung kendaraan |
-| | `ctx-main.js` | 316 | Sisi main untuk widget HUD: cuaca, kalender, penyimpanan, jaringan |
-| | `cctv-core.js` | 359 | Pengurai portal dan alamat siaran, argumen `ffmpeg`, penyaring alamat lokal |
-| | `cctv-alat.js` | 117 | Alat baris perintah: `cek` (diagnosis portal) dan `siapkan` (unduh model) |
-| **Jendela CCTV** | `cctv.html` | 2.100 | Dinding, peta God Eye, penanda, klip, HUD |
-| | `preload.js` | 125 | Jembatan sempit antara renderer dan main |
+| **Python** | `backend/server.py` | 6.558 | Otak: WebSocket, LLM, suara, agen, izin, kesehatan |
+| | `backend/iris_docs.py` | 2.724 | Dokumen: foto ke PDF / Word, alat PDF, konversi, notulen, surat |
+| | `backend/iris_translate_img.py` | 1.767 | OCR dan penggambar ulang terjemahan layar |
+| **Renderer** | `renderer/app.js` | 8.778 | Avatar VRM, bubble, perintah `/`, palet, monitor |
+| | `renderer/index.html` | 4.113 | Markup dan CSS overlay |
+| | `renderer/ctx.js` | 1.508 | Widget HUD: jam, cuaca, agenda, tugas, lagu |
+| **Electron** | `electron/main.js` | 3.693 | Jendela, tray, pintasan, IPC, keamanan jendela |
+| | `electron/cctv/cctv-main.js` | 1.554 | `ffmpeg`, katalog, peta, penanda, klip gerakan, hitung kendaraan |
+| | `electron/ctx-main.js` | 316 | Sisi main untuk widget HUD: cuaca, kalender, penyimpanan, jaringan |
+| | `electron/cctv/cctv-core.js` | 359 | Pengurai portal dan alamat siaran, argumen `ffmpeg`, penyaring alamat lokal |
+| | `electron/cctv/cctv-alat.js` | 117 | Alat baris perintah: `cek` (diagnosis portal) dan `siapkan` (unduh model) |
+| **Jendela CCTV** | `electron/cctv/cctv.html` | 2.100 | Dinding, peta God Eye, penanda, klip, HUD |
+| | `electron/preload.js` | 125 | Jembatan sempit antara renderer dan main |
 
 Angka baris dihitung dari berkas yang diunggah pada 18 Desember 2026 (`server.py` naik dari 6.066 ke 6.558 baris sejak hitungan 16 Desember). Modul `/rea` (`rea_triage.py` dan `rea_parts/`) dan peluncur (`IrisLauncher-src/`) tidak termasuk dalam tabel ini.
 
@@ -490,7 +490,7 @@ COMPANION_TOKEN=isi-token-acak-minimal-16-karakter
 
 ```powershell
 # Terminal 1: server
-.\.venv\Scripts\python.exe server.py
+.\.venv\Scripts\python.exe -u backend\server.py
 
 # Terminal 2: overlay
 npm start
@@ -514,8 +514,8 @@ Tambahkan sesuai kebutuhan; urutannya bebas dan tiap langkah bisa dilewati.
 | **Suara** | Jalankan VOICEVOX di port `50021` (peluncur melakukannya bila `vv-engine\run.exe` ada). Ubah dengan `VOICEVOX_URL` dan `VOICEVOX_SPEAKER` |
 | **Mikrofon** | `pip install faster-whisper`; tekan `Ctrl+Alt+G`. Bahasa bawaan `id`, ganti dengan `/stt` |
 | **Agen** | Pasang WSL2 dan Hermes Agent, aktifkan API server-nya, lalu isi `HERMES_URL`, `HERMES_API_KEY` (sama dengan `API_SERVER_KEY` di Hermes), dan `HERMES_WIN_HOME=/mnt/c/Users/<nama-user-windows>`. Coba dulu perintah aman: `/agen sebutkan isi folder Download` |
-| **CCTV** | Letakkan `ffmpeg.exe` di folder overlay atau PATH; hitung kendaraan opsional lewat `node cctv-alat.js siapkan` |
-| **Bedah file** | Salin `rea_triage.py` dan `rea_parts/` (dari `rea_triage_split/`) ke folder yang sama dengan `server.py` |
+| **CCTV** | Letakkan `ffmpeg.exe` di folder overlay atau PATH; hitung kendaraan opsional lewat `node electron/cctv/cctv-alat.js siapkan` |
+| **Bedah file** | Biarkan `rea_triage_split/` (berisi `rea_triage.py` dan `rea_parts/`) di folder proyek; `backend/server.py` membacanya dari sana |
 | **Dokumen** | Pasang paket opsional di `requirements.txt` (Pillow wajib; sisanya sesuai fitur yang kamu pakai) |
 
 `HERMES_WIN_HOME` penting karena Hermes berjalan di WSL, sehingga `~/Downloads` miliknya adalah folder Linux, bukan folder Download di Windows. Pengaman agen yang aktif: konfirmasi untuk tugas berbahaya, tombol batal, dan batas waktu `HERMES_TIMEOUT` (bawaan 900 detik).
@@ -617,9 +617,9 @@ Buka `http://127.0.0.1:8765/health` dulu untuk melihat layanan mana yang mati. T
 | Mikrofon tidak merekam | `pip install faster-whisper` dan izin mikrofon Windows untuk aplikasi desktop. Pesan "Pengenalan suara belum terpasang" berarti paketnya belum ada |
 | Perintah dokumen gagal | Pesan galat menyebut paket yang kurang; pasang dari `requirements.txt`. Pada `externally-managed-environment`, pakai `.venv` |
 | Pintasan tidak bereaksi | Aplikasi lain memakainya. `Ctrl+Alt+X` dan bisukan punya cadangan (lihat [Pintasan](#perintah)); terminal Electron mencetak pintasan yang berhasil terdaftar |
-| `/cctv <kota>` kosong atau kamera tidak tampil | Portal daerah berubah atau mati. Jalankan `node cctv-alat.js cek <kota>` dan baca `cek-cctv-hasil.txt`, atau `/cctv portal cek` |
+| `/cctv <kota>` kosong atau kamera tidak tampil | Portal daerah berubah atau mati. Jalankan `node electron/cctv/cctv-alat.js cek <kota>` dan baca `cek-cctv-hasil.txt`, atau `/cctv portal cek` |
 | Jendela CCTV terbuka tapi hitam | `ffmpeg.exe` tidak ditemukan (taruh di folder overlay, PATH, atau `/cctv ffmpeg <jalur>`); untuk kamera sendiri pakai sub-stream |
-| Tombol `O` (hitung kendaraan) tidak berfungsi | Jalankan `node cctv-alat.js siapkan` (unduhan diperiksa SHA-256), lalu tutup dan buka lagi jendela CCTV |
+| Tombol `O` (hitung kendaraan) tidak berfungsi | Jalankan `node electron/cctv/cctv-alat.js siapkan` (unduhan diperiksa SHA-256), lalu tutup dan buka lagi jendela CCTV |
 | Titik kamera di peta berongga | Lokasinya perkiraan; tepatkan lewat tombol Atur lokasi atau `/cctv lokasi <nama> <lintang> <bujur>` |
 | Iris lag atau RAM penuh | Lihat [Performa dan RAM](#performa-dan-ram) |
 | `127.0.0.1:8765` hanya menampilkan "Server Iris aktif" | Normal bila token aktif. Chat lewat overlay Electron, bukan browser |
@@ -686,13 +686,11 @@ Bagian ini untuk yang ingin membaca, menjalankan tes, atau memperluas IRIS.
 
 ```
 .
-├── main.js, preload.js, ctx-main.js     # Electron: jendela, tray, pintasan, IPC, widget HUD (sisi main)
-├── index.html, app.js, ctx.js           # renderer: markup + CSS, logika overlay, widget HUD
-├── cctv-main.js, cctv-core.js,          # CCTV: ffmpeg, pengurai alamat, jembatan, tampilan, alat (cek | siapkan)
-│   cctv-preload.js, cctv.html, cctv-alat.js
-├── server.py                            # backend FastAPI + WebSocket
-├── iris_docs.py, iris_translate_img.py  # dokumen dan OCR terjemahan
-├── iris_web.py, iris_games.py           # CLI jembatan mini-browser, teka-teki
+├── electron/                            # Electron: main.js, preload.js, ctx-main.js (jendela, tray, pintasan, IPC, widget HUD)
+│   └── cctv/                            # CCTV: cctv-main.js, cctv-core.js, cctv-preload.js, cctv.html, cctv-alat.js
+├── renderer/                            # index.html, app.js, ctx.js (markup + CSS, logika overlay, widget HUD)
+├── backend/                             # Python: server.py (FastAPI + WebSocket), iris_docs.py, iris_translate_img.py,
+│                                        #         iris_web.py (CLI mini-browser), iris_games.py (teka-teki)
 ├── rea_triage_split/                    # /rea: pemuat, rea_parts/ (49 bagian), build_single.py, tes
 ├── rea_plugins/, example_plugin.py      # plugin parser Asset Explorer
 ├── IrisLauncher-src/                    # peluncur (C# dan PowerShell)
@@ -707,7 +705,8 @@ Pohon lengkap dan daftar aset ada di [docs/STRUKTUR.md](docs/STRUKTUR.md).
 Tes ada di repositori sebagai skrip mandiri, bukan satu perintah tunggal:
 
 ```powershell
-# Python
+# Python (tes meng-import server dan iris_web dari backend/)
+$env:PYTHONPATH = "$PWD\backend"
 python test_example_plugin.py                 # example_plugin.py dan pembuat sampel PCK
 python test_rea_plugins.py                    # plugin RPA dan XP3 dengan host tiruan
 python tests\test_iris_games_web.py           # cocok(), parse_teka(), pembersih iris_web.py, dst.
@@ -719,8 +718,9 @@ node test_pagi.js
 node tests\test_catat_todo.js
 
 # Pemeriksaan sintaks cepat
-python -m py_compile server.py
-node --check app.js
+python -m py_compile backend/server.py
+node --check electron/main.js
+node --check renderer/app.js
 ```
 
 Hampir semua tes memakai stub dan model palsu, jadi tidak membutuhkan overlay atau layanan nyata. Konsekuensinya: tes yang lulus **bukan** bukti bahwa fitur jalan di overlay; untuk itu lihat kolom status di [Status pengujian](docs/STATUS.md). CI di `.github/workflows/` saat ini baru memeriksa sintaks Python.
