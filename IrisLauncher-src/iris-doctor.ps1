@@ -49,6 +49,7 @@ if (-not (Test-Path -LiteralPath $IrisPs)) { $IrisPs = 'powershell.exe' }
 
 $ErrorActionPreference = 'Continue'
 if ([string]::IsNullOrWhiteSpace($Proyek)) { $Proyek = (Get-Location).Path }
+$LogDir = Join-Path $Proyek 'storage\logs'; try { New-Item -ItemType Directory -Force -Path $LogDir | Out-Null } catch { }
 
 # ---------------------------------------------------------------- pembantu
 $script:cnt = @{ OK = 0; INFO = 0; WARN = 0; GAGAL = 0 }
@@ -713,7 +714,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $vvDirG 'run.exe'))) {
     if ($pakaiGpu) { Say 'OK' 'Mesin VOICEVOX berjalan dengan --use_gpu' }
     else { Say 'WARN' 'Mesin VOICEVOX berjalan TANPA --use_gpu (mode CPU)' 'Penyebab umum: opsi -TanpaGPU, atau iris-start mengulang tanpa GPU setelah GPU gagal naik. Lihat iris-voicevox.err.log, lalu Stop dan Start lagi setelah driver diperbaiki.' }
   }
-  $errLog = Join-Path $Proyek 'iris-voicevox.err.log'
+  $errLog = Join-Path $LogDir 'iris-voicevox.err.log'
   if (Test-Path -LiteralPath $errLog) {
     $baris = @()
     try { $baris = @(Get-Content -LiteralPath $errLog -Tail 300 -ErrorAction Stop | Where-Object { $_ -match '(?i)directml|dml|gpu|cuda|onnx' -and $_ -match '(?i)fail|error|not (found|supported|available)|fallback|unable|cannot' } | Select-Object -Last 3) } catch { $baris = @() }

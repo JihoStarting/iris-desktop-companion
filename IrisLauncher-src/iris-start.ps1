@@ -70,7 +70,8 @@ function Test-IrisServerListening {
 
 if (-not $Proyek) { $Proyek = (Get-Location).Path }
 $Proyek = $Proyek.TrimEnd('\')
-$LogStart = Join-Path $Proyek 'iris-start.log'
+$LogDir = Join-Path $Proyek 'storage\logs'; try { New-Item -ItemType Directory -Force -Path $LogDir | Out-Null } catch { }
+$LogStart = Join-Path $LogDir 'iris-start.log'
 $ErrorActionPreference = 'Stop'
 
 function Log([string]$Pesan, [string]$Tingkat = 'INFO') {
@@ -137,10 +138,10 @@ function Start-VvWin([bool]$Gpu) {
   $vvArgs = @('--host', '127.0.0.1', '--port', '50021')
   if ($Gpu) { $vvArgs += '--use_gpu' }
   $vvArgs += @('--cpu_num_threads', '4')
-  Arsip-Log (Join-Path $Proyek 'iris-voicevox.out.log'); Arsip-Log (Join-Path $Proyek 'iris-voicevox.err.log')
+  Arsip-Log (Join-Path $LogDir 'iris-voicevox.out.log'); Arsip-Log (Join-Path $LogDir 'iris-voicevox.err.log')
   Start-Process -FilePath $VvExe -ArgumentList $vvArgs -WorkingDirectory $VvDir -WindowStyle Hidden `
-    -RedirectStandardOutput (Join-Path $Proyek 'iris-voicevox.out.log') `
-    -RedirectStandardError (Join-Path $Proyek 'iris-voicevox.err.log') | Out-Null
+    -RedirectStandardOutput (Join-Path $LogDir 'iris-voicevox.out.log') `
+    -RedirectStandardError (Join-Path $LogDir 'iris-voicevox.err.log') | Out-Null
 }
 
 Log "Mulai. Proyek: $Proyek"
@@ -288,10 +289,10 @@ if ((Get-HttpCode 'http://127.0.0.1:8765/ping') -gt 0) {
     Log "Tidak ada $py (venv Windows belum dibuat?)" 'GAGAL'
     exit 1
   }
-  Arsip-Log (Join-Path $Proyek 'iris-server.out.log'); Arsip-Log (Join-Path $Proyek 'iris-server.err.log')
+  Arsip-Log (Join-Path $LogDir 'iris-server.out.log'); Arsip-Log (Join-Path $LogDir 'iris-server.err.log')
   Start-Process -FilePath $py -ArgumentList @('-u', 'server.py') -WorkingDirectory $Proyek -WindowStyle Hidden `
-    -RedirectStandardOutput (Join-Path $Proyek 'iris-server.out.log') `
-    -RedirectStandardError (Join-Path $Proyek 'iris-server.err.log') | Out-Null
+    -RedirectStandardOutput (Join-Path $LogDir 'iris-server.out.log') `
+    -RedirectStandardError (Join-Path $LogDir 'iris-server.err.log') | Out-Null
   Log 'server.py dijalankan (tersembunyi); menunggu /ping (maks 120 detik)'
   $tSrv = Get-Date
   if (Wait-Http 'http://127.0.0.1:8765/ping' 120) {
@@ -317,10 +318,10 @@ if ($TanpaOverlay) {
       exit 1
     }
     # Tanpa -WindowStyle Hidden: Electron bukan program konsol, dan Hidden bisa ikut menyembunyikan jendela overlay-nya
-    Arsip-Log (Join-Path $Proyek 'iris-overlay.out.log'); Arsip-Log (Join-Path $Proyek 'iris-overlay.err.log')
+    Arsip-Log (Join-Path $LogDir 'iris-overlay.out.log'); Arsip-Log (Join-Path $LogDir 'iris-overlay.err.log')
     Start-Process -FilePath $electron -ArgumentList @('.') -WorkingDirectory $Proyek `
-      -RedirectStandardOutput (Join-Path $Proyek 'iris-overlay.out.log') `
-      -RedirectStandardError (Join-Path $Proyek 'iris-overlay.err.log') | Out-Null
+      -RedirectStandardOutput (Join-Path $LogDir 'iris-overlay.out.log') `
+      -RedirectStandardError (Join-Path $LogDir 'iris-overlay.err.log') | Out-Null
     Log 'Overlay dijalankan'
   }
 }

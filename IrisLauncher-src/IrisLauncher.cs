@@ -3801,7 +3801,7 @@ namespace IrisLauncher
             int dirotasi = 0, dihapus = 0, dilewati = 0;
             try
             {
-                foreach (string f in Directory.GetFiles(cfg.Proyek, "iris-*.log"))
+                foreach (string f in Directory.GetFiles(Directory.Exists(Path.Combine(cfg.Proyek, "storage", "logs")) ? Path.Combine(cfg.Proyek, "storage", "logs") : cfg.Proyek, "iris-*.log"))
                 {
                     try
                     {
@@ -3813,7 +3813,7 @@ namespace IrisLauncher
                     }
                     catch { dilewati++; }
                 }
-                foreach (string f in Directory.GetFiles(cfg.Proyek, "iris-*.log.old"))
+                foreach (string f in Directory.GetFiles(Directory.Exists(Path.Combine(cfg.Proyek, "storage", "logs")) ? Path.Combine(cfg.Proyek, "storage", "logs") : cfg.Proyek, "iris-*.log.old"))
                 {
                     try
                     {
@@ -3933,7 +3933,7 @@ namespace IrisLauncher
                     TambahBerkas(z, History.FilePath(), "riwayat.log");
                     TambahBerkas(z, Res.HistoryFile(), "update-history.log");
                     if (!string.IsNullOrEmpty(cfg.Proyek) && Directory.Exists(cfg.Proyek))
-                        foreach (string f in Directory.GetFiles(cfg.Proyek, "iris-*.log")) TambahBerkas(z, f, "log/" + Path.GetFileName(f));
+                        foreach (string f in Directory.GetFiles(Directory.Exists(Path.Combine(cfg.Proyek, "storage", "logs")) ? Path.Combine(cfg.Proyek, "storage", "logs") : cfg.Proyek, "iris-*.log")) TambahBerkas(z, f, "log/" + Path.GetFileName(f));
                 }
                 Log("Laporan masalah disimpan: " + Path.GetFileName(zip) + " (folder Downloads). Periksa isinya sebelum dibagikan.");
                 Process.Start(AppInfo.WinDir("explorer.exe"), "/select," + AppInfo.Quote(zip));
