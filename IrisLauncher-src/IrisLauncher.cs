@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
@@ -941,6 +942,7 @@ namespace IrisLauncher
         public bool AutoPulih = false;           // v1.1: nyalakan ulang layanan yang berhenti sendiri (maks 1x / 10 menit)
         public bool RotasiLog = true;            // v1.1: rapikan log > 5 MB, hapus arsip > 14 hari
         public bool Hotkey = false;              // v1.1: Ctrl+Alt+I menampilkan / menyembunyikan launcher
+        public bool HematRam = false;            // tawarkan mematikan Hermes saat RAM sistem lama di atas batas
         public bool AutoCadangan = true;         // v121: buat cadangan otomatis kalau yang terakhir lebih dari 7 hari (simpan 5)
         public bool Kompak = false;              // v1.4: mode ringkas (log disembunyikan)
         public bool DiAtas = false;              // v1.4: jendela selalu di atas
@@ -995,6 +997,7 @@ namespace IrisLauncher
                             case "tutupmatikan": s.TutupMatikan = B(v, s.TutupMatikan); break;
                             case "vvgpu": s.VoiceGpu = B(v, s.VoiceGpu); break;
                             case "cekupdate": s.CekUpdate = B(v, s.CekUpdate); break;
+                            case "hematram": s.HematRam = B(v, s.HematRam); break;
                             case "minimalketray": s.MinimalKeTray = B(v, s.MinimalKeTray); break;
                             case "tutupketray": s.TutupKeTray = B(v, s.TutupKeTray); break;
                             case "mulaidenganwindows": s.MulaiDenganWindows = B(v, s.MulaiDenganWindows); break;
@@ -1043,6 +1046,7 @@ namespace IrisLauncher
             l.Add("tutupmatikan=" + (TutupMatikan ? "1" : "0"));
             l.Add("vvgpu=" + (VoiceGpu ? "1" : "0"));
             l.Add("cekupdate=" + (CekUpdate ? "1" : "0"));
+                l.Add("hematram=" + (HematRam ? "1" : "0"));
             l.Add("minimalketray=" + (MinimalKeTray ? "1" : "0"));
             l.Add("tutupketray=" + (TutupKeTray ? "1" : "0"));
             l.Add("mulaidenganwindows=" + (MulaiDenganWindows ? "1" : "0"));
@@ -1081,7 +1085,7 @@ namespace IrisLauncher
         TextBox tbProyek, tbDistro;
         NumericUpDown nudTunggu;
         CheckBox cbPenjaga, cbOverlay, cbKonfirm, cbAuto, cbTutup;
-        CheckBox cbTray, cbXTray, cbWin, cbNotif, cbPulih, cbRotasi, cbHotkey, cbCekUpd;
+        CheckBox cbTray, cbXTray, cbWin, cbNotif, cbPulih, cbRotasi, cbHotkey, cbCekUpd, cbHemat;
         RadioButton rbSemua, rbSebagian, rbGpu, rbCpu;
         Label lblCek;
         Panel body;   // v1.4.1: isi yang bisa digulir; tombol Simpan/Batal di panel bawah yang tetap terlihat
@@ -1153,7 +1157,8 @@ namespace IrisLauncher
             cbPulih = C("Nyalakan ulang otomatis layanan yang berhenti (maks 1x / 10 menit)", s.AutoPulih, 20, y); y += 28;
             cbRotasi = C("Rapikan log besar (> 5 MB) dan hapus arsip log > 14 hari", s.RotasiLog, 20, y); y += 28;
             cbHotkey = C("Pintasan global Ctrl+Alt+I: tampilkan / sembunyikan launcher", s.Hotkey, 20, y); y += 28;
-            cbCekUpd = C("Cek update komponen otomatis saat launcher dibuka (butuh internet)", s.CekUpdate, 20, y); y += 32;
+            cbCekUpd = C("Cek update komponen otomatis saat launcher dibuka (butuh internet)", s.CekUpdate, 20, y); y += 28;
+            cbHemat = C("Tawarkan mematikan Hermes bila RAM sistem 90% atau lebih selama 3 menit", s.HematRam, 20, y); y += 32;
 
             Button ok = new RBtn(); ok.Text = "Simpan"; ok.SetBounds(640 - 20 - 100 - 10 - 110, 11, 110, 34); ok.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             Flat(ok, Theme.BtnStart); ok.Click += Simpan;
@@ -1245,7 +1250,7 @@ namespace IrisLauncher
             s.StopSemua = rbSemua.Checked; s.KonfirmasiStop = cbKonfirm.Checked; s.AutoStart = cbAuto.Checked; s.TutupMatikan = cbTutup.Checked;
             s.VoiceGpu = rbGpu.Checked;
             s.MinimalKeTray = cbTray.Checked; s.TutupKeTray = cbXTray.Checked; s.MulaiDenganWindows = cbWin.Checked;
-            s.Notifikasi = cbNotif.Checked; s.AutoPulih = cbPulih.Checked; s.RotasiLog = cbRotasi.Checked; s.Hotkey = cbHotkey.Checked; s.CekUpdate = cbCekUpd.Checked;
+            s.Notifikasi = cbNotif.Checked; s.AutoPulih = cbPulih.Checked; s.RotasiLog = cbRotasi.Checked; s.Hotkey = cbHotkey.Checked; s.CekUpdate = cbCekUpd.Checked; s.HematRam = cbHemat.Checked;
             Result = s;
             DialogResult = DialogResult.OK;
             Close();
@@ -2304,6 +2309,9 @@ namespace IrisLauncher
         Button btnPreset;
         LogForm logForm;
         EventWaitHandle showEvt;
+        readonly string startPreset;      // dari --start <preset>; null = tidak ada
+        DateTime ramTinggiSejak = DateTime.MinValue, ramTawarLagi = DateTime.MinValue;
+        bool tawaranRam;                  // balon yang sedang tampil adalah tawaran hemat RAM
         const int HotkeyId = 0x1215;
         [DllImport("user32.dll")]
         static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
@@ -2323,8 +2331,9 @@ namespace IrisLauncher
             base.OnHandleDestroyed(e);
         }
 
-        public MainForm(bool startTray)
+        public MainForm(bool startTray, string startPreset)
         {
+            this.startPreset = startPreset;
             this.startTray = startTray;
             cfg = Settings.Load();
             if (cfg.ProyekDariFolderExe)
@@ -2670,10 +2679,13 @@ namespace IrisLauncher
             if (cfg.CekUpdate && Settings.IsProject(cfg.Proyek)) DelayedBackgroundCheck();
             StartUpdTimer();
             StartAutoBackup();
-            if (cfg.AutoStart)
+            WatchStartSignals();
+            string preset = startPreset ?? (cfg.AutoStart ? "penuh" : null);
+            if (preset != null)
             {
-                if (Settings.IsProject(cfg.Proyek)) DoStart();
-                else if (startTray) WaitProjectThenStart();
+                if (Settings.IsProject(cfg.Proyek)) StartPreset(preset);
+                else if (startTray) WaitProjectThenStart(preset);
+                else if (startPreset != null) StartPreset(preset);   // Ready() menjelaskan dan membuka Pengaturan
             }
         }
 
@@ -2783,11 +2795,14 @@ namespace IrisLauncher
             return i;
         }
 
+        static readonly int[] PresetChat = new int[] { 2, 4, 5 };
+        static readonly int[] PresetHemat = new int[] { 1, 2, 4, 5 };
+
         void AddPresets(ToolStripItemCollection c)
         {
             c.Add(Item("Penuh (semua layanan)", delegate { DoStart(); }));
-            c.Add(Item("Chat saja (9Router + server.py + overlay)", delegate { StartChain("Chat saja", new int[] { 2, 4, 5 }); }));
-            c.Add(Item("Hemat RAM (tanpa Hermes)", delegate { StartChain("Hemat RAM", new int[] { 1, 2, 4, 5 }); }));
+            c.Add(Item("Chat saja (9Router + server.py + overlay)", delegate { StartChain("Chat saja", PresetChat); }));
+            c.Add(Item("Hemat RAM (tanpa Hermes)", delegate { StartChain("Hemat RAM", PresetHemat); }));
         }
 
         void BuildTray()
@@ -2815,6 +2830,8 @@ namespace IrisLauncher
 
             tray = new NotifyIcon();
             tray.ContextMenuStrip = trayMenu;
+            tray.BalloonTipClicked += delegate { JawabTawaranRam(); };
+            tray.BalloonTipClosed += delegate { tawaranRam = false; };
             tray.Icon = TrayIcons.Get(0);
             tray.Text = "Iris Launcher";
             tray.MouseClick += delegate (object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) RestoreFromTray(); };
@@ -2837,6 +2854,7 @@ namespace IrisLauncher
         void Notify(string title, string text, ToolTipIcon icon)
         {
             if (tray == null) return;
+            tawaranRam = false;   // balon baru menggantikan tawaran lama
             try { tray.ShowBalloonTip(6000, title, text, icon); } catch { }
         }
 
@@ -2895,8 +2913,44 @@ namespace IrisLauncher
             catch { }
         }
 
+        void StartPreset(string preset)
+        {
+            if (busy)
+            {
+                Log("Start \"" + preset + "\" diabaikan: masih ada proses yang berjalan.");
+                Notify("Iris Launcher", "Masih ada proses yang berjalan; perintah start diabaikan.", ToolTipIcon.Warning);
+                return;
+            }
+            if (preset == "chat") StartChain("Chat saja", PresetChat);
+            else if (preset == "hemat") StartChain("Hemat RAM", PresetHemat);
+            else DoStart();
+        }
+
+        // Peluncur kedua dengan --start meneruskan perintahnya ke jendela yang sudah terbuka.
+        void WatchStartSignals()
+        {
+            foreach (string nama in Program.PresetNames)
+            {
+                string p = nama;
+                try
+                {
+                    EventWaitHandle ev = new EventWaitHandle(false, EventResetMode.AutoReset, "IrisLauncher.Start." + p);
+                    Thread th = new Thread(delegate ()
+                    {
+                        while (true)
+                        {
+                            try { ev.WaitOne(); } catch { return; }
+                            UI(delegate { StartPreset(p); });
+                        }
+                    });
+                    th.IsBackground = true; th.Start();
+                }
+                catch { }
+            }
+        }
+
         // Dipakai saat Windows baru menyala: drive proyek (mis. USB) bisa belum siap.
-        void WaitProjectThenStart()
+        void WaitProjectThenStart(string preset)
         {
             Log("Folder proyek belum terbaca (drive belum siap?). Menunggu sampai 90 detik...");
             int tries = 0;
@@ -2909,7 +2963,7 @@ namespace IrisLauncher
                 {
                     w.Stop(); w.Dispose();
                     Log("Folder proyek ditemukan.");
-                    DoStart();
+                    StartPreset(preset);
                 }
                 else if (tries >= 30)
                 {
@@ -3378,6 +3432,31 @@ namespace IrisLauncher
             lblRam.Text = string.Join("   \u2022   ", parts.ToArray());
         }
 
+        // Hanya menawarkan: Hermes tidak pernah dimatikan tanpa persetujuan.
+        void CekHematRam(Probe p)
+        {
+            if (!cfg.HematRam || !p.Hermes || p.RamPct < 90) { ramTinggiSejak = DateTime.MinValue; return; }
+            DateTime kini = DateTime.Now;
+            if (ramTinggiSejak == DateTime.MinValue) { ramTinggiSejak = kini; return; }
+            if (busy || (kini - ramTinggiSejak).TotalMinutes < 3 || kini < ramTawarLagi) return;
+            ramTawarLagi = kini.AddMinutes(30);
+            string msg = "RAM sistem " + p.RamPct + "%. Klik di sini untuk mematikan Hermes.";
+            Log(msg.Replace("Klik di sini untuk mematikan Hermes.", "Hermes bisa dimatikan lewat chip-nya."));
+            Notify("Iris Launcher", msg, ToolTipIcon.Warning);
+            tawaranRam = true;
+        }
+
+        void JawabTawaranRam()
+        {
+            if (!tawaranRam) return;
+            tawaranRam = false;
+            RestoreFromTray();
+            if (busy || !last.Hermes || !Ready()) return;
+            if (MessageBox.Show(this, "Matikan Hermes untuk melegakan RAM?\r\n\r\nTugas /agen yang sedang dikerjakan akan terputus.",
+                    "Hemat RAM", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            if (!busy) RunService(3, false, null);
+        }
+
         static long ProcMB(string name)
         {
             long total = 0;
@@ -3580,6 +3659,7 @@ namespace IrisLauncher
             m.Items.Add(Item("Lihat laporan Doctor...", delegate { OpenDoctorReport(); }));
             m.Items.Add(Item("Salin laporan Doctor", delegate { CopyDoctor(); }));
             m.Items.Add(Item("Salin laporan status", delegate { CopyStatusReport(); }));
+            m.Items.Add(Item("Ekspor laporan masalah (zip)...", delegate { EksporLaporan(); }));
             m.Items.Add(Item("Simpan log aktivitas...", delegate { SaveLogFile(); }));
             m.Items.Add(Item("Rapikan log lama sekarang", delegate { RotateLogs(true); }));
             m.Items.Add(new ToolStripSeparator());
@@ -3789,6 +3869,81 @@ namespace IrisLauncher
             catch (Exception ex) { Log("GAGAL menyalin: " + ex.Message); }
         }
 
+        // ------------------------------------------------------------ ekspor laporan masalah
+        string Samarkan(string t)
+        {
+            t = Mask(t, cfg.Proyek, "<PROYEK>");
+            t = Mask(t, HomeDir(), "<HOME>");
+            string u = Environment.UserName;
+            if (!string.IsNullOrEmpty(u) && u.Length >= 3) t = Regex.Replace(t, @"\b" + Regex.Escape(u) + @"\b", "<USER>", RegexOptions.IgnoreCase);
+            t = Regex.Replace(t, @"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=\-]{8,}", "$1 ***");
+            t = Regex.Replace(t, @"(?i)([A-Za-z0-9_\-]*(?:token|secret|password|passwd|pwd|api[_\-]?key|authorization|cookie)[A-Za-z0-9_\-]*[""']?\s*[:=]\s*[""']?)(?!(?:bearer|basic)\b)[^\s""'&,;]+", "$1***");
+            t = Regex.Replace(t, @"([?&](?:key|pass|sig)=)[^&\s""']+", "$1***");
+            t = Regex.Replace(t, @"\b(sk|ghp|gho|github_pat|xox[bap])[-_][A-Za-z0-9_\-]{10,}", "***");
+            t = Regex.Replace(t, @"(://)[^/\s""']+@", "$1***@");
+            t = Regex.Replace(t, @"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", "<EMAIL>");
+            return t;
+        }
+
+        // Baris terakhir sebuah log; berkas yang sedang ditulis proses lain tetap bisa dibaca.
+        static string Ekor(string path, int maks)
+        {
+            Queue<string> q = new Queue<string>();
+            using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (StreamReader r = new StreamReader(fs, Encoding.UTF8, true))
+            {
+                string line;
+                while ((line = r.ReadLine()) != null)
+                {
+                    q.Enqueue(line.Length > 2000 ? line.Substring(0, 2000) + " ..." : line);
+                    if (q.Count > maks) q.Dequeue();
+                }
+            }
+            return string.Join("\r\n", q.ToArray());
+        }
+
+        void Masukkan(ZipArchive z, string nama, string isi)
+        {
+            using (StreamWriter w = new StreamWriter(z.CreateEntry(nama).Open(), new UTF8Encoding(true))) w.Write(Samarkan(isi));
+        }
+
+        void TambahBerkas(ZipArchive z, string path, string nama)
+        {
+            try { if (File.Exists(path)) Masukkan(z, nama, Ekor(path, 500)); }
+            catch (Exception ex) { Log("Laporan: " + nama + " dilewati (" + ex.Message + ")"); }
+        }
+
+        void EksporLaporan()
+        {
+            if (MessageBox.Show(this,
+                    "Membuat zip berisi hasil Doctor, riwayat, dan 500 baris terakhir tiap log ke folder Downloads.\r\n\r\n" +
+                    "Token, sandi, email, dan nama pengguna disamarkan otomatis, tetapi log bisa memuat isi percakapan atau data lain. Periksa isinya sebelum dibagikan.\r\n\r\nLanjutkan?",
+                    "Ekspor laporan masalah", MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
+            string zip = null;
+            try
+            {
+                string dir = DownloadsDir();
+                Directory.CreateDirectory(dir);
+                zip = Path.Combine(dir, "iris-laporan-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".zip");
+                using (ZipArchive z = ZipFile.Open(zip, ZipArchiveMode.Create))
+                {
+                    Masukkan(z, "info.txt", "Iris Launcher " + AppInfo.Version + "\r\nWaktu: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
+                        + "\r\nWindows: " + Environment.OSVersion.VersionString + "\r\nDistro: " + cfg.Distro + "\r\nProyek: " + cfg.Proyek);
+                    Masukkan(z, "doctor.txt", doctorLines.Count == 0 ? "Doctor belum dijalankan pada sesi ini." : string.Join("\r\n", doctorLines.ToArray()));
+                    TambahBerkas(z, History.FilePath(), "riwayat.log");
+                    TambahBerkas(z, Res.HistoryFile(), "update-history.log");
+                    if (!string.IsNullOrEmpty(cfg.Proyek) && Directory.Exists(cfg.Proyek))
+                        foreach (string f in Directory.GetFiles(cfg.Proyek, "iris-*.log")) TambahBerkas(z, f, "log/" + Path.GetFileName(f));
+                }
+                Log("Laporan masalah disimpan: " + Path.GetFileName(zip) + " (folder Downloads). Periksa isinya sebelum dibagikan.");
+                Process.Start(AppInfo.WinDir("explorer.exe"), "/select," + AppInfo.Quote(zip));
+            }
+            catch (Exception ex)
+            {
+                Log("GAGAL membuat laporan: " + ex.Message);
+            }
+        }
+
         // ------------------------------------------------------------ v1.1: preset / rantai layanan
         void StartChain(string nama, int[] urut)
         {
@@ -3959,6 +4114,7 @@ namespace IrisLauncher
             last = p; probed = true;
             UpdateChips();
             UpdateRam(p);
+            CekHematRam(p);
             if (spark != null && p.RamPct >= 0) { spark.Add(p.RamPct); tip.SetToolTip(spark, spark.Summary()); }
             RefreshChipTips();
             CheckTransitions(p);
@@ -4696,9 +4852,23 @@ namespace IrisLauncher
             catch { }
         }
 
+        internal static readonly string[] PresetNames = new string[] { "penuh", "chat", "hemat" };
+
         [STAThread]
         static void Main(string[] args)
         {
+            string preset = null;
+            int at = args == null ? -1 : Array.IndexOf(args, "--start");
+            if (at >= 0)
+            {
+                string v = at + 1 < args.Length ? args[at + 1].ToLowerInvariant() : "";
+                if (Array.IndexOf(PresetNames, v) < 0)
+                {
+                    MessageBox.Show("Pakai: IrisLauncher.exe --start penuh | chat | hemat", "Iris Launcher");
+                    return;
+                }
+                preset = v;
+            }
             bool stopAll = args != null && Array.IndexOf(args, "--stop-all") >= 0;
             bool startTray = args != null && Array.IndexOf(args, "--tray") >= 0;
             bool created;
@@ -4711,6 +4881,12 @@ namespace IrisLauncher
                         try { using (EventWaitHandle ev = EventWaitHandle.OpenExisting("IrisLauncher.StopAll")) { ev.Set(); } } catch { }
                         return;
                     }
+                    if (preset != null)
+                    {
+                        try { using (EventWaitHandle ev = EventWaitHandle.OpenExisting("IrisLauncher.Start." + preset)) { ev.Set(); return; } } catch { }
+                        MessageBox.Show("Launcher yang terbuka belum bisa menerima perintah start. Tutup dulu (versi lama?) atau coba lagi.", "Iris Launcher");
+                        return;
+                    }
                     if (startTray) return;   // Windows Startup saat launcher sudah jalan: diam saja
                     try { using (EventWaitHandle ev = EventWaitHandle.OpenExisting("IrisLauncher.Show")) { ev.Set(); return; } } catch { }
                     MessageBox.Show("Iris Launcher sudah terbuka.", "Iris Launcher");
@@ -4720,7 +4896,7 @@ namespace IrisLauncher
                 ServicePointManager.DefaultConnectionLimit = 16;   // probe status berjalan paralel tiap beberapa detik
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new MainForm(startTray));
+                Application.Run(new MainForm(startTray, preset));
             }
         }
     }

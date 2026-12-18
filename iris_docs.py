@@ -2500,6 +2500,8 @@ def _numeric(s: str):
         return None
     if re.fullmatch(r"-?(0|[1-9]\d*)", t):
         return int(t)
+    if re.fullmatch(r"-?[1-9]\d{0,2}\.\d{3}", t):   # "25.000" bisa berarti 25 ribu (gaya Indonesia): biarkan sebagai teks
+        return None
     if re.fullmatch(r"-?(0|[1-9]\d*)\.\d+", t):
         return float(t)
     return None

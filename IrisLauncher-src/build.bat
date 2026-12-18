@@ -9,7 +9,7 @@ rem iris-backup.ps1 opsional: tanpa berkas itu exe tetap dibangun, hanya fitur C
 set "BKRES="
 if exist iris-backup.ps1 (set "BKRES=/resource:iris-backup.ps1,iris-backup.ps1") else echo PERINGATAN: iris-backup.ps1 tidak ada di folder ini. Exe tetap dibangun tanpa fitur Cadangan.
 "%CSC%" /nologo /target:winexe /optimize+ /debug- /out:IrisLauncher.exe /win32icon:iris.ico /win32manifest:app.manifest ^
-  /r:System.Windows.Forms.dll /r:System.Drawing.dll ^
+  /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll ^
   /resource:iris-start.ps1,iris-start.ps1 /resource:iris-stop.ps1,iris-stop.ps1 ^
   /resource:iris-hermes.ps1,iris-hermes.ps1 /resource:iris-doctor.ps1,iris-doctor.ps1 /resource:iris-service.ps1,iris-service.ps1 /resource:iris-update.ps1,iris-update.ps1 %BKRES% ^
   /resource:logo.png,logo.png /resource:iris.ico,iris.ico ^

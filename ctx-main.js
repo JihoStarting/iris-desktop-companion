@@ -206,7 +206,7 @@ module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE
       if (!/^(DAILY|WEEKLY|MONTHLY|YEARLY)$/.test(f || '')) { emit(e.start.at); continue; }
 
       const iv = Math.max(1, parseInt(r.INTERVAL, 10) || 1), cnt = parseInt(r.COUNT, 10) || 0;
-      const until = r.UNTIL ? (icsDate(r.UNTIL, '') || {}).at : 0;
+      const until = r.UNTIL ? ((icsDate(r.UNTIL, '') || {}).at + (/^\d{8}$/.test(r.UNTIL) ? 86399999 : 0) || 0) : 0;   // UNTIL tanpa jam = sampai akhir hari itu
       const b = new Date(e.start.at), H = b.getHours(), Mi = b.getMinutes(), S = b.getSeconds(), sy = b.getFullYear(), sm = b.getMonth(), sd = b.getDate();
       const byday = r.BYDAY ? r.BYDAY.split(',').map(parseByDay).filter(Boolean) : null;
       const bymd = r.BYMONTHDAY ? r.BYMONTHDAY.split(',').map(Number).filter((x) => x && Math.abs(x) <= 31) : null;

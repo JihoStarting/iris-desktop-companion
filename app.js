@@ -627,7 +627,7 @@ window.testAll = async (gap = 1500) => {
 };
 
 // Batas FPS: overlay sering menumpang di atas game, jadi render ringan saat karakter diam (ide dari performance runtime AIRI).
-let lastFrameAt = 0;
+let lastFrameAt = 0, qMinMs = 0;
 function applyQuality() {
   const L = Q_LEVELS[qLevel];
   renderer.setPixelRatio(L.pr());
@@ -656,14 +656,17 @@ function animate(now) {
   requestAnimationFrame(animate);
   const L = Q_LEVELS[qLevel];
   const slow = asleep || quiet;   // v43: tidur / mode fokus tidak perlu 30 FPS
-  const minMs = 1000 / (slow ? 12 : ((playing || gest || clipAct) ? L.fps[0] : L.fps[1]));
+  const busyAnim = playing || gest || clipAct;
+  const peekIdle = peeking && !busyAnim;   // mengintip di tepi layar sambil diam: cukup 15 FPS
+  const minMs = 1000 / (slow ? 12 : busyAnim ? L.fps[0] : peekIdle ? Math.min(15, L.fps[1]) : L.fps[1]);
+  if (minMs !== qMinMs) { qMinMs = minMs; qAcc = 0; qN = 0; }   // target berganti: jangan nilai frame 30 FPS dengan batas 60 FPS
   const gap = now - lastFrameAt;
   if (gap < minMs - 2) return;
   lastFrameAt = now;
-  try { fpsCount(now, 1000 / minMs, slow); } catch { /* abaikan */ }
+  try { fpsCount(now, 1000 / minMs, slow || peekIdle); } catch { /* abaikan */ }
   if (gap > 5000) lastWakeAt = Date.now();   // v106: celah panjang = baru bangun dari tidur / kunci layar
   // v43: pantau kecepatan frame sebenarnya; kalau rata-rata jauh di bawah target, turunkan kualitas satu tingkat (hanya mode auto)
-  if (qMode === 'auto' && !slow && gap < 1000) {
+  if (qMode === 'auto' && !slow && !peekIdle && gap < 1000) {
     qAcc += gap; qN++;
     if (qN >= 90) {
       if (qAcc / qN > minMs * 1.6 && qLevel < Q_LEVELS.length - 1) {
@@ -1627,7 +1630,9 @@ function connect() {
     else if (m.type === 'error') showError(m.message || 'error');
     else if (m.type === 'translate_image_result') onTranslateImage(m);
     else if (m.type === 'make_doc_result') onMakeDoc(m);   // v135
-    else if (m.type === 'ocr_result') onOcr(m);   // v147
+    else if (m.type === 'ocr_result') onOcr(m);
+    else if (m.type === 'transkrip_result') onTranskrip(m);   // v147
+    else if (m.type === 'usage_result') { openChat(); logAdd('task', String(m.text || 'Belum ada catatan pemakaian.')); }   // v240: /statistik llm
     else if (m.type === 'find_files_result') onFindFiles(m);   // v152
     else if (m.type === 'cards_extract') onCardsExtract(m);   // v131
   };
@@ -2157,8 +2162,9 @@ function setLinked(el, text) {
 const LOG_MAX_MSGS = 300;
 // cek lalu lintas: "Nol Km lagi ramai nggak?" (sengaja sempit: harus berbentuk pertanyaan, dan diteruskan ke chat biasa bila kameranya tidak ada)
 function trafficPlace(t) {
-  const m = t.trim().match(/^(?:(?:iris|ris)[, ]+)?(?:(?:cek|gimana|bagaimana)\s+)?(?:(?:lalu ?lintas|lalin|kondisi)\s+)?(?:di\s+)?(.{3,40}?)\s+(?:(?:lagi|sedang|sekarang)\s+)?(?:ramai|rame|macet|padat)(?:\s*(?:nggak|ngga|gak|ga|enggak|tidak|kah)\s*\??|\s*\?)$/i);
-  return m ? m[1] : null;
+  const m = t.trim().match(/^(?:(?:iris|ris)[, ]+)?(?:(?:cek|gimana|bagaimana)\s+)?(?:(?:lalu ?lintas|lalin|kondisi)\s+)?(?:di\s+)?(.{3,40}?)\s+(?:(?:lagi|sedang|sekarang)\s+)?(?:ramai|rame|macet|padat)(?:\s*(?:nggak|ngga|gak|ga|enggak|tidak|kah)(?:\s+(?:sekarang|ya|nih|sih|dong))*\s*\??|(?:\s+(?:sekarang|ya|nih|sih))*\s*\?)$/i);
+  const c = m || t.trim().match(/^(?:(?:iris|ris)[, ]+)?cek\s+(?:lalu ?lintas|lalin)\s+(?:di\s+)?(.{3,40}?)\s*\??$/i);   // "cek lalin di nol km"
+  return c ? c[1].replace(/[,.]+$/, '') : null;
 }
 function cctvReply(r) {
   if (!r || !r.msg) return;
@@ -2908,6 +2914,10 @@ document.getElementById('stop').addEventListener('click', () => {
   stopAll();
   if (typeof watchOn !== 'undefined' && watchOn) stopWatch('Terjemah otomatis dihentikan (tombol Stop).', false);   // v124
   if (typeof ocrBusy !== 'undefined' && ocrBusy && docPending) { ocrClear(); addStamp(logAdd('iris', 'Pembacaan teks dibatalkan.')); }   // v147
+  if (typeof transkripBusy !== 'undefined' && transkripBusy && docPending) {   // /transkrip dibatalkan
+    transkripBusy = false; if (docTimer) { clearTimeout(docTimer); docTimer = 0; } docPending.remove(); docPending = null;
+    addStamp(logAdd('iris', 'Transkrip dibatalkan.'));
+  }
   if (typeof notulenBusy !== 'undefined' && notulenBusy && docPending) {   // v151: /notulen dibatalkan (server menghentikan tugasnya lewat 'cancel')
     notulenBusy = false; if (docTimer) { clearTimeout(docTimer); docTimer = 0; } docPending.remove(); docPending = null;
     addStamp(logAdd('iris', 'Pembuatan notulen dibatalkan.'));
@@ -3380,6 +3390,7 @@ async function refreshDock() {
     const rt = document.getElementById('root'), off = Math.max(0, Math.round((s && s.off) || 0));
     rt.style.setProperty('--offl', off + 'px');
     if (on !== dockLeft) { dockLeft = on; rt.classList.toggle('dockleft', on); }
+    window.dispatchEvent(new CustomEvent('iris-side', { detail: on }));   // ctx.js memakai hasil yang sama, tanpa bertanya lagi ke main.js
   } catch { /* abaikan */ }
 }
 window.addEventListener('mouseup', () => { setTimeout(refreshDock, 450); });   // setelah seretan dilepas dan luncuran kembali ke layar selesai (~240 ms)
@@ -4199,7 +4210,7 @@ function chime() {
 }
 function tickTimer() {
   if (!timer) { pill.classList.remove('show'); return; }
-  const left = timer.end - performance.now();
+  const left = timer.end - Date.now();
   tTxt.textContent = (timer.pomo === 'work' ? '🍅 ' : timer.pomo === 'break' ? '☕ ' : '⏱ ') + fmt(left);
   pill.classList.add('show');
   positionPill();
@@ -4268,11 +4279,12 @@ function positionPill() {
   pill.style.top = top + 'px';
 }
 function startTimer(min, label, pomo) {
+  const clipped = Number(min) > 240;   // batas 240 menit: beri tahu, jangan memotong diam-diam
   min = Math.max(0.05, Math.min(240, Number(min) || 0));
   if (!min) return;
-  timer = { min, end: performance.now() + min * 60000, label: label || (Math.round(min * 10) / 10 + ' menit'), pomo: pomo || null };
+  timer = { min, end: Date.now() + min * 60000, label: label || (Math.round(min * 10) / 10 + ' menit'), pomo: pomo || null };
   closePops(); tickTimer();
-  say('Oke, timer ' + timer.label + ' mulai.', 'happy', 2500, 'うん、タイマー、スタート！');
+  say(clipped ? 'Maksimal timer 240 menit, jadi dipasang 240 menit.' : 'Oke, timer ' + timer.label + ' mulai.', 'happy', clipped ? 4000 : 2500, 'うん、タイマー、スタート！');
 }
 function finishTimer() {
   const t = timer; timer = null; pill.classList.remove('show');
@@ -5293,6 +5305,34 @@ function digitize(s) {   // "dua puluh lima" -> "25", "lima belas" -> "15"; kata
   }
   return out.join(' ');
 }
+function parseDur(s) {   // "1 jam 30 menit", "2 menit 30 detik", "1 jam setengah", "setengah jam" -> {min, rest}; rest = sisa ucapan (nama timer)
+  let rest = String(s || ''), min = 0, hit = false, lastJam = false, m;
+  for (;;) {
+    rest = rest.replace(/^dan /, '');
+    if ((m = rest.match(/^(\d+) setengah jam\b ?/))) { min += (Number(m[1]) + 0.5) * 60; lastJam = true; }
+    else if ((m = rest.match(/^setengah jam\b ?/))) { min += 30; lastJam = true; }
+    else if ((m = rest.match(/^seperempat jam\b ?/))) { min += 15; lastJam = false; }
+    else if ((m = rest.match(/^(?:tiga|3) perempat jam\b ?/))) { min += 45; lastJam = false; }
+    else if ((m = rest.match(/^(\d+(?:[.,]\d+)?) ?(jam|menit|mnt|detik|dtk)\b ?/))) {
+      const v = parseFloat(m[1].replace(',', '.'));
+      min += m[2] === 'jam' ? v * 60 : (m[2] === 'detik' || m[2] === 'dtk') ? v / 60 : v; lastJam = m[2] === 'jam';
+    }
+    else if (lastJam && (m = rest.match(/^setengah\b ?/))) { min += 30; lastJam = false; }
+    else if (lastJam && (m = rest.match(/^seperempat\b ?/))) { min += 15; lastJam = false; }
+    else if ((!hit || lastJam) && (m = rest.match(/^(\d+(?:[.,]\d+)?)\b ?/))) { min += parseFloat(m[1].replace(',', '.')); lastJam = false; }   // tanpa satuan = menit ("timer 10", "1 jam 30")
+    else break;
+    hit = true; rest = rest.slice(m[0].length);
+  }
+  return hit ? { min: Math.round(min * 100) / 100, rest: rest.trim() } : null;
+}
+function alarmHour(hh, per) {   // jam 12 jam + keterangan waktu dalam sehari -> jam 24 jam. Tanpa keterangan, atau jam >= 13: apa adanya.
+  if (!per || hh > 12) return hh;
+  if (per === 'malam') return hh === 12 ? 0 : hh >= 6 ? hh + 12 : hh;   // 7 malam = 19, 12 malam = 00, 1 malam = 01
+  if (per === 'sore') return hh >= 1 && hh <= 11 ? hh + 12 : hh;
+  if (per === 'siang') return hh >= 1 && hh <= 6 ? hh + 12 : hh;       // 2 siang = 14, 11 siang = 11, 12 siang = 12
+  if (per === 'dini hari') return hh === 12 ? 0 : hh;
+  return hh;   // pagi / subuh
+}
 function stripLead(raw) {   // buang sapaan di depan dan pengisi di belakang, huruf besar dan tanda baca isi tetap
   return String(raw || '').trim()
     .replace(/^((hei|hai|halo|oke|ok|iris|tolong|coba|dong|ayo|bisa|bisakah|boleh|ya|iya|yaudah|nah|terus|lalu|yuk)[\s,.!]+)+/i, '')
@@ -5308,16 +5348,27 @@ function voiceRoute(raw) {
   const d = digitize(n);
   let m;
   // 1) perintah slash lewat suara
-  if ((m = d.match(/^(?:pasang |set |atur |mulai |buat |nyalakan )?timer (\d+(?:[.,]\d+)?)(?: (menit|mnt|jam|detik))?(?: (.+))?$/))) {
-    let v = parseFloat(m[1].replace(',', '.'));
-    if (m[2] === 'jam') v *= 60; else if (m[2] === 'detik') v /= 60;
-    if (v > 0 && v <= 600) return { slash: '/timer ' + (Math.round(v * 100) / 100) + (m[3] ? ' ' + m[3] : '') };
+  if ((m = d.match(/^(?:pasang |pasangkan |set |setel |atur |aturkan |mulai |buat |buatkan |bikin |bikinkan |nyalakan )?timer (?:selama |untuk )?(.+)$/))) {
+    const r = parseDur(m[1]);
+    if (r && r.min > 0 && r.min <= 600) { const nm = r.rest.replace(/^lagi\b ?/, ''); return { slash: '/timer ' + r.min + (nm ? ' ' + nm : '') }; }
   }
   if (/^(?:batal(?:kan)?|hentikan|matikan|stop) timer$/.test(d)) return { slash: '/batal' };
   if (/^(?:mulai |nyalakan |jalankan )?pomodoro$/.test(d)) return { slash: '/pomodoro' };
-  if ((m = d.match(/^(?:pasang |set |atur |buat )?alarm (?:jam |pukul )?(\d{1,2})(?: (\d{2}))?(?: (.+))?$/))) {
-    const hh = parseInt(m[1], 10), mm = m[2] ? parseInt(m[2], 10) : 0;
-    if (hh < 24 && mm < 60) return { slash: '/alarm ' + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + (m[3] ? ' ' + m[3] : '') };
+  // "setengah 8" = 07:30; "8 kurang seperempat" = 07:45; "8 lewat 10 menit" = 08:10 (harus sebelum pola jam biasa, kalau tidak "kurang ..." jadi nama alarm)
+  if ((m = d.match(/^(?:pasang |pasangkan |set |setel |atur |aturkan |buat |buatkan |bikin |bikinkan |nyalakan )?alarm (?:untuk )?(?:jam |pukul )?setengah (\d{1,2})(?: (pagi|siang|sore|malam|subuh|dini hari))?(?: (.+))?$/)) && Number(m[1]) <= 12) {
+    const t = (alarmHour(parseInt(m[1], 10), m[2]) * 60 - 30 + 1440) % 1440;
+    return { slash: '/alarm ' + String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0') + (m[3] ? ' ' + m[3] : '') };
+  }
+  if ((m = d.match(/^(?:pasang |pasangkan |set |setel |atur |aturkan |buat |buatkan |bikin |bikinkan |nyalakan )?alarm (?:untuk )?(?:jam |pukul )?(\d{1,2}) (kurang|lewat|lebih) (seperempat|\d{1,2})(?: menit)?(?: (pagi|siang|sore|malam|subuh|dini hari))?(?: (.+))?$/)) && Number(m[1]) <= 12) {
+    const x = m[3] === 'seperempat' ? 15 : parseInt(m[3], 10);
+    if (x >= 1 && x <= 59) {
+      const t = (alarmHour(parseInt(m[1], 10), m[4]) * 60 + (m[2] === 'kurang' ? -x : x) + 1440) % 1440;
+      return { slash: '/alarm ' + String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0') + (m[5] ? ' ' + m[5] : '') };
+    }
+  }
+  if ((m = d.match(/^(?:pasang |pasangkan |set |setel |atur |aturkan |buat |buatkan |bikin |bikinkan |nyalakan )?alarm (?:untuk )?(?:jam |pukul )?(\d{1,2})(?: (\d{2}))?(?: (pagi|siang|sore|malam|subuh|dini hari))?(?: (.+))?$/))) {
+    const mm = m[2] ? parseInt(m[2], 10) : 0, hh = alarmHour(parseInt(m[1], 10), m[3]);
+    if (hh < 24 && mm < 60) return { slash: '/alarm ' + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + (m[4] ? ' ' + m[4] : '') };
   }
   if (/^(?:batalkan|hapus) (?:semua )?alarm$/.test(d)) return { slash: '/alarm batal semua' };
   if (/^(?:lihat |daftar )?alarm(?: apa saja| apa aja)?$/.test(d)) return { slash: '/alarm' };
@@ -5367,7 +5418,7 @@ function voiceAgentCmd(arg) {
   if (al === 'mati' || al === 'off') { SET.voiceAgent = false; saveSet(); say('Suara jadi perintah dan tugas: mati.', 'neutral', 3000, '声でコマンド、オフ。'); return; }
   openChat();
   logAdd('task', 'Suara jadi perintah dan tugas: ' + (SET.voiceAgent !== false ? 'NYALA' : 'MATI') + ' (/vagen nyala|mati).\n' +
-    '• timer 10 menit / batalkan timer / pomodoro / alarm jam 7 30\n• tema gugur / ganti baju / jam berapa / fun fact / mode belajar\n' +
+    '• timer 10 menit / batalkan timer / pomodoro / alarm jam 7 malam\n• tema gugur / ganti baju / jam berapa / fun fact / mode belajar\n' +
     '• lihat layar / terjemahkan layar / ringkas clipboard / ekspor chat / ingat bahwa <hal> / apa yang kamu ingat\n' +
     '• tugas agen: awali "agen ..." atau pakai kata kerja aksi, mis. "buka Chrome dan cari berita hari ini", atau sebut "pakai agen" / "suruh Hermes" di kalimatmu (minimal tiga kata, bukan kalimat tanya).\n• jawaban lanjutan "ya, cari pakai agen" memakai ucapanmu sebelumnya sebagai topik (maksimal 5 menit)');
 }
@@ -6456,7 +6507,7 @@ const HELP = [
   '/timer 10 [nama]  timer N menit',
   '/pomodoro         25 menit fokus lalu 5 istirahat',
   '/batal            batalkan timer',
-  '/statistik [minggu|reset]  jam fokus 7 hari terakhir dari sesi Pomodoro yang selesai, plus /timer biasa; minggu = rekap 4 minggu (disimpan lokal; reset = hapus catatan)',
+  '/statistik [minggu|reset|llm]  jam fokus 7 hari terakhir dari sesi Pomodoro yang selesai, plus /timer biasa; minggu = rekap 4 minggu (disimpan lokal; reset = hapus catatan); llm [hari|minggu|bulan] = pemakaian model bahasa per fitur (panggilan, galat, karakter)',
   '/clip             tanya isi clipboard (teks atau gambar)',
   '/tawar [nyala|mati]  tawarkan Terjemah / Rangkum / Perbaiki saat kamu menyalin teks (bawaan mati; kata sandi dan token diabaikan)',
   '/salinan [nyala|mati|hapus]  riwayat 20 salinan teks terakhir, dicari lewat Ctrl+K tab Klip (bawaan mati; hanya di memori; kata sandi dan token diabaikan)',
@@ -6478,6 +6529,7 @@ const HELP = [
   '/ubah jpg|png|webp [sisi 1200 | 50%] [kualitas 80]  ganti format dan / atau ukuran gambar (HEIC / PNG ke JPG, dst.); lampiran atau path / folder',
   '/ocr [word|kartu] [id|en|ja] [baris] [satukolom] [nama "x"] ["folder|file" ...]  baca teks dari foto atau tangkapan layar (lampirkan, tempel, atau seret gambar; tanpa lampiran = gambar di clipboard): hasilnya tampil di chat dengan tombol Salin; word = simpan jadi Word (.docx) yang bisa diedit di Downloads; baris = pertahankan pemenggalan baris asli; halaman dua / tiga kolom otomatis dibaca kolom demi kolom, satukolom = matikan itu; bahasa bawaan id (cadangan en); kartu = setelah dibaca, Iris memilih istilah dan definisinya untuk kamu centang dan simpan ke /kartu (tombol "📇 Kartu" di hasil juga bisa)',
   '/surat <permohonan|izin|undangan|pengantar> kepada "x" isi "paragraf 1 | paragraf 2" [perihal "x"] [nomor "x"] [tanggal "x"] [kota "x"] [instansi "x"] [alamat "x"] [rincian "Hari: Senin | Tempat: Aula"] [lampiran "x"] [tempat "x"] [jabatan "x"] [ttd "x"] [tembusan "a | b"] [berkas "x"]  surat resmi jadi Word, atau tambah kata pdf (tanpa tanda kutip) untuk PDF, butuh pip install reportlab (tanpa model, tanggal bawaan hari ini; ketik /surat saja untuk contoh). Template: /surat simpan <nama> <jenis> ...isian ({penampung} boleh), /surat pakai <nama> [isian] [set penampung "nilai"], /surat template, /surat hapus <nama>',
+  '/transkrip [id|en|ja|auto] [waktu] [akurat] [ringkas] [nama "x"] ["rekaman" ...]  audio / video (lampiran atau path) jadi teks, progres persen tampil. Hasil: Salin, simpan .txt .srt .vtt atau Word; akurat = model lebih teliti (IRIS_TRANSKRIP_AKURAT, bawaan small); ringkas = ringkasan + poin penting; sesudahnya transkrip bisa langsung kamu tanyakan. Whisper lokal, butuh faster-whisper',
   '/notulen [judul "x"] [peserta "A, B"] [tanggal "x"] [transkrip] [nama "x"] ["rekaman" ...]  rekaman rapat (audio / video yang dilampirkan atau path; atau transkrip .txt .srt .vtt) jadi notulen Word; tugas tindak lanjutnya bisa dimasukkan ke /todo satu per satu: ringkasan, keputusan, tabel tugas (siapa, tenggat). transkrip = sertakan transkrip lengkap sebagai lampiran. Butuh faster-whisper; rapat panjang diproses lama',
   '/berkas <nama> [.pdf] [di "folder"] [maks 20] [urut nama]  cari file lokal menurut NAMA (isi tidak dibaca; bawaan: Documents, Downloads, Desktop, Pictures, Videos, Music; lokasi terlarang dilewati). Hasil: Tampilkan, Lampirkan (lalu /gabung), Salin path, dan tombol langsung menurut jenis file: Rangkum (dokumen / teks), Notulen (audio / video), Kompres dan Ke gambar (PDF), Ke PDF dan Kecilkan (gambar). Bukan /cari: itu Google',
   '/vv tidur|bangun  tidurkan / bangunkan VOICEVOX sekarang (hemat RAM); /vv pantau nyala|mati = titik kuning + tawaran saat RAM >= 90%',
@@ -6514,7 +6566,7 @@ const HELP = [
   '/funfact topik <topik>  fakta dibuat model sesuai topik (game, luar angkasa, ...); /funfact bawaan = hanya daftar bawaan; /funfact model = kembali ke buatan model',
   '/kana [hira|kata|campur] [lengkap] [kombinasi]  kuis kana lokal: Iris menampilkan satu huruf, kamu ketik romaji-nya (10 soal per ronde; ? = lihat jawaban; /kana stop = selesai; lengkap = ikut dakuten; kombinasi = ikut きゃ, しゅ, ちょ dst.)',
   '/kartu [mulai [jumlah]|daftar|hapus <nomor>|betul|salah|stop|dari [jumlah]]  latihan dari kartu yang kamu simpan lewat hasil /terjemah (tombol "Simpan ke kartu"); /kartu dari = lampirkan SATU file subtitle atau teks (.srt .vtt .ass .txt .md .csv) lalu ketik itu, model memilih frasa untuk kamu centang: Iris menampilkan teks asli, kamu ketik artinya; jadwal ulang berkotak (1, 3, 7, 16, 35 hari), salah muncul lagi 10 menit kemudian; hasil /ocr bisa dijadikan kartu istilah-definisi (tombol "📇 Kartu" atau /ocr kartu)',
-  '/tekateki [id|jp|campur]  main teka-teki (なぞなぞ): Iris memberi teka-teki, ketik jawabanmu; /petunjuk, /menyerah, /tekateki lewati|skor|stop',
+  '/tekateki [id|jp|campur]  main teka-teki (なぞなぞ): Iris memberi teka-teki, ketik jawabanmu; /petunjuk, /menyerah, /tekateki lewati|skor|stop; /tekateki harian = satu teka-teki sehari (sama sepanjang hari, bonus +2 poin, beruntun hari)',
   '/belajar [topik]  latihan Jepang: Iris mengucapkan satu kalimat, kamu menebak artinya',
   '/mode [santai|guru|serius]  gaya bicara Iris (bawaan santai; guru = sabar dan menjelaskan, serius = tanpa godaan dan singkat); berlaku mulai pesan berikutnya, tanpa argumen = lihat yang aktif',
   '/mood [reset|mati|nyala]  lihat suasana hati Iris (bertahan antarhari)',
@@ -6734,9 +6786,9 @@ function slashCmd(text) {
   pendingChoice = null;   // perintah baru membatalkan pilihan yang menunggu (daftar baru akan memasangnya lagi)
   switch (cmd) {
     case 'timer': {
-      const n = parseFloat(arg);
+      const n = parseFloat(String(arg).replace(',', '.'));   // "/timer 1,5" dulu terbaca 1
       if (!n) { addStamp(logAdd('err', 'Format: /timer 10 [nama]')); return true; }
-      startTimer(n, arg.replace(/^[\d.,]+\s*(menit|mnt|m)?\s*/i, '')); return true;
+      startTimer(n, arg.replace(/^[\d.,]+\s*(?:menit|mnt|m)?\b\s*/i, '')); return true;
     }
     case 'pomodoro': case 'pomo': startTimer(25, 'Fokus', 'work'); return true;
     case 'statistik': case 'stat': case 'stats': {
@@ -6744,6 +6796,11 @@ function slashCmd(text) {
       if (/^(reset|hapus)$/i.test(arg)) {
         try { localStorage.removeItem(FOCUS_KEY); } catch { /* abaikan */ }
         logAdd('task', 'Catatan fokus dihapus.'); return true;
+      }
+      if (/^(llm|pakai|pemakaian|usage)(\s|$)/i.test(arg)) {   // v240: pemakaian model bahasa dari server
+        if (!ws || ws.readyState !== WebSocket.OPEN) { logAdd('task', 'Belum tersambung ke server, pemakaian belum bisa dibaca.'); return true; }
+        const w = String(arg).trim().split(/\s+/)[1] || '';
+        send({ type: 'usage', days: /^(hari|today)$/i.test(w) ? 1 : /^(bulan|month)$/i.test(w) ? 30 : 7 }); return true;
       }
       if (/^(minggu|mingguan|week|weekly)$/i.test(arg)) { logAdd('task', focusWeekReport()); return true; }
       logAdd('task', focusReport()); return true;
@@ -6969,6 +7026,7 @@ function slashCmd(text) {
     case 'ubah': case 'convert': docCmd('ubah', arg); return true;
     case 'konversi': case 'format': konversiCmd(arg); return true;
     case 'ocr': ocrCmd(arg); return true;   // v147
+    case 'transkrip': case 'transcribe': case 'stt': transkripCmd(arg); return true;   // /transkrip: audio / video jadi teks
     case 'notulen': case 'minutes': notulenCmd(arg); return true;   // v151
     case 'surat': case 'letter': suratCmd(arg); return true;   // v153
     case 'berkas': case 'file': case 'files': berkasCmd(arg); return true;   // v152
@@ -7144,7 +7202,7 @@ function logExportCard(p) {
    tanpa keduanya = gambar di clipboard. Server (iris_docs.py) membuat berkasnya; main.js menyimpannya ke Downloads. Lampiran gambar maksimal 4;
    untuk lebih banyak, beri path folder. */
 let docPending = null, docTimer = 0;
-const DOC_CMD_RE = /^\/(pdf|docx|word|gabung|merge|ocr|notulen|minutes|surat|pisah|split|rotasi|rotate|kompres|compress|pdf2img|kecilkan|resize|ubah|convert|konversi|format)(\s|$)/i;   // v147: /ocr ikut memakai lampiran gambar sebagai sumbernya
+const DOC_CMD_RE = /^\/(pdf|docx|word|gabung|merge|ocr|notulen|minutes|transkrip|transcribe|surat|pisah|split|rotasi|rotate|kompres|compress|pdf2img|kecilkan|resize|ubah|convert|konversi|format)(\s|$)/i;   // v147: /ocr ikut memakai lampiran gambar sebagai sumbernya
 const DOC_LABEL = { konversi: 'Hasil konversi', pdf: 'PDF', docx: 'Word', gabung: 'PDF gabungan', ocr: 'Word hasil OCR', pisah: 'PDF hasil pisah', rotasi: 'PDF hasil putar', kompres: 'PDF hasil kompres', pdf2img: 'Gambar dari PDF', kecilkan: 'Gambar yang dikecilkan', ubah: 'Gambar hasil ubah', notulen: 'Notulen', surat: 'Surat' };
 const PDF_TOOLS = ['pisah', 'rotasi', 'kompres', 'pdf2img'];
 const IMG_TOOLS = ['kecilkan', 'ubah'];   // v150: alat gambar (sumber seperti /pdf: lampiran, path, folder, clipboard)   // v149: alat PDF kecil (satu PDF masuk, satu berkas keluar)
@@ -7428,7 +7486,7 @@ function logDocCard(label, p, m) {
   addStamp(d); logBody.appendChild(d); logScroll();
 }
 async function onMakeDoc(m) {
-  notulenBusy = false;
+  notulenBusy = false; transkripBusy = false;
   if (docTimer) { clearTimeout(docTimer); docTimer = 0; }
   if (docPending) { docPending.remove(); docPending = null; }
   openChat();
@@ -7580,6 +7638,116 @@ async function notulenCmd(arg) {
     addStamp(logAdd('err', 'Pembuatan notulen terlalu lama (lebih dari 60 menit). Cek terminal server.'));
   }, 3600000);
   send({ type: 'notulen', items, title: o.title || undefined, date: o.date || undefined, peserta: o.peserta.length ? o.peserta : undefined, transcript: o.transcript || undefined, name: o.name || undefined });
+}
+/* ---- /transkrip (by: KangJiho): audio / video jadi teks ----
+   /transkrip [id|en|ja|auto] [waktu] [akurat] [ringkas] [nama "x"] ["rekaman.mp3" ...]
+   Sumber: audio / video yang dilampirkan (klip, seret) atau path dalam tanda kutip. Server (handle_transkrip): Whisper lokal, progres persen di pil status.
+   akurat = model lebih besar (lebih teliti, lebih lambat); ringkas = ringkasan + poin penting + kata kunci lewat model. Hasil: Salin, .txt .srt .vtt, Word.
+   Transkrip tersimpan sebagai konteks: setelahnya bisa langsung tanya ("apa keputusannya?"). */
+let transkripBusy = false, transkripTimed = false;
+const TRANSKRIP_EXT_RE = /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|wma|mp4|mkv|webm|mov|avi|m4v|wmv|flv|mpg|mpeg|3gp)$/i;
+function transkripParse(arg) {
+  const o = { lang: '', timed: false, akurat: false, ringkas: false, name: '', paths: [], bad: '' };
+  let want = '';
+  for (const t of tokenizeArgs(arg)) {
+    if (want) { o[want] = t.v.slice(0, 120); want = ''; continue; }
+    const w = t.v.toLowerCase();
+    if (!t.q && /^[A-Za-z]:[\\/]/.test(t.v)) { o.paths.push(t.v); continue; }
+    if (!t.q && ['id', 'en', 'ja', 'auto'].includes(w)) { o.lang = w; continue; }
+    if (!t.q && (w === 'waktu' || w === 'cap')) { o.timed = true; continue; }
+    if (!t.q && (w === 'akurat' || w === 'teliti')) { o.akurat = true; continue; }
+    if (!t.q && (w === 'ringkas' || w === 'rangkum')) { o.ringkas = true; continue; }
+    if (!t.q && w === 'nama') { want = 'name'; continue; }
+    if (t.q) { o.paths.push(t.v); continue; }
+    o.bad = t.v.slice(0, 40); break;
+  }
+  if (want && !o.bad) o.bad = want;
+  return o;
+}
+async function transkripCmd(arg) {
+  if (docBusy()) return;
+  if (!requireWs()) return;
+  const o = transkripParse(arg);
+  if (docBad(o)) return;
+  const items = [];
+  for (const a of attachments) {
+    if (a.file && a.file.path && TRANSKRIP_EXT_RE.test(a.file.name)) items.push({ path: a.file.path, name: a.file.name });
+  }
+  for (const p of o.paths) items.push({ path: p });
+  openChat();
+  if (!items.length) {
+    addStamp(logAdd('iris', 'Lampirkan audio / videonya dulu (seret file ke Iris), lalu ketik /transkrip. Atau beri path: /transkrip "D:\\rekaman\\kuliah.mp3" id waktu ringkas. Bahasa: id, en, ja, auto (bawaan: deteksi otomatis). Tambah "akurat" untuk model lebih teliti.'));
+    return;
+  }
+  if (items.length > 3) { addStamp(logAdd('iris', '/transkrip menerima paling banyak 3 file sekali jalan (kamu memberi ' + items.length + ').')); return; }
+  attachments = attachments.filter((a) => !(a.file && a.file.path && TRANSKRIP_EXT_RE.test(a.file.name))); renderAttach();
+  transkripBusy = true; transkripTimed = o.timed;
+  docPending = logAdd('iris', 'Mentranskrip ' + items.length + ' file' + (o.akurat ? ' (mode akurat)' : '') + '… progresnya tampil di pil status; file panjang butuh waktu, tombol berhenti membatalkan.');
+  docTimer = setTimeout(() => {
+    docTimer = 0;
+    if (!docPending) return;
+    docPending.remove(); docPending = null; transkripBusy = false;
+    addStamp(logAdd('err', 'Transkrip terlalu lama (lebih dari 60 menit). Cek terminal server.'));
+  }, 3600000);
+  send({ type: 'transkrip', items, lang: o.lang || undefined, akurat: o.akurat || undefined, ringkas: o.ringkas || undefined, name: o.name || undefined });
+}
+function _b64Utf8(str) {   // teks -> base64 UTF-8 (btoa langsung gagal untuk huruf non-Latin)
+  const u8 = new TextEncoder().encode(str); let bin = '';
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function onTranskrip(m) {
+  transkripBusy = false;
+  if (docTimer) { clearTimeout(docTimer); docTimer = 0; }
+  if (docPending) { docPending.remove(); docPending = null; }
+  openChat();
+  if (!m || !m.ok || !Array.isArray(m.items) || !m.items.length) { addStamp(logAdd('err', (m && m.message) || 'Transkrip gagal.')); return; }
+  const timed = transkripTimed; transkripTimed = false;
+  for (const it of m.items) {
+    const text = String((timed ? it.timed : it.text) || '');
+    const base = String(m.name || String(it.name || 'Transkrip').replace(/\.[^.]+$/, '') || 'Transkrip').slice(0, 60);
+    const { d, cap } = taskCardShell();
+    const t = document.createElement('span');
+    t.textContent = 'Transkrip: ' + String(it.name || '').slice(0, 50) + ' (' + String(it.info || '') + ', ' + (it.kata || 0) + ' kata)';
+    const bc = document.createElement('button'); bc.className = 'pill'; bc.textContent = 'Salin';
+    bc.addEventListener('click', () => copyText(text, bc));
+    cap.append(t, bc);
+    const save = (label, ext, b64) => {
+      const b = document.createElement('button'); b.className = 'pill'; b.textContent = label;
+      b.addEventListener('click', async () => {
+        try {
+          if (!window.companion || typeof window.companion.saveFile !== 'function') throw new Error('main.js / preload.js lama tanpa saveFile');
+          const r = await window.companion.saveFile(base, ext, b64());
+          if (!r || !r.ok) throw new Error((r && r.error) || 'gagal menyimpan');
+          b.textContent = 'Tersimpan ✓'; b.disabled = true;
+          addStamp(logAdd('iris', 'Tersimpan: ' + r.path));
+        } catch (e) { addStamp(logAdd('err', 'Gagal menyimpan: ' + String((e && e.message) || e))); }
+      });
+      cap.appendChild(b);
+    };
+    save('.txt', '.txt', () => _b64Utf8(text));
+    if (it.srt) save('.srt', '.srt', () => _b64Utf8(String(it.srt)));
+    if (it.vtt) save('.vtt', '.vtt', () => _b64Utf8(String(it.vtt)));
+    if (it.docx) save('Word', '.docx', () => String(it.docx));
+    d.appendChild(cap);
+    if (it.ringkasan) {
+      const rs = document.createElement('div');
+      rs.style.whiteSpace = 'pre-wrap'; rs.style.marginBottom = '6px';
+      rs.textContent = String(it.ringkasan).slice(0, 3000);   // textContent: keluaran model tidak pernah jadi HTML
+      const rb = document.createElement('button'); rb.className = 'pill'; rb.textContent = 'Salin ringkasan';
+      rb.addEventListener('click', () => copyText(String(it.ringkasan), rb));
+      d.append(rs, rb);
+    }
+    const body = document.createElement('div');
+    body.style.whiteSpace = 'pre-wrap';
+    const SHOW = 6000;
+    body.textContent = text.length > SHOW ? text.slice(0, SHOW) + '\n… (tampilan dipotong; Salin / Simpan untuk teks lengkap)' : text;   // textContent: hasil Whisper tidak pernah jadi HTML
+    d.appendChild(body);
+    addStamp(d); logBody.appendChild(d); logScroll();
+  }
+  const notes = Array.isArray(m.skipped) ? m.skipped.slice() : [];
+  notes.push('Transkrip ini sekarang jadi konteks chat: tanya saja, mis. "apa kesimpulannya?"');
+  addStamp(logAdd('iris', 'Catatan: ' + notes.join('; ')));
 }
 /* ---- v153 (by: KangJiho): /surat  surat resmi dari isian jadi Word ----
    /surat <jenis> kepada "x" isi "paragraf 1 | paragraf 2" [perihal|nomor|tanggal|kota|instansi|alamat|lampiran|tempat|pembuka|rincian|tutup|jabatan|ttd|tembusan|berkas "x"]
@@ -8356,7 +8524,7 @@ function fpsShow() {
     const t = Math.round(s.fps) + ' fps';
     if (t !== fpsPillTxt) { fpsPillTxt = t; fpsSeg.textContent = t; }
     fpsSeg.dataset.k = s.fps >= s.cap * 0.85 ? 'ok' : s.fps >= s.cap * 0.6 ? 'warn' : 'down';
-    fpsSeg.title = s.ms.toFixed(1) + ' ms per frame, maks ' + s.cap + (s.slow ? (asleep ? ' (tidur)' : ' (mode fokus)') : ' (' + (qMode === 'auto' ? 'auto ' : '') + Q_LEVELS[qLevel].name + ')') + '. /fps mati untuk menyembunyikan.';
+    fpsSeg.title = s.ms.toFixed(1) + ' ms per frame, maks ' + s.cap + (s.slow ? (asleep ? ' (tidur)' : quiet ? ' (mode fokus)' : ' (mengintip)') : ' (' + (qMode === 'auto' ? 'auto ' : '') + Q_LEVELS[qLevel].name + ')') + '. /fps mati untuk menyembunyikan.';
   }
   if (!sysHud.classList.contains('open')) return;
   const lbl = s.slow ? (asleep ? 'tidur' : 'fokus') : ((qMode === 'auto' ? 'auto ' : '') + Q_LEVELS[qLevel].name);

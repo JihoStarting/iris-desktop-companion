@@ -58,7 +58,12 @@ async function pageCount(frames) {
   g.drawImage(mid.img, 0, 0); g.lineWidth = 2;
   const n = {};
   for (const d of mid.list) { const [name, col] = DETC.CLS[d.c]; n[name] = (n[name] || 0) + 1; g.strokeStyle = col; g.strokeRect(d.x1, d.y1, d.x2 - d.x1, d.y2 - d.y1); }
-  return { total: mid.list.length, n, img: c.toDataURL('image/jpeg', 0.75) };
+  // terang rata-rata (0-255) dari versi kecil foto: di bawah 55 hitungan kendaraan sering terlalu rendah
+  const k = document.createElement('canvas'); k.width = 32; k.height = 18; const kg = k.getContext('2d', { willReadFrequently: true });
+  kg.drawImage(mid.img, 0, 0, 32, 18);
+  const px = kg.getImageData(0, 0, 32, 18).data;
+  let lum = 0; for (let i = 0; i < px.length; i += 4) lum += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+  return { total: mid.list.length, n, gelap: lum / (px.length / 4) < 55, img: c.toDataURL('image/jpeg', 0.75) };
 }
 
 // berkas yang dibutuhkan, urutan model sama dengan jendela CCTV
@@ -1266,7 +1271,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     if (!words.some((w) => w.length >= 3)) return null;
     const list = cfg.cams.concat(tmp).map((c) => ({ url: c.url, ref: c.ref, name: c.label || c.name, key: flat(c.name + (c.label || '') + (c.city || '')), own: 0 }))
       .concat(catAll().map((c) => ({ url: c.url, ref: c.ref, name: c.name, key: flat(c.name + (c.area || '') + (c.city || '')), own: 1 })));
-    const hit = list.filter((c) => words.every((w) => c.key.includes(w))).sort((a, b) => a.own - b.own || a.key.length - b.key.length);
+    const hit = list.filter((c) => words.every((w) => c.key.includes(w) || c.key.includes(flat(core.norm(w))))).sort((a, b) => a.own - b.own || a.key.length - b.key.length);
     return hit[0] || null;
   }
   // ambil sampai 3 bingkai (jarak 1 detik) tanpa membuka jendela
@@ -1283,6 +1288,20 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
       p.on('exit', end);
     });
   }
+  // riwayat hitungan per kamera (lokal): banding dengan jam yang sama (±1 jam) dari pengecekan sebelumnya
+  function bandingBiasa(nama, total) {
+    const file = path.join(app.getPath('userData'), 'cctv-lalin.json');
+    let h = {};
+    try { h = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch { /* belum ada */ }
+    const now = Date.now(), jam = new Date(now).getHours();
+    const lama = Array.isArray(h[nama]) ? h[nama] : [];
+    const sama = lama.filter((e) => { const d = Math.abs(new Date(e.t).getHours() - jam); return now - e.t > 1800000 && Math.min(d, 24 - d) <= 1; }).map((e) => e.n).sort((a, b) => a - b);
+    h[nama] = lama.concat({ t: now, n: total }).slice(-200);
+    try { writeAtomic(file, JSON.stringify(h)); } catch { /* abaikan */ }
+    if (sama.length < 3) return '';   // data belum cukup untuk dibandingkan
+    const med = sama[sama.length >> 1], beda = total - med, batas = Math.max(3, med * 0.3);
+    return ' ' + (beda > batas ? 'Lebih ramai' : (beda < -batas ? 'Lebih sepi' : 'Kurang lebih sama')) + ' dibanding biasanya di jam segini (' + med + ' kendaraan, dari ' + sama.length + ' pengecekan).';
+  }
   async function cekRamai(q) {
     const cam = findPlace(q);
     if (!cam) return { ok: false, none: true, msg: 'Tidak ada kamera yang cocok dengan "' + q.slice(0, 40) + '". Buka dulu kotanya: /cctv kota <nama kota>' };
@@ -1291,7 +1310,8 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
       const level = r.total <= 5 ? 'lengang' : (r.total <= 15 ? 'sedang' : 'ramai');
       const rinci = Object.entries(r.n).map(([k, v]) => v + ' ' + k.toLowerCase()).join(', ');
       const jam = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-      return { ok: true, img: r.img, msg: cam.name + ' (' + jam + '): ' + level + ', sekitar ' + r.total + ' kendaraan' + (rinci ? ' (' + rinci + ')' : '') + '. Ini perkiraan dari foto, bukan ukuran kecepatan.' };
+      const catatan = r.gelap ? ' Gambarnya gelap, jadi hitungan bisa jauh di bawah aslinya.' : bandingBiasa(cam.name, r.total);
+      return { ok: true, img: r.img, msg: cam.name + ' (' + jam + '): ' + level + ', sekitar ' + r.total + ' kendaraan' + (rinci ? ' (' + rinci + ')' : '') + '. Ini perkiraan dari foto, bukan ukuran kecepatan.' + catatan };
     } catch (e) { return { ok: false, msg: 'Gagal mengecek ' + cam.name + ': ' + core.maskUrl(String((e && e.message) || e)).slice(0, 160) }; }
   }
   async function handle(line) {

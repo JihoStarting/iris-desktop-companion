@@ -36,11 +36,11 @@ function parseCamUrl(raw) {
   return { ok: true, url: s };
 }
 
-// "rtsp://admin:rahasia@10.0.0.5/x" -> "rtsp://admin:***@10.0.0.5/x"; juga "?password=..." / "&pwd=..." di query
+// "rtsp://admin:rahasia@10.0.0.5/x" -> "rtsp://admin:***@10.0.0.5/x"; juga "?password=..." / "&pwd=..." / "&access_token=..." di query
 function maskUrl(s) {
   return String(s == null ? '' : s)
     .replace(/(\/\/)([^\/@\s:]+):([^\/\s]*)@/g, '$1$2:***@')   // serakah sampai @ terakhir: sandi yang berisi @ ikut tersamar
-    .replace(/([?&;](?:pass(?:word)?|pwd|pw|token|key)=)[^&\s]*/gi, '$1***');
+    .replace(/([?&;][\w.\-]*?(?:pass(?:word)?|pwd|pw|token|key|secret|sig(?:nature)?|auth)=)[^&\s]*/gi, '$1***');   // juga access_token, apikey, X-Amz-Signature, sig, auth (hasil cek-cctv-hasil.txt dikirim ke orang lain)
 }
 
 // slow = true: baca info stream lebih lama (dipakai setelah dua kali gagal, untuk kamera yang keyframe-nya jarang)
@@ -55,7 +55,9 @@ function buildArgs(url, quality, slow, ref) {
   else {   // portal publik sering menolak ffmpeg polos: sama-kan dengan browser (User-Agent, Referer, Origin), sambung ulang sendiri bila putus
     a.push('-user_agent', UA, '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '4', '-rw_timeout', '15000000');
     if (/\.m3u8(?:$|[?#])/i.test(url)) a.push('-allowed_extensions', 'ALL', '-live_start_index', '-3', '-re');   // -re = putar sesuai kecepatan asli (tanpa ini satu segmen habis sekejap lalu gambar diam); -3 = cadangan 2 segmen. Segmen HLS bernama .jpg / .css / tanpa ekstensi lazim di portal pemda
-    if (slow && /^https:/i.test(url)) a.push('-tls_verify', '0');   // percobaan ke-3: sertifikat pemda kedaluwarsa tidak menghalangi (hanya siaran publik)
+    // URL berisi sandi / token tetap diverifikasi, supaya kredensial tidak bisa disadap lewat perantara
+    const rahasia = /\/\/[^\/]*@|[?&;](?:pass(?:word)?|pwd|pw|token|key)=/i.test(url);
+    if (slow && !rahasia && /^https:/i.test(url)) a.push('-tls_verify', '0');   // percobaan ke-3: sertifikat pemda kedaluwarsa tidak menghalangi (hanya siaran publik)
     if (ref) { a.push('-referer', ref); try { a.push('-headers', 'Origin: ' + new URL(ref).origin + '\r\n'); } catch { /* abaikan */ } }
   }
   a.push('-i', url, '-an', '-sn', '-dn',

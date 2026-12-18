@@ -28,12 +28,12 @@ def _aman(nama, cadangan="berkas"):
     for b in re.split(r"[\\/]+", str(nama)):
         if re.fullmatch(r"[A-Za-z]:", b.strip()):   # huruf drive ("C:") dibuang, tetapi folder "c" biasa tetap
             continue
-        b = _KARAKTER_TERLARANG.sub("_", b).strip(" .")
+        b = _KARAKTER_TERLARANG.sub("_", b).strip(" .")[:100].strip(" .")   # potong dulu, strip lagi: potongan bisa berakhir titik / spasi
         if not b:
             continue
-        if b.split(".")[0].lower() in _NAMA_PERANGKAT:
+        if b.split(".")[0].strip().lower() in _NAMA_PERANGKAT:   # "con .txt" juga nama perangkat di Windows
             b = "_" + b
-        bagian.append(b[:100])
+        bagian.append(b)
     return "/".join(bagian[-8:]) or cadangan
 
 

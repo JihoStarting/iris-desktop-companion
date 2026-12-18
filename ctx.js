@@ -803,7 +803,29 @@ function railPlace() {
     if (popW && pop.classList.contains('open')) placePop();
   } catch { /* tata letak tidak boleh merusak overlay */ }
 }
-async function sidePoll() { try { const s = await api().winSide(); const n = s && s.left ? 'right' : 'left'; if (n !== side) { side = n; railPlace(); } } catch { /* abaikan */ } }
+// Posisi jendela dikirim app.js (refreshDock, tiap 1 detik).
+function onSide(e) { const n = e.detail ? 'right' : 'left'; if (n !== side) { side = n; railPlace(); } }
+
+// Pemeriksaan berkala: hanya MEMBACA keadaan; tata letak dihitung ulang kalau ada yang berubah (paksa tiap ~5 detik sebagai jaring pengaman).
+let railSig = '', railSkip = 0;
+function railState() {
+  const box = (el) => { if (!el) return '-'; const b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round).join(','); };
+  const open = (id, cls) => { const el = A.gid(id); return el && el.classList.contains(cls) ? box(el) : '-'; };
+  const menu = A.gid('menu'), pal = A.gid('palette');
+  return [window.innerWidth, window.innerHeight, side, popW, document.documentElement.style.getPropertyValue('--webx'), box(A.gid('char')),
+    rail.className, rail.style.left, rail.style.top, rail.offsetWidth, rail.scrollHeight,
+    open('menu', 'open'), menu && menu.classList.contains('mind') && menu.classList.contains('open') ? Array.from(menu.querySelectorAll('.mi, .tlgrp'), box).join(';') : '-',
+    POP_IDS.map((id) => open(id, 'open')).join(';'), pal && pal.classList.contains('open') ? box(A.gid('palBox')) : '-',
+    open('sysHud', 'open'), open('bubble', 'show'), chatBoxes().map((b) => [b.left, b.top, b.right, b.bottom].map(Math.round).join(',')).join(';'),
+    popW && pop.classList.contains('open') ? box(pop) : '-'].join('|');
+}
+function railTick() {
+  if (!rail || document.hidden) return;
+  try {
+    if (railState() === railSig && ++railSkip < 10) return;
+    railSkip = 0; railPlace(); railSig = railState();
+  } catch { railPlace(); }
+}
 
 // ---------- kartu detail ----------
 const head = (title, sub, w) => '<div class="cxh"><b>' + title + '</b><span>' + sub + '</span>' + (w ? '<button class="cxx cxgear' + (cfgOpen[w] ? ' on' : '') + '" data-act="ccfg" data-w="' + w + '" title="Pengaturan tampilan chip">⚙</button>' : '') + '<button class="cxx" data-act="close" title="Tutup">✕</button></div>';
@@ -1346,9 +1368,9 @@ export function init(a) {
       touch(); save(); localStorage.setItem('iris.todo.v160', JSON.stringify(old)); localStorage.removeItem('iris.todo');
     }
   } catch { /* abaikan: daftar lama tetap di tempatnya */ }
-  pruneOld(); applyProbe(); sidePoll(); railPlace(); tick(true);
+  pruneOld(); applyProbe(); window.addEventListener('iris-side', onSide); railPlace(); tick(true);
   setInterval(() => { tick(false); }, 5000);
-  setInterval(railPlace, 500);
+  setInterval(railTick, 500);
   try {   // v182: menu buka / tutup = kartu langsung menyesuaikan. v191: popover Timer / Baju / Pengaturan / Clipboard sama; membuka salah satunya juga menutup kartu detail (#cxPop) agar tidak bertumpuk
     const mo = new MutationObserver(() => {
       if (pop.classList.contains('open') && ['menu'].concat(POP_IDS).some((id) => { const n = A.gid(id); return n && n.classList.contains('open'); })) closePop();
@@ -1356,7 +1378,6 @@ export function init(a) {
     });
     for (const id of ['menu'].concat(POP_IDS)) { const n = A.gid(id); if (n) mo.observe(n, { attributes: true, attributeFilter: ['class'] }); }
   } catch { /* abaikan */ }
-  setInterval(sidePoll, 3000);
   setInterval(appTick, 5000);
   setInterval(engine, 15000);
   setInterval(() => refreshWx(false), 30 * 60000);

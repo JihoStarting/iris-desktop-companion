@@ -2,7 +2,7 @@
 //   node cctv-alat.js cek [kota]                 diagnosis portal, hasil di cek-cctv-hasil.txt
 //   node cctv-alat.js siapkan [nano|tiny|s]      unduh berkas deteksi kendaraan ke models/
 'use strict';
-const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+const fs = require('fs'), path = require('path'), { spawn } = require('child_process'), crypto = require('crypto');
 
 function cek() {
   const core = require('./cctv-core.js');
@@ -82,18 +82,26 @@ function siapkan() {
   if (!['nano', 'tiny', 's'].includes(size)) { console.error('Pilihan: nano, tiny, atau s'); process.exit(1); }
   const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.16.3/dist/';   // versi dikunci: nama berkas wasm berubah di versi baru
   const YOLOX = 'https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/';
-  const FILES = [['ort.min.js', ORT, 100e3], ['ort-wasm-simd.wasm', ORT, 1e6], ['yolox_' + size + '.onnx', YOLOX, 2e6]];
+  const FILES = [['ort.min.js', ORT], ['ort-wasm-simd.wasm', ORT], ['yolox_' + size + '.onnx', YOLOX]];
+  const SHA256 = {   // hash rilis resmi (onnxruntime-web 1.16.3, YOLOX 0.1.1rc0)
+    'ort.min.js': 'e258124c31c5e9fe29b6ce0873646785e520b8feb879b79f5c58ce98a5c96340',
+    'ort-wasm-simd.wasm': '8a9ceb098c19f181c72c3beb9e00e718d3a1de139d11eb3e3589c5b557cdd78f',
+    'yolox_nano.onnx': 'c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d',
+    'yolox_tiny.onnx': '427cc366d34e27ff7a03e2899b5e3671425c262ea2291f88bb942bc1cc70b0f7',
+    'yolox_s.onnx': 'c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063',
+  };
+  const cocok = (data, name) => crypto.createHash('sha256').update(data).digest('hex') === SHA256[name];
   const dir = path.join(__dirname, 'models');
   (async () => {
     fs.mkdirSync(dir, { recursive: true });
-    for (const [name, base, min] of FILES) {
+    for (const [name, base] of FILES) {
       const file = path.join(dir, name);
-      if (fs.existsSync(file) && fs.statSync(file).size >= min) { console.log('sudah ada  ' + name); continue; }
+      if (fs.existsSync(file) && cocok(fs.readFileSync(file), name)) { console.log('sudah ada  ' + name); continue; }
       console.log('mengunduh  ' + name + ' ...');
       const r = await fetch(base + name, { signal: AbortSignal.timeout(600000) });
       if (!r.ok) throw new Error(name + ': HTTP ' + r.status);
       const data = Buffer.from(await r.arrayBuffer());
-      if (data.length < min) throw new Error(name + ': unduhan terlalu kecil (' + data.length + ' byte)');
+      if (!cocok(data, name)) throw new Error(name + ': SHA-256 tidak cocok (unduhan rusak atau diganti), tidak disimpan');
       fs.writeFileSync(file + '.part', data); fs.renameSync(file + '.part', file);
       console.log('           ' + (data.length / 1048576).toFixed(1) + ' MB');
     }

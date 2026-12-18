@@ -27,6 +27,7 @@ overlay.
 from __future__ import annotations
 
 import atexit
+import hashlib
 import json
 import logging
 import os
@@ -38,6 +39,7 @@ import time
 import unicodedata
 import uuid
 from dataclasses import asdict, dataclass, replace
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -51,6 +53,7 @@ SALAH_SEBELUM_TAWAR = 3   # setelah sekian tebakan salah, Iris menawarkan petunj
 DINAMIS_MAKS = 200        # teka-teki buatan LLM yang disimpan (yang lama dibuang)
 ISI_ULANG_SISA = 2        # bila yang belum pernah muncul tinggal sekian, mulai membuat baru di latar
 HINDARI_MAKS = 20         # pertanyaan terbaru yang dikirim ke LLM supaya tidak dibuat ulang
+HARIAN_BONUS = 2          # poin tambahan bila tantangan harian dijawab benar
 PERCOBAAN_BUAT = 2        # berapa kali LLM dicoba per permintaan sebelum menyerah
 
 PERINTAH_UTAMA = {"/tekateki", "/riddle", "/nazonazo"}
@@ -70,6 +73,7 @@ _SUB = {
     "lewati": "lewati", "skip": "lewati",
     "stop": "stop", "selesai": "stop", "keluar": "stop",
     "skor": "skor", "statistik": "skor", "stat": "skor",
+    "harian": "harian", "daily": "harian", "hariini": "harian",
 }
 _MODE = {
     "": "campur", "campur": "campur", "acak": "campur",
@@ -145,6 +149,8 @@ class Ronde:
     petunjuk_dipakai: int = 0
     salah: int = 0
     aktivitas: float = 0.0
+    harian: bool = False   # v240: ronde ini tantangan harian
+    hari: str = ""         # tanggal (YYYY-MM-DD) saat tantangan harian dimulai
 
 
 # ----------------------------------------------------------------------
@@ -470,11 +476,32 @@ def _thread_latar(fn: Callable[[], None]) -> None:
 # ----------------------------------------------------------------------
 # Game
 # ----------------------------------------------------------------------
+_BAHASA_STAT = ("id", "ja")
+_KUNCI_PB = ("benar", "menyerah", "lewati", "salah", "poin")
+_NAMA_BAHASA = {"id": "Indonesia", "ja": "Jepang"}
+
+
+def _pb_awal() -> dict:
+    """Statistik per bahasa teka-teki: {"id": {"benar": 0, ...}, "ja": {...}}."""
+    return {b: {k: 0 for k in _KUNCI_PB} for b in _BAHASA_STAT}
+
+
+_TGL_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _harian_awal() -> dict:
+    """tanggal/id = tantangan terakhir yang dimulai; hasil = '' (belum selesai) | 'benar' | 'menyerah';
+    streak/terbaik = hari berturut-turut dijawab benar; terakhir = tanggal terakhir dijawab benar; total = jumlah hari benar; petunjuk = yang terpakai hari itu."""
+    return {"tanggal": "", "id": "", "hasil": "", "streak": 0, "terbaik": 0, "terakhir": "", "total": 0, "petunjuk": 0}
+
+
 def _stat_awal() -> dict:
     return {
         "benar": 0, "menyerah": 0, "lewati": 0, "poin": 0,
         "streak": 0, "streak_terbaik": 0, "riwayat": [],
         "dimainkan": [],   # v102: SEMUA id yang pernah muncul (riwayat hanya jendela anti-ulang 30 id)
+        "harian": _harian_awal(),   # v240: tantangan harian
+        "per_bahasa": _pb_awal(),   # rincian per bahasa; dihitung sejak pencatatan ini ada, jadi bisa lebih kecil dari total lama
     }
 
 
@@ -559,7 +586,7 @@ class GameTekaTeki:
                 return [Balasan(
                     "Pakai: /tekateki [id|jp|campur], /tekateki petunjuk, "
                     "/tekateki menyerah (atau /nyerah), /tekateki lewati, /tekateki stop, "
-                    "/tekateki skor",
+                    "/tekateki skor, /tekateki harian",
                     emosi="bingung", klip="miring")]
             if cmd in PERINTAH_PINTAS and self.aktif:
                 return self._sub(PERINTAH_PINTAS[cmd])
@@ -586,6 +613,7 @@ class GameTekaTeki:
             "lewati": self.lewati,
             "stop": self.stop,
             "skor": self.skor,
+            "harian": self.harian,
         }[nama]()
 
     # --- aksi ----------------------------------------------------------
@@ -729,6 +757,7 @@ class GameTekaTeki:
             return self._benar()
 
         r.salah += 1
+        self._hitung(r.teka.bahasa, "salah")
         teks = _KOMENTAR_SALAH[(r.salah - 1) % len(_KOMENTAR_SALAH)]
         sisa = min(len(r.teka.petunjuk), MAKS_PETUNJUK) - r.petunjuk_dipakai
         if r.salah % SALAH_SEBELUM_TAWAR == 0 and sisa > 0:
@@ -740,18 +769,25 @@ class GameTekaTeki:
     def _benar(self) -> list[Balasan]:
         r = self.aktif
         poin = max(1, POIN_DASAR - r.petunjuk_dipakai)
+        bonus = HARIAN_BONUS if r.harian else 0
+        poin += bonus
         s = self.stat
         s["benar"] += 1
         s["poin"] += poin
+        self._hitung(r.teka.bahasa, "benar")
+        self._hitung(r.teka.bahasa, "poin", poin)
         s["streak"] += 1
         s["streak_terbaik"] = max(s["streak_terbaik"], s["streak"])
         teka = r.teka
         tanpa_petunjuk = r.petunjuk_dipakai == 0
         self.aktif = None
+        info_harian = self._selesai_harian(r, "benar") if r.harian else ""
         self._simpan()
 
         teks = (f"Benar! Jawabannya {teka.jawaban[0]}. "
                 f"+{poin} poin (beruntun: {s['streak']})")
+        if info_harian:
+            teks += f"\n{info_harian} (bonus harian +{bonus})"
         if teka.penjelasan:
             teks += f"\n{teka.penjelasan}"
         return [Balasan(teks, emosi="senang",
@@ -773,6 +809,9 @@ class GameTekaTeki:
                             emosi="menggoda", klip="miring")]
         teks = f"Petunjuk {r.petunjuk_dipakai + 1}/{total}: {r.teka.petunjuk[r.petunjuk_dipakai]}"
         r.petunjuk_dipakai += 1
+        if r.harian and self.stat["harian"]["tanggal"] == r.hari:
+            self.stat["harian"]["petunjuk"] = r.petunjuk_dipakai
+            self._simpan()
         poin = max(1, POIN_DASAR - r.petunjuk_dipakai)
         teks += f"\n(Kalau benar sekarang: {poin} poin)"
         return [Balasan(teks, emosi="berpikir", klip="dagu",
@@ -786,10 +825,14 @@ class GameTekaTeki:
         self.aktif = None
         self.stat["streak"] = 0
         self.stat["menyerah"] += 1
+        self._hitung(teka.bahasa, "menyerah")
+        info_harian = self._selesai_harian(r, "menyerah") if r.harian else ""
         self._simpan()
         teks = f"Yah, menyerah ya~ Jawabannya: {teka.jawaban[0]}."
         if teka.penjelasan:
             teks += f"\n{teka.penjelasan}"
+        if info_harian:
+            teks += f"\n{info_harian}"
         return [Balasan(teks, emosi="menggoda", klip="dagu",
                         ucapkan=_jp("menyerah"), bahasa="ja")]
 
@@ -797,20 +840,103 @@ class GameTekaTeki:
         r = self.aktif
         if r is None:
             return [Balasan("Tidak ada teka-teki yang sedang jalan.", emosi="netral")]
+        if r.harian:
+            return [Balasan("Tantangan harian tidak bisa dilewati. Jawab, minta /petunjuk, /menyerah, "
+                            "atau /tekateki stop (lanjutkan nanti dengan /tekateki harian).",
+                            emosi="menggoda", klip="miring")]
         lama, mode = r.teka, r.mode
         self.aktif = None
         self.stat["lewati"] += 1
+        self._hitung(lama.bahasa, "lewati")
         return self.mulai(mode, awalan=f"Dilewati, jawabannya tadi {lama.jawaban[0]}. ")
 
     def stop(self) -> list[Balasan]:
         r = self.aktif
         if r is None:
             return [Balasan("Tidak ada teka-teki yang sedang jalan.", emosi="netral")]
+        if r.harian:   # bisa dilanjutkan hari ini, jadi jawabannya jangan dibuka
+            self.aktif = None
+            return [Balasan("Oke, istirahat dulu. Tantangan harianmu belum selesai; lanjutkan kapan saja hari ini "
+                            "dengan /tekateki harian.", emosi="senang", klip="angguk",
+                            ucapkan=_jp("stop"), bahasa="ja")]
         jawaban = r.teka.jawaban[0]
         self.aktif = None
         return [Balasan(f"Oke, selesai dulu. Jawaban yang tadi: {jawaban}.",
                         emosi="senang", klip="angguk",
                         ucapkan=_jp("stop"), bahasa="ja")]
+
+    # --- tantangan harian (v240) ------------------------------------------
+    def _hari(self) -> str:
+        return date.fromtimestamp(self.sekarang()).isoformat()
+
+    def _streak_harian(self) -> int:
+        """Beruntun hari yang masih hidup: terakhir dijawab benar hari ini atau kemarin, dan hari ini tidak menyerah."""
+        h = self.stat["harian"]
+        hari = self._hari()
+        if h["tanggal"] == hari and h["hasil"] == "menyerah":
+            return 0
+        kemarin = (date.fromisoformat(hari) - timedelta(days=1)).isoformat()
+        return h["streak"] if h["terakhir"] in (hari, kemarin) else 0
+
+    def _pilih_harian(self, hari: str) -> Teka:
+        """Satu teka-teki per tanggal, sama sepanjang hari. Sekali dipilih, id-nya disimpan, jadi bank yang bertambah
+        di tengah hari tidak mengganti tantangan."""
+        h = self.stat["harian"]
+        if h["tanggal"] == hari:
+            ada = next((t for t in self.bank if t.id == h["id"]), None)
+            if ada is not None:
+                return ada
+        pool = sorted(self.bank, key=lambda t: t.id)
+        return pool[int(hashlib.sha256(hari.encode("utf-8")).hexdigest(), 16) % len(pool)]
+
+    def _selesai_harian(self, r: Ronde, hasil: str) -> str:
+        """Catat hasil tantangan harian (sekali per hari). Mengembalikan kalimat untuk bubble, atau '' bila tidak dihitung."""
+        h = self.stat["harian"]
+        if h["tanggal"] != r.hari or h["hasil"]:
+            return ""   # tidak cocok atau sudah tercatat: jangan dihitung dua kali
+        sebelum = self._streak_harian()
+        h["hasil"] = hasil
+        h["petunjuk"] = r.petunjuk_dipakai
+        if hasil == "benar":
+            kemarin = (date.fromisoformat(r.hari) - timedelta(days=1)).isoformat()
+            h["streak"] = h["streak"] + 1 if h["terakhir"] == kemarin else 1
+            h["terbaik"] = max(h["terbaik"], h["streak"])
+            h["terakhir"] = r.hari
+            h["total"] += 1
+            return f"Tantangan harian selesai! Beruntun harian: {h['streak']} hari (terbaik {h['terbaik']})."
+        return ("Tantangan harian selesai tanpa jawaban benar"
+                + (f"; beruntun {sebelum} hari berhenti" if sebelum else "") + ". Besok ada yang baru!")
+
+    def harian(self) -> list[Balasan]:
+        """/tekateki harian: satu teka-teki per hari (sama sepanjang hari), satu kali selesai, beruntun hari, bonus poin."""
+        if not self.bank:
+            return [Balasan("Bank teka-teki kosong atau gagal dibaca, jadi aku belum bisa main.", emosi="sedih")]
+        with self._kunci:
+            hari = self._hari()
+            h = self.stat["harian"]
+            if h["tanggal"] == hari and h["hasil"]:
+                teks = "Tantangan harian hari ini sudah selesai (%s)." % ("dijawab benar" if h["hasil"] == "benar" else "menyerah")
+                hidup = self._streak_harian()
+                if hidup:
+                    teks += f" Beruntun harian: {hidup} hari."
+                teks += " Besok ada tantangan baru!"
+                return [Balasan(teks, emosi="senang", klip="angguk", ucapkan=_jp("skor"), bahasa="ja")]
+            teka = self._pilih_harian(hari)
+            if h["tanggal"] != hari or h["id"] != teka.id:
+                h.update(tanggal=hari, id=teka.id, hasil="", petunjuk=0)
+            r = self.aktif
+            awalan = ""
+            if r is not None and r.harian and r.hari == hari:
+                r.aktivitas = self.sekarang()   # sudah berjalan: tampilkan lagi tanpa mengulang petunjuk
+            else:
+                if r is not None:
+                    awalan = "Oke, ganti teka-teki! "
+                self.aktif = Ronde(teka=teka, mode="harian", aktivitas=self.sekarang(), harian=True, hari=hari,
+                                   petunjuk_dipakai=min(h["petunjuk"], MAKS_PETUNJUK))
+            self._simpan()
+            hidup = self._streak_harian()
+            awalan += "Tantangan harian! " + (f"(beruntun {hidup} hari) " if hidup else "")
+            return [self._tampilkan(teka, awalan)]
 
     def skor(self) -> list[Balasan]:
         s = self.stat
@@ -818,6 +944,28 @@ class GameTekaTeki:
                 f"Dilewati: {s['lewati']}\n"
                 f"Poin: {s['poin']} | Beruntun: {s['streak']} "
                 f"(terbaik {s['streak_terbaik']})")
+        h = s.get("harian") or {}
+        if h.get("tanggal"):
+            if h["tanggal"] != self._hari():
+                status = "belum dimulai"
+            else:
+                status = {"benar": "sudah benar", "menyerah": "menyerah"}.get(h["hasil"], "sedang berjalan")
+            teks += (f"\nHarian: beruntun {self._streak_harian()} hari (terbaik {h['terbaik']}), "
+                     f"{h['total']} hari benar, hari ini {status}")
+        pb = s.get("per_bahasa", {})
+        baris = []
+        for b in _BAHASA_STAT:
+            d = pb.get(b) or {}
+            selesai = d.get("benar", 0) + d.get("menyerah", 0) + d.get("lewati", 0)
+            if selesai == 0 and not d.get("salah", 0):
+                continue
+            akurasi = round(100 * d["benar"] / selesai) if selesai else 0
+            baris.append(f"{_NAMA_BAHASA[b]}: benar {d['benar']} dari {selesai} ({akurasi}%), "
+                         f"salah tebak {d['salah']}, {d['poin']} poin")
+        if baris:
+            teks += "\n" + "\n".join(baris)
+            if sum((pb.get(b) or {}).get("benar", 0) for b in _BAHASA_STAT) < s["benar"]:
+                teks += "\n(Rincian per bahasa dihitung sejak pembaruan ini, jadi bisa lebih kecil dari total.)"
         return [Balasan(teks, emosi="senang", ucapkan=_jp("skor"), bahasa="ja")]
 
     # --- penyimpanan ---------------------------------------------------
@@ -837,11 +985,43 @@ class GameTekaTeki:
                 if isinstance(lama, list):
                     bersih = [x for x in lama if isinstance(x, str)]
                     stat[k] = bersih[-RIWAYAT_MAKS:] if k == "riwayat" else list(dict.fromkeys(bersih))[-5000:]
+            elif k == "harian":
+                lama = data.get(k)
+                if isinstance(lama, dict):
+                    for kk in ("tanggal", "terakhir"):
+                        if isinstance(lama.get(kk), str) and _TGL_RE.fullmatch(lama[kk]):
+                            stat[k][kk] = lama[kk]
+                    if isinstance(lama.get("id"), str):
+                        stat[k]["id"] = lama["id"][:100]
+                    if lama.get("hasil") in ("", "benar", "menyerah"):
+                        stat[k]["hasil"] = lama["hasil"]
+                    for kk in ("streak", "terbaik", "total", "petunjuk"):
+                        n = lama.get(kk)
+                        if isinstance(n, int) and not isinstance(n, bool):
+                            stat[k][kk] = max(0, min(n, 100000))
+                    if not stat[k]["tanggal"]:   # tanpa tanggal sah, tantangan itu dianggap belum pernah dimulai
+                        stat[k]["id"], stat[k]["hasil"], stat[k]["petunjuk"] = "", "", 0
+            elif k == "per_bahasa":
+                lama = data.get(k)
+                if isinstance(lama, dict):
+                    for b in _BAHASA_STAT:
+                        isi = lama.get(b)
+                        if not isinstance(isi, dict):
+                            continue
+                        for kk in _KUNCI_PB:
+                            n = isi.get(kk)
+                            if isinstance(n, int) and not isinstance(n, bool):
+                                stat[k][b][kk] = max(0, n)
             elif isinstance(data.get(k), int) and not isinstance(data.get(k), bool):
                 stat[k] = max(0, data[k])
         if not isinstance(data.get("dimainkan"), list):   # berkas simpanan lama: mulai dari jendela riwayat
             stat["dimainkan"] = list(dict.fromkeys(stat["riwayat"]))
         return stat
+
+    def _hitung(self, bahasa: str, kunci: str, n: int = 1) -> None:
+        pb = self.stat.get("per_bahasa", {}).get(bahasa)
+        if pb is not None and kunci in pb:
+            pb[kunci] += n
 
     def _simpan(self) -> None:
         if self.state_path:
