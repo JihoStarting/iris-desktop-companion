@@ -41,9 +41,10 @@ flowchart LR
 
 | Kebutuhan | Keterangan |
 |---|---|
-| `ffmpeg` | `ffmpeg.exe` di folder overlay atau di PATH. Jalur lain: `/cctv ffmpeg <jalur>` |
+| `ffmpeg` | `ffmpeg.exe` di folder overlay atau di PATH. Jalur lain: `/cctv ffmpeg <jalur>` atau variabel `IRIS_FFMPEG` |
 | Berkas | `cctv-main.js`, `cctv-core.js`, `cctv-preload.js`, `cctv.html` |
-| Deteksi kendaraan | Opsional: `node cctv-alat.js siapkan [nano\|tiny\|s]` (bawaan `tiny`) |
+| Deteksi kendaraan | Opsional: `node cctv-alat.js siapkan [nano\|tiny\|s]` (bawaan `tiny`). Unduhan diperiksa SHA-256 dan tidak disimpan bila tidak cocok |
+| Pengenalan jenis, merek, warna | Opsional: model yang bisa membaca gambar di 9Router; hanya jalan bila tombol AI dinyalakan |
 
 ## Perintah
 
@@ -51,34 +52,54 @@ flowchart LR
 |---|---|
 | `/cctv` | Buka kamera terakhir |
 | `/cctv <nama>` | Buka satu kamera |
-| `/cctv <kota>` | Daftar kamera katalog kota itu |
+| `/cctv <kota>` | Daftar kamera katalog kota itu (kota yang belum ada diisi otomatis dari portal) |
+| `/cctv kota <kota>` | Buka semua kamera satu kota (maksimal 120 sementara), angka 1-9 berpindah |
 | `/cctv daftar` | Kamera tersimpan (maksimal 8) |
 | `/cctv tambah depan rtsp://user:sandi@192.168.1.20:554/stream2` | Simpan kamera sendiri |
 | `/cctv hapus <nama>` | Hapus kamera tersimpan |
 | `/cctv wall [kota]` | Dinding: 12 kamera per halaman |
-| `/cctv peta [kota]` | Peta semua kamera; klik titik untuk siaran langsung |
-| `/cctv cek <tempat>` | Cek keramaian satu tempat dari chat |
+| `/cctv peta [kota]` | Peta God Eye; klik titik untuk siaran langsung |
+| `/cctv lokasi <nama> <lintang> <bujur>` | Tepatkan lokasi kamera (`... hapus` membatalkan) |
+| `/cctv nama <nama lama> <nama baru>` | Ganti nama kamera katalog |
+| `/cctv cari <kata>` | Cari di katalog |
+| `/cctv cek <tempat>` | Ambil beberapa bingkai satu tempat dan nilai keramaiannya dari chat |
 | `/cctv isi [kota]` | Ambil kamera dari portal resmi, yang mati dibuang |
-| `/cctv portal tambah <kota> <alamat>` | Tambah portal lain (`cek` dan `hapus` juga ada) |
+| `/cctv ambil <kota> <alamat halaman>` | Impor dari portal pemda lain |
+| `/cctv katalog` | Lihat katalog; `katalog hapus <kota atau nama>` dan `katalog bersih` membuang hasil impor |
+| `/cctv sumber tambah <https://...json>` | Tambah sumber daftar kamera (maksimal 5, harus HTTPS) |
+| `/cctv portal tambah <kota> <alamat>` | Tambah portal (`portal cek` dan `portal hapus <kota>` juga ada) |
 | `/cctv kualitas hemat\|normal\|tajam\|mulus` | Atur kualitas gambar |
 | `/cctv tutup` | Tutup jendela |
 
 Portal bawaan: Semarang, Surakarta, Yogyakarta, DIY, Sleman, Bantul, Gunungkidul, Boyolali, dan Karanganyar. Portal bisa berubah atau mati sewaktu-waktu.
 
-## Tombol di jendela
+## Jendela CCTV
 
-`Ctrl+Alt+X` membuka atau menutup jendela dari mana saja.
+`Ctrl+Alt+X` membuka atau menutup jendela dari mana saja. Bilah alat dibagi empat kelompok.
 
-| Tombol | Fungsi |
+| Kelompok | Tombol (pintasan) | Fungsi |
+|---|---|---|
+| **Navigasi** | Wilayah (`B`), Dinding (`G`), Peta (`M`), Favorit, Semua (`A`) | Panel kota, 12 petak, peta, dinding dari kamera berbintang (maksimal 12), campuran semua kota; `,` dan `.` ganti halaman |
+| **Analisis** | Kesehatan, Klip (`J`), Foto gerak, Rekam gerak, Notifikasi (`N`), Kendaraan (`O`), Statistik (`Y`), Foto (`S`), Unduh 5 mnt | Uptime dan putus per kamera, linimasa klip, foto dan rekaman otomatis saat gerakan, bunyi dan pemberitahuan sistem, hitung kendaraan, arus per menit, simpan foto, simpan 5 menit terakhir sebagai MP4 |
+| **Tampilan** | Malam (`E`), Hitam-putih (`K`), Preset, Tata letak (`L`), Sembunyikan mati (`H`), Putar (`P`) | Mode malam (klik kanan: otomatis 18:00 sampai 06:00), preset kelompok kamera, putar otomatis tiap 20 detik |
+| **Sistem** | Sambung (`R`), Di atas (`T`), Layar besar (`B`), Penuh (`F`), God Eye (`Z`), Bantuan (`?`) | Sambung ulang, selalu di atas, mode kiosk tanpa bilah dengan jam besar (`Esc` keluar), HUD radar |
+
+`1`-`9` memilih kamera, dan `G` kembali dari petak dinding.
+
+## Peta God Eye
+
+Semua kamera tampil sebagai titik. Titik berongga berarti lokasinya perkiraan; tepatkan lewat tombol **Atur lokasi** atau `/cctv lokasi`.
+
+| Alat | Fungsi |
 |---|---|
-| `1`-`9` | Pilih kamera |
-| `R` | Sambung ulang |
-| `S` | Simpan foto |
-| `T` | Selalu di atas |
-| `F` | Layar penuh |
-| `M` | Peta |
-| `G` | Kembali dari petak dinding |
-| `O` | Hitung kendaraan (perlu berkas deteksi) |
+| Gaya (`V`) | Gelap, jalan, satelit, satelit dengan label, topo |
+| Tandai (`X`) | Penanda dengan nama, catatan, dan warna; klik kanan untuk menu |
+| Daftar (`D`) | Penanda dan favorit |
+| Cincin (`C`) | Lingkaran radius di sekitar kamera atau penanda |
+| Ukur | Jarak antar beberapa titik (`Esc` selesai) |
+| Panas (`H`) | Peta panas kepadatan per jam, dari data yang sudah terkumpul |
+| Dinding sekitar | Kamera terdekat sekaligus di dinding |
+| Hemat | Tile lebih sedikit, tanpa animasi, memori kecil |
 
 Untuk kamera sendiri, pakai sub-stream supaya ringan: Hikvision biasanya `/Streaming/Channels/102`, Dahua `subtype=1`, Tapo `/stream2`. Karakter khusus di sandi ditulis dengan kode `%` (`@` menjadi `%40`).
 
@@ -90,14 +111,17 @@ Bila kamera satu kota tidak tampil, jalankan di folder overlay:
 node cctv-alat.js cek surakarta
 ```
 
-Hasilnya ada di `cek-cctv-hasil.txt`.
+Hasilnya ada di `cek-cctv-hasil.txt` (alamat dengan sandi disamarkan). Tanpa nama kota, semua portal dicek satu per satu.
 
 ## Privasi dan batas
 
-- Alamat kamera disimpan terenkripsi bila enkripsi Windows tersedia; kalau tidak, tersimpan sebagai teks biasa di `cctv.json`. Jangan bagikan berkas itu.
-- Jendela CCTV berjalan di sandbox dengan jembatan IPC sempit.
+- Alamat kamera disimpan terenkripsi bila enkripsi Windows tersedia; kalau tidak, tersimpan sebagai teks biasa di `cctv.json`. Jangan bagikan berkas itu. Berkas ditulis lewat berkas sementara, dan berkas rusak disalin ke `.rusak` sebelum bisa tertimpa.
+- Jendela CCTV berjalan di sandbox dengan jembatan IPC sempit; panjang tiap masukan dibatasi di `cctv-preload.js`.
+- Portal publik yang mengalihkan ke alamat jaringan lokal ditolak.
 - Hitung kendaraan memakai model lokal. Pengenalan jenis, merek, dan warna **mengirim potongan foto kendaraan** ke model di 9Router, hanya bila tombol AI dinyalakan.
+- Foto dan klip gerakan disimpan lokal di folder klip gerakan; tombol klik kanan membuka folder itu.
+- Tile peta diambil dari penyedia peta lewat jaringan.
 - Pakai hanya untuk kamera milik sendiri atau siaran yang memang publik.
 
 > [!NOTE]
-> Hitung kendaraan sejak penggabungan berkas 16 Desember 2026 belum diuji di Electron asli.
+> Peta, penanda, favorit, rekam gerakan, dan mode kiosk dicatat dari kode yang diunggah 18 Desember 2026. Belum ada uji di Electron asli; hitung kendaraan sejak penggabungan berkas 16 Desember juga belum diuji.

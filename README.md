@@ -40,7 +40,21 @@
 -->
 
 > [!TIP]
-> **Baru, 16 Desember 2026:** README ditulis ulang dengan jalur Mode Lite 5 menit, tabel "fitur apa butuh apa", referensi konfigurasi, panduan RAM, tabel pemecahan masalah, panduan pengembangan, dan peta arah pengembangan. Dokumentasi [CCTV God Eye](docs/CCTV.md) dan penggabungan alat CCTV ke `cctv-alat.js` tetap berlaku; rinciannya di [Changelog](docs/CHANGELOG.md).
+> **Baru, 18 Desember 2026:** README disinkronkan dengan kode terbaru. **CCTV God Eye** kini didokumentasikan penuh: peta dengan penanda, favorit, peta panas, dinding berpreset, rekam otomatis saat ada gerakan, linimasa klip, notifikasi, statistik lalu lintas, dan mode layar besar (kiosk). Angka baris, jumlah saluran IPC, dan tabel dokumentasi dihitung ulang dari berkas yang ada. Rinciannya di [Changelog](docs/CHANGELOG.md) dan [docs/CCTV.md](docs/CCTV.md).
+
+<details>
+<summary><b>Sorotan sekilas</b> (untuk yang cuma mau tahu isi proyek ini)</summary>
+<br>
+
+| | |
+|---|---|
+| **Apa** | Teman AI desktop Windows: avatar VRM 3D, suara VOICEVOX, agen komputer lewat Hermes |
+| **Bedanya** | Setiap fitur gagal sendiri-sendiri, dan agen dikurung lima lapis pengaman |
+| **Skala** | Sekitar 35.500 baris di 18 berkas inti, 14 dokumen, 83 saluran IPC di dua jembatan |
+| **Terbaru** | CCTV God Eye: kamera publik daerah dan kamera sendiri jadi peta, dinding, dan perekam gerakan |
+| **Jujur** | Status pengujian per area: Lulus, Sebagian, Belum diuji |
+
+</details>
 
 ### Pilih jalurmu
 
@@ -48,6 +62,7 @@
 |---|---|
 | Mencoba Iris secepat mungkin (chat dan avatar saja) | [Mode Lite, 5 menit](#mode-lite) |
 | Pasang lengkap: suara, agen komputer, CCTV | [Mulai cepat](#mulai-cepat) lalu [Fitur apa butuh apa](#fitur-apa-butuh-apa) |
+| Memantau lalu lintas atau kamera sendiri | [CCTV God Eye](#cctv) |
 | Tahu apa yang boleh dan tidak boleh dilakukan agen | [Keamanan](#keamanan) |
 | Menyetel `.env`, port, atau memori | [Konfigurasi](#konfigurasi) dan [RAM](#performa-dan-ram) |
 | Ada yang error | [Pemecahan masalah](#pemecahan-masalah) |
@@ -92,7 +107,7 @@ IRIS adalah asisten AI yang punya wujud, bukan sekadar kotak chat. Avatar 3D (VR
 | | Bedah file | `/rea` untuk exe, dll, apk, jar, firmware tanpa menjalankannya; arsip RPA dan XP3 lewat plugin *(eksperimental)* |
 | | Terjemah layar | OCR Jepang / Inggris digambar di atas teks asli; mode pantau dan subtitle live |
 | | Dokumen | Foto ke PDF / Word, alat PDF, ubah format, notulen, surat resmi, cari file lokal |
-| | CCTV | Kamera IP dan CCTV publik daerah, dinding, peta, hitung kendaraan |
+| | CCTV | Kamera IP dan CCTV publik daerah: dinding, peta God Eye, rekam otomatis saat gerak, hitung kendaraan, mode kiosk |
 | | Mini-browser | Sepuluh akun terpisah dan jembatan baca-saja untuk Hermes |
 | **Keseharian** | Widget HUD | Jam, cuaca, agenda, tugas, lagu, penyimpanan, jaringan |
 | | Catatan dan fokus | `/catat`, `/todo`, Pomodoro, statistik, cadangan lokal |
@@ -128,22 +143,55 @@ Hanya chat dan karakter yang wajib. Fitur lain gagal sendiri-sendiri, dengan pes
 
 ### CCTV God Eye
 
-Kamera IP sendiri atau CCTV lalu lintas resmi daerah, di jendela terpisah. Buka dengan `/cctv` atau `Ctrl+Alt+X`.
+Kamera IP sendiri atau CCTV lalu lintas resmi daerah, di jendela terpisah. Buka dengan `/cctv` atau `Ctrl+Alt+X`. Tidak perlu server, port, atau kunci API.
 
 ```mermaid
 flowchart LR
   K["Kamera IP / RTSP<br>atau portal CCTV publik"] --> F["ffmpeg"]
   F -->|bingkai JPEG| M["cctv-main.js"]
-  M --> W["Jendela CCTV<br>(sandbox)"]
+  M --> W["Jendela CCTV<br>(sandbox, cctv-preload.js)"]
   M -->|hitung kendaraan| D["Model lokal YOLOX<br>folder models/"]
+  M -->|gerakan terdeteksi| G["Klip MP4 dan foto<br>folder klip gerakan"]
+  M -->|tile peta| T["Penyedia tile peta"]
   W -.->|hanya bila tombol AI nyala| R["9Router<br>jenis, merek, warna"]
 ```
 
-| `/cctv jogja` | `/cctv wall` | `/cctv peta` | tombol `O` |
+| `/cctv jogja` | `/cctv wall` | `/cctv peta` | `/cctv isi` |
 |:-:|:-:|:-:|:-:|
-| Pilih kamera satu kota | Banyak kamera sekaligus | Kamera sebagai titik di peta | Hitung kendaraan |
+| Pilih kamera satu kota | 12 kamera per halaman | Kamera sebagai titik di peta | Ambil kamera dari portal resmi, yang mati dibuang |
 
-`ffmpeg` hanya berjalan selama jendela CCTV terbuka. Perintah lengkap dan catatan privasinya ada di [docs/CCTV.md](docs/CCTV.md).
+| Kelompok | Kemampuan |
+|---|---|
+| **Navigasi** | Panel wilayah, dinding 12 petak, peta God Eye, dinding favorit (maksimal 12 kamera berbintang), campuran semua kota, preset dinding yang bisa disimpan dan dimuat |
+| **Peta** | Lima gaya (gelap, jalan, satelit, satelit dengan label, topo), titik perkiraan berongga yang bisa ditepatkan (`/cctv lokasi`), penanda berwarna beserta catatan, cincin radius, ukur jarak, peta panas kepadatan per jam, dinding 12 kamera terdekat, dan mode hemat |
+| **Analisis** | Hitung kendaraan lokal (mobil, motor, sepeda, bus, truk, orang) dengan YOLOX, statistik arus per menit, kesehatan per kamera (uptime, putus, gerakan hari ini), pengenalan jenis, merek, dan warna lewat model di 9Router (hanya bila dinyalakan) |
+| **Perekaman** | Deteksi gerakan, foto otomatis, rekam otomatis ke klip MP4, linimasa klip, unduh 5 menit terakhir, notifikasi bunyi dan sistem |
+| **Tampilan** | Mode malam (bisa otomatis 18:00 sampai 06:00), hitam-putih, tata letak dinding, putar otomatis tiap 20 detik, mode kiosk layar besar, HUD radar God Eye |
+
+`ffmpeg` hanya berjalan selama jendela CCTV terbuka. Daftar perintah, tombol, dan catatan privasi lengkap ada di [docs/CCTV.md](docs/CCTV.md).
+
+<details>
+<summary><b>Pintasan di jendela CCTV</b></summary>
+<br>
+
+| Tombol | Fungsi | Tombol | Fungsi |
+|:-:|---|:-:|---|
+| `1`-`9` | Pilih kamera | `M` | Peta God Eye |
+| `G` | Dinding, atau kembali dari petak | `A` | Campuran semua kota / lihat semua di peta |
+| `R` | Sambung ulang | `S` | Simpan foto |
+| `T` | Selalu di atas | `F` | Layar penuh |
+| `O` | Hitung kendaraan | `Y` | Statistik lalu lintas |
+| `E` | Mode malam | `K` | Hitam-putih |
+| `L` | Tata letak dinding | `H` | Sembunyikan kamera mati (di peta: peta panas) |
+| `P` | Putar otomatis | `N` | Notifikasi gerakan |
+| `J` | Linimasa klip | `B` | Mode kiosk (`Esc` keluar) |
+| `Z` | Mode God Eye | `?` | Bantuan pintasan |
+| `,` `.` | Halaman dinding sebelumnya / berikutnya | `I` / `C` / `X` / `D` | Di peta: favorit / cincin / tandai / daftar |
+
+</details>
+
+> [!NOTE]
+> Alamat kamera disimpan terenkripsi bila enkripsi Windows tersedia. Portal publik tidak boleh mengalihkan ke alamat LAN, dan jendela CCTV berjalan di sandbox dengan jembatan IPC sempit. Gunakan hanya untuk kamera milikmu atau siaran yang memang publik.
 
 <a id="demo"></a>
 <h2><img src="docs/img/sec/demo.svg" width="100%" alt="Cara kerja agen"></h2>
@@ -190,7 +238,7 @@ Ketik di kotak input overlay, atau tekan `Ctrl+K` untuk mencari perintah. Ketik 
 | **Terjemah dan teks** | `/terjemah` (alias `/tl`), `/ocr`, `/pantau` |
 | **Dokumen** | `/pdf`, `/docx`, `/gabung`, `/pisah`, `/rotasi`, `/kompres`, `/pdf2img`, `/kecilkan`, `/ubah`, `/konversi`, `/notulen`, `/surat`, `/berkas` |
 | **Bedah file** | `/rea` (`cepat`, `dalam`, `xref`, `disasm`) |
-| **CCTV** | `/cctv` (`wall`, `peta`, `daftar`, `tambah`, `cek`) |
+| **CCTV** | `/cctv` (`wall`, `peta`, `isi`, `kota`, `cari`, `lokasi`, `nama`, `katalog`, `portal`, `daftar`, `tambah`, `cek`, `kualitas`) |
 | **Keseharian** | `/catat`, `/todo`, `/jadwal`, `/pagi`, `/timer`, `/pomodoro`, `/statistik`, `/cadangan`, `/pulihkan` |
 | **Belajar dan hiburan** | `/kana`, `/tekateki`, `/funfact`, `/sapa` |
 | **Karakter** | `/baju`, `/tema`, `/aura`, `/animasi`, `/gerakan`, `/nari`, `/duduk` |
@@ -312,23 +360,28 @@ Kodenya terbagi tiga lapisan dengan batas yang jelas:
 
 | Lapisan | Berkas utama | Baris | Tugas |
 |---|---|--:|---|
-| **Python** | `server.py` | 6.066 | Otak: WebSocket, LLM, suara, agen, izin, kesehatan |
-| | `iris_docs.py` | 2.723 | Dokumen: foto ke PDF / Word, alat PDF, konversi, notulen, surat |
+| **Python** | `server.py` | 6.558 | Otak: WebSocket, LLM, suara, agen, izin, kesehatan |
+| | `iris_docs.py` | 2.724 | Dokumen: foto ke PDF / Word, alat PDF, konversi, notulen, surat |
 | | `iris_translate_img.py` | 1.767 | OCR dan penggambar ulang terjemahan layar |
-| **Renderer** | `app.js` | 8.610 | Avatar VRM, bubble, perintah `/`, palet, monitor |
+| **Renderer** | `app.js` | 8.778 | Avatar VRM, bubble, perintah `/`, palet, monitor |
 | | `index.html` | 4.113 | Markup dan CSS overlay |
-| | `ctx.js` | 1.487 | Widget HUD: jam, cuaca, agenda, tugas, lagu |
-| **Electron** | `main.js` | 3.687 | Jendela, tray, pintasan, IPC, keamanan jendela |
-| | `cctv-main.js` | 1.519 | `ffmpeg`, katalog, peta, hitung kendaraan |
+| | `ctx.js` | 1.508 | Widget HUD: jam, cuaca, agenda, tugas, lagu |
+| **Electron** | `main.js` | 3.693 | Jendela, tray, pintasan, IPC, keamanan jendela |
+| | `cctv-main.js` | 1.554 | `ffmpeg`, katalog, peta, penanda, klip gerakan, hitung kendaraan |
+| | `ctx-main.js` | 316 | Sisi main untuk widget HUD: cuaca, kalender, penyimpanan, jaringan |
+| | `cctv-core.js` | 359 | Pengurai portal dan alamat siaran, argumen `ffmpeg`, penyaring alamat lokal |
+| | `cctv-alat.js` | 117 | Alat baris perintah: `cek` (diagnosis portal) dan `siapkan` (unduh model) |
+| **Jendela CCTV** | `cctv.html` | 2.100 | Dinding, peta God Eye, penanda, klip, HUD |
 | | `preload.js` | 125 | Jembatan sempit antara renderer dan main |
 
-Angka baris dihitung dari berkas di repositori pada 16 Desember 2026. Modul `/rea` (`rea_triage.py` dan `rea_parts/`) dan peluncur (`IrisLauncher-src/`) tidak termasuk dalam tabel ini.
+Angka baris dihitung dari berkas yang diunggah pada 18 Desember 2026 (`server.py` naik dari 6.066 ke 6.558 baris sejak hitungan 16 Desember). Modul `/rea` (`rea_triage.py` dan `rea_parts/`) dan peluncur (`IrisLauncher-src/`) tidak termasuk dalam tabel ini.
 
 | Antarmuka | Pihak | Rincian |
 |---|---|---|
 | **HTTP** | `server.py` | `/ping`, `/health`, serta `/internal/identity` yang membuktikan identitas server dengan HMAC sebelum token dikirim |
 | **WebSocket** `/ws` | Overlay ke `server.py` | Dijaga `Origin`, penjaga `Host` (melawan DNS rebinding), dan header `X-Iris-Token`; belasan jenis pesan masuk (chat, `make_doc`, `ocr`, `stt`, `translate_image`, `approval`, `cancel`, dan lainnya) |
-| **IPC Electron** | `app.js` ke `main.js` | 31 `invoke` dan 15 `send` di `preload.js` (dihitung 16 Desember 2026); semuanya lewat `contextBridge`, tidak ada Node di halaman |
+| **IPC Electron** | `app.js` ke `main.js` | 31 `invoke` dan 15 `send` di `preload.js` (dihitung 18 Desember 2026); semuanya lewat `contextBridge`, tidak ada Node di halaman |
+| **IPC CCTV** | `cctv.html` ke `cctv-main.js` | 20 `invoke` dan 17 `send` di `cctv-preload.js`; panjang masukan dibatasi di jembatan (alamat 500 huruf, foto 400 KB, maksimal 12 kamera di dinding) |
 
 Semuanya dirinci di [docs/API.md](docs/API.md).
 
@@ -516,6 +569,7 @@ Semua pengaturan dibaca dari file `.env` (di folder proyek atau di folder user W
 | `IRIS_OCR_MAX_IMAGES` | `20` | Gambar per perintah `/ocr` |
 | `IRIS_NOTULEN_MAX_MIN` | `120` | Rekaman `/notulen` lebih panjang dari ini dipotong |
 | `IRIS_TL_MAX_PIXELS` | `40000000` | Terjemah layar menolak gambar di atas batas ini |
+| `IRIS_FFMPEG` | kosong | Jalur `ffmpeg.exe` untuk CCTV bila tidak ada di folder overlay atau PATH (juga bisa lewat `/cctv ffmpeg <jalur>`) |
 | `IRIS_MUTE_KEY` | kosong | Pintasan pengganti untuk bisukan suara, mis. `Control+Alt+J` |
 | `REA_ROOTS` | folder sandbox | Pembatas path untuk `/rea`; bila diisi, menang atas bawaan server |
 
@@ -563,6 +617,10 @@ Buka `http://127.0.0.1:8765/health` dulu untuk melihat layanan mana yang mati. T
 | Mikrofon tidak merekam | `pip install faster-whisper` dan izin mikrofon Windows untuk aplikasi desktop. Pesan "Pengenalan suara belum terpasang" berarti paketnya belum ada |
 | Perintah dokumen gagal | Pesan galat menyebut paket yang kurang; pasang dari `requirements.txt`. Pada `externally-managed-environment`, pakai `.venv` |
 | Pintasan tidak bereaksi | Aplikasi lain memakainya. `Ctrl+Alt+X` dan bisukan punya cadangan (lihat [Pintasan](#perintah)); terminal Electron mencetak pintasan yang berhasil terdaftar |
+| `/cctv <kota>` kosong atau kamera tidak tampil | Portal daerah berubah atau mati. Jalankan `node cctv-alat.js cek <kota>` dan baca `cek-cctv-hasil.txt`, atau `/cctv portal cek` |
+| Jendela CCTV terbuka tapi hitam | `ffmpeg.exe` tidak ditemukan (taruh di folder overlay, PATH, atau `/cctv ffmpeg <jalur>`); untuk kamera sendiri pakai sub-stream |
+| Tombol `O` (hitung kendaraan) tidak berfungsi | Jalankan `node cctv-alat.js siapkan` (unduhan diperiksa SHA-256), lalu tutup dan buka lagi jendela CCTV |
+| Titik kamera di peta berongga | Lokasinya perkiraan; tepatkan lewat tombol Atur lokasi atau `/cctv lokasi <nama> <lintang> <bujur>` |
 | Iris lag atau RAM penuh | Lihat [Performa dan RAM](#performa-dan-ram) |
 | `127.0.0.1:8765` hanya menampilkan "Server Iris aktif" | Normal bila token aktif. Chat lewat overlay Electron, bukan browser |
 
@@ -743,7 +801,7 @@ Rencana fitur yang sudah tercatat (kana lanjutan, perluasan `/rea`, SVE tahap 3,
 
 <p align="center"><img src="docs/img/timeline.svg" width="100%" alt="Linimasa proyek IRIS"></p>
 
-**Ringkasan pengujian** (dihitung dari tabel di [docs/STATUS.md](docs/STATUS.md), 16 Desember 2026):
+**Ringkasan pengujian** (dihitung dari tabel di [docs/STATUS.md](docs/STATUS.md), 16 Desember 2026, belum dihitung ulang):
 
 | Status | Jumlah area | Arti |
 |---|--:|---|
@@ -764,7 +822,7 @@ Anggap area bertanda *Belum diuji* sebagai eksperimental. Area yang sudah lulus 
 | Overlay mulai dikembangkan | 28 Oktober 2026 |
 | Dipublikasikan di GitHub | 5 November 2026 |
 | Versi terbaru | v1.4.0 (peluncur `IrisLauncher.exe`; sesuai `AssemblyVersion` di `IrisLauncher.cs`) |
-| Terakhir diperbarui | 16 Desember 2026 |
+| Terakhir diperbarui | 18 Desember 2026 |
 
 </details>
 
@@ -788,7 +846,7 @@ README ini merangkum; detailnya ada di folder [`docs/`](docs/):
 | **11** | [Pemecahan masalah](docs/PEMECAHAN-MASALAH.md) | Gejala umum dan cara mengatasinya |
 | **12** | [Riwayat pembaruan](docs/CHANGELOG.md) | Catatan perubahan per tanggal |
 | **13** | [Referensi API](docs/API.md) | Rute HTTP, pesan WebSocket `/ws`, dan saluran IPC Electron |
-| **14** | [CCTV God Eye](docs/CCTV.md) | Kamera, peta, dinding, deteksi kendaraan, privasi |
+| **14** | [CCTV God Eye](docs/CCTV.md) | Perintah, tombol, peta dan penanda, rekam gerakan, deteksi kendaraan, privasi |
 
 <a id="lisensi"></a>
 <h2><img src="docs/img/sec/lisensi.svg" width="100%" alt="Lisensi"></h2>
