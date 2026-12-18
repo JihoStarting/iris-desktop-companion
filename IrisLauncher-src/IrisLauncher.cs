@@ -1,4 +1,4 @@
-// by: KangJiho
+﻿// by: KangJiho
 // Iris Launcher - satu exe: Start / Stop / Hermes / Doctor / Update + pengaturan + tray, notifikasi, preset, penampil log.
 // Skrip PowerShell (iris-start/stop/hermes/doctor) tertanam di dalam exe dan diekstrak
 // ke %LOCALAPPDATA%\IrisLauncher\scripts saat dijalankan. Pengaturan: %APPDATA%\IrisLauncher\settings.ini
@@ -1379,7 +1379,7 @@ namespace IrisLauncher
 
         public LogForm(string proyek)
         {
-            dir = proyek;
+            dir = Directory.Exists(Path.Combine(proyek, "storage", "logs")) ? Path.Combine(proyek, "storage", "logs") : proyek;
             Text = "Log layanan Iris";
             AutoScaleMode = AutoScaleMode.Dpi;
             AutoScaleDimensions = new SizeF(96F, 96F);
