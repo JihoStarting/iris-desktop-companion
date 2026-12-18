@@ -78,7 +78,17 @@ _PDB = re.compile(r"[A-Za-z]:\\[^\x00\r\n\"<>|*?]{3,200}\.pdb", re.I)
 _PACKERS = ("upx0", "upx1", ".upx", ".themida", ".vmp0", ".vmp1", ".aspack", ".adata", ".petite", ".nsp0", ".mpress1", "mpress", ".enigma1", ".winlice", ".boom", ".vmp2", "pec1", "pec2", ".packed", "upx2", ".yp", ".perplex", ".rmnet", ".kkrunchy", ".vmp3", "pecompact2", ".enigma2", ".mpress2", ".nsp2", ".pebundle", ".svkp", ".neolit", ".shrink1", ".shrink2", ".aspack2")
 
 
+try:  # akselerator Rust opsional (iris_rs); bila belum dikompilasi, pakai Python
+    import iris_rs as _iris_rs
+    if not hasattr(_iris_rs, "strings"):  # folder iris_rs/ di root bisa terbaca sebagai paket kosong
+        _iris_rs = None
+except ImportError:
+    _iris_rs = None
+
+
 def _strings(d: bytes) -> list[str]:
+    if _iris_rs is not None:
+        return _iris_rs.strings(bytes(d))
     out = [m.decode("ascii", "ignore") for m in _ASCII.findall(d)]
     out += [m.decode("utf-16le", "ignore") for m in _UTF16.findall(d)]
     return out
