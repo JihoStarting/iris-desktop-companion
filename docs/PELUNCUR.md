@@ -32,7 +32,10 @@
 | `iris-start.ps1` | Menyalakan WSL, lalu hanya layanan yang belum menjawab (VOICEVOX, 9Router, Hermes) secara paralel, lalu `server.py` dan overlay. Idempoten dan tidak membuat server atau overlay kedua. VOICEVOX dijalankan dari `vv-engine\run.exe` di Windows (GPU; diulang tanpa GPU bila gagal, atau kembali ke unit WSL bila folder tidak ada). Log mesin: `iris-voicevox.out.log` dan `iris-voicevox.err.log` |
 | `iris-stop.ps1` | Menghentikan overlay dan server (opsi untuk menghentikan layanan lain dan sesi penjaga WSL). Mesin VOICEVOX Windows hanya dimatikan bila `run.exe` berasal dari folder `vv-engine` proyek ini |
 | `iris-doctor.ps1` | Memeriksa folder proyek, `.venv`, Electron, `.env`, port, status WSL dan Hermes, `.wslconfig`, ruang disk, dan RAM. Tiap baris `OK`, `WARN`, atau `GAGAL` disertai cara memperbaiki; `WARN` juga muncul bila unit `voicevox` di WSL masih aktif (bisa merebut port 50021). Nilai token tidak pernah dicetak |
-| `iris-hermes.ps1`, `iris-service.ps1` | Pembungkus untuk Hermes dan layanan WSL |
+| `iris-hermes.ps1` | Saklar Hermes dan WSL: bila Hermes (`:8642`) menjawab, dimatikan (hentikan `hermes-gateway`, sesi penjaga WSL, lalu `wsl --shutdown` hanya bila tidak ada distro lain yang jalan, selain itu hanya distro Iris); bila tidak menjawab, WSL dibangunkan dan `hermes-gateway` dinyalakan. Opsi `-Nyalakan`, `-Matikan`, `-TanpaPenjaga`. Jangan dimatikan saat `/agen` sedang bekerja |
+| `iris-service.ps1` | Pembungkus layanan WSL |
+| `iris-backup.ps1` | Cadangan folder proyek dan `.env`: `-Aksi cadangkan`, `daftar`, atau `pulihkan` (opsi `-Label`, `-Simpan` bawaan 5, `-Cadangan`). Tidak menyalin `.venv`, `node_modules`, `vv-engine`, `_cadangan`, dan `*.log`. Pulihkan lebih dulu membuat cadangan pengaman berlabel `sebelum-pulih`, mematikan server dan overlay, lalu menimpa berkas; berkas yang dibuat sesudah cadangan tidak dihapus |
+| `iris-sign.ps1` | Alat penulis rilis, bukan bagian exe dan tidak di-embed `build.bat`: menandatangani `IrisLauncher.exe` dengan kunci RSA 3072 (`-Init` membuat pasangan kunci, kunci pribadi tidak boleh masuk repositori) dan menghasilkan `IrisLauncher.exe.sig` yang diverifikasi `iris-update.ps1` |
 | `9router.service` | Layanan systemd pengguna di WSL untuk 9Router |
 
 **Cara peluncur menilai server hidup**

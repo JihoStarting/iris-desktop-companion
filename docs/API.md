@@ -83,6 +83,7 @@ JSON yang rusak, bukan objek, atau bersarang terlalu dalam tidak mematikan konek
 | `translate_image` | `images[]`, `lang` (`ja` / `en` / `auto`), `quiet` | Terjemah layar: balasannya gambar dengan teks yang sudah diganti |
 | `make_doc` | menurut format | `/pdf`, `/docx`, `/gabung`, `/konversi`, dan alat dokumen lain |
 | `ocr` | `images[]`, opsi | `/ocr`: foto atau tangkapan layar jadi teks atau Word |
+| `usage` | `days` (1, 7, atau 30) | `/statistik llm`: minta laporan pemakaian model bahasa (v240) |
 | `surat` | isian surat | `/surat`: surat resmi dari isian, tanpa model |
 | `notulen` | rekaman atau transkrip | `/notulen`: notulen `.docx` |
 | `find_files` | `query`, opsi | `/berkas`: cari file lokal menurut nama |
@@ -111,6 +112,7 @@ JSON yang rusak, bukan objek, atau bersarang terlalu dalam tidak mematikan konek
 | `translate_image_result` | `ok`, `image`, `blocks`, `code`, `message` | Hasil terjemah layar |
 | `make_doc_result` | `ok`, `fmt`, `ext`, `pages`, `size`, data berkas | Hasil dokumen; overlay menyimpannya lewat IPC `save-file` |
 | `ocr_result` | `ok`, `text`, `chars`, `images` | Hasil `/ocr` |
+| `usage_result` | `text` | Laporan pemakaian untuk `/statistik llm` (v240) |
 | `find_files_result` | `ok`, `query`, `exts`, `roots`, hasil | Hasil `/berkas` |
 | `funfact`, `cards_extract`, `cards_terms` | `ok`, isi | Balasan untuk permintaan sejenis di atas |
 | `health` | `state` per layanan | Didorong tiap `IRIS_HEALTH_SEC` detik (bawaan 45, minimum 15) dan saat diminta |

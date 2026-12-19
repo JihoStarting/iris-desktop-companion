@@ -2,35 +2,39 @@
   <img src="docs/img/banner.svg" alt="IRIS, teman AI di desktop Windows" width="100%">
 </p>
 
+<h3 align="center">Asisten AI yang punya wujud: avatar 3D di desktop, suara hidup, dan tangan yang bisa bekerja di komputermu, dengan pagar berlapis.</h3>
+
 <p align="center">
-  <img alt="Versi" src="https://img.shields.io/badge/versi-v1.4.0-8B7CFF?style=flat-square&labelColor=0E1022">
-  <img alt="Platform" src="https://img.shields.io/badge/Windows%20%2B%20WSL2-3DD6C6?style=flat-square&labelColor=0E1022">
-  <img alt="Electron" src="https://img.shields.io/badge/Electron-overlay-8B7CFF?style=flat-square&logo=electron&logoColor=white&labelColor=0E1022">
-  <img alt="Python" src="https://img.shields.io/badge/Python-FastAPI-3DD6C6?style=flat-square&logo=python&logoColor=white&labelColor=0E1022">
-  <img alt="Avatar" src="https://img.shields.io/badge/avatar-three.js%20%2B%20VRM-8B7CFF?style=flat-square&labelColor=0E1022">
-  <img alt="Pengujian" src="https://img.shields.io/badge/pengujian-sebagian%20(lihat%20Status)-E0A458?style=flat-square&labelColor=0E1022">
-  <img alt="Lisensi" src="https://img.shields.io/badge/lisensi-all%20rights%20reserved-555B7A?style=flat-square&labelColor=0E1022">
+  <img alt="Versi" src="https://img.shields.io/badge/versi-v1.4.1-8B7CFF?style=for-the-badge&labelColor=0E1022">
+  <img alt="Platform" src="https://img.shields.io/badge/Windows%20%2B%20WSL2-3DD6C6?style=for-the-badge&labelColor=0E1022">
+  <img alt="Pengujian" src="https://img.shields.io/badge/pengujian-sebagian-E0A458?style=for-the-badge&labelColor=0E1022">
+  <img alt="Lisensi" src="https://img.shields.io/badge/lisensi-all%20rights%20reserved-555B7A?style=for-the-badge&labelColor=0E1022">
 </p>
 
 <p align="center">
-  <a href="#tentang"><b>Tentang</b></a> &nbsp;·&nbsp;
+  <img alt="Electron" src="https://img.shields.io/badge/Electron-overlay-8B7CFF?style=flat-square&logo=electron&logoColor=white&labelColor=0E1022">
+  <img alt="Python" src="https://img.shields.io/badge/Python-FastAPI-3DD6C6?style=flat-square&logo=python&logoColor=white&labelColor=0E1022">
+  <img alt="Rust" src="https://img.shields.io/badge/Rust-opsional%20(PyO3)-E0A458?style=flat-square&logo=rust&logoColor=white&labelColor=0E1022">
+  <img alt="Avatar" src="https://img.shields.io/badge/avatar-three.js%20%2B%20VRM-8B7CFF?style=flat-square&labelColor=0E1022">
+  <img alt="Suara" src="https://img.shields.io/badge/suara-VOICEVOX-3DD6C6?style=flat-square&labelColor=0E1022">
+</p>
+
+<p align="center">
+  <a href="#mulai-cepat"><b>Mulai cepat</b></a> &nbsp;·&nbsp;
   <a href="#fitur"><b>Fitur</b></a> &nbsp;·&nbsp;
-  <a href="#demo"><b>Demo</b></a> &nbsp;·&nbsp;
   <a href="#cctv"><b>CCTV</b></a> &nbsp;·&nbsp;
   <a href="#perintah"><b>Perintah</b></a> &nbsp;·&nbsp;
   <a href="#arsitektur"><b>Arsitektur</b></a> &nbsp;·&nbsp;
   <a href="#keamanan"><b>Keamanan</b></a> &nbsp;·&nbsp;
-  <a href="#mulai-cepat"><b>Mulai cepat</b></a> &nbsp;·&nbsp;
   <a href="#konfigurasi"><b>Konfigurasi</b></a> &nbsp;·&nbsp;
-  <a href="#pemecahan-masalah"><b>Pemecahan masalah</b></a> &nbsp;·&nbsp;
+  <a href="#pemecahan-masalah"><b>Masalah?</b></a> &nbsp;·&nbsp;
   <a href="#pengembangan"><b>Pengembangan</b></a> &nbsp;·&nbsp;
-  <a href="#arah-pengembangan"><b>Arah pengembangan</b></a> &nbsp;·&nbsp;
   <a href="#status"><b>Status</b></a> &nbsp;·&nbsp;
-  <a href="#dokumentasi"><b>Dokumentasi</b></a>
+  <a href="#dokumentasi"><b>Dokumen</b></a>
 </p>
 
 <p align="center">
-  <img src="docs/img/stats.svg" alt="v1.4.0, sekitar 20 klip gerak, 10 akun mini-browser, 0 jaringan di sandbox agen" width="100%">
+  <img src="docs/img/stats.svg" alt="Ringkasan angka proyek IRIS: klip gerak, akun mini-browser, jaringan di sandbox agen" width="100%">
 </p>
 
 <!--
@@ -40,58 +44,83 @@
 -->
 
 > [!TIP]
-> **Baru, 18 Desember 2026:** README disinkronkan dengan kode terbaru. **CCTV God Eye** kini didokumentasikan penuh: peta dengan penanda, favorit, peta panas, dinding berpreset, rekam otomatis saat ada gerakan, linimasa klip, notifikasi, statistik lalu lintas, dan mode layar besar (kiosk). Angka baris, jumlah saluran IPC, dan tabel dokumentasi dihitung ulang dari berkas yang ada. Rinciannya di [Changelog](docs/CHANGELOG.md) dan [docs/CCTV.md](docs/CCTV.md).
+> **Terbaru (18 Desember 2026):**
+>
+> - **Kode tertata ulang** di `backend/`, `electron/`, dan `renderer/`; data dan log runtime pindah ke `storage/data/` dan `storage/logs/`.
+> - **`/statistik llm`:** pemakaian model bahasa per fitur (panggilan, galat, karakter), hanya angka, tanpa isi pesan.
+> - **Model cadangan** opsional (`NINEROUTER_FALLBACK_MODEL`) sebagai jaring terakhir bila seluruh combo gagal.
+> - **`/tekateki harian`:** tantangan harian dengan bonus poin dan hitungan hari beruntun.
+> - **CCTV God Eye** didokumentasikan penuh (peta, dinding, rekam gerakan, kiosk).
+> - **`iris_rs/`:** akselerator Rust opsional untuk pemindai string `/rea`.
+>
+> Rinciannya di [Changelog](docs/CHANGELOG.md) dan [docs/CCTV.md](docs/CCTV.md).
 
-<details>
-<summary><b>Sorotan sekilas</b> (untuk yang cuma mau tahu isi proyek ini)</summary>
-<br>
+---
+
+## Sekilas
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+**Wajah dan suara**<br>
+Overlay Electron dengan avatar VRM yang melayang di atas aplikasi lain. Suara VOICEVOX, nada mengikuti emosi, lip-sync.
+
+</td>
+<td width="33%" valign="top">
+
+**Otak**<br>
+`server.py` (FastAPI + WebSocket) menyambung LLM, suara, agen, dokumen, dan OCR. Hanya mendengar di `127.0.0.1`.
+
+</td>
+<td width="33%" valign="top">
+
+**Tangan**<br>
+Hermes Agent di WSL2, terminalnya di sandbox Docker **tanpa jaringan**. Tindakan berisiko menunggu kartu izin darimu.
+
+</td>
+</tr>
+</table>
 
 | | |
 |---|---|
-| **Apa** | Teman AI desktop Windows: avatar VRM 3D, suara VOICEVOX, agen komputer lewat Hermes |
-| **Bedanya** | Setiap fitur gagal sendiri-sendiri, dan agen dikurung lima lapis pengaman |
-| **Skala** | Sekitar 35.500 baris di 18 berkas inti, 14 dokumen, 83 saluran IPC di dua jembatan |
-| **Terbaru** | CCTV God Eye: kamera publik daerah dan kamera sendiri jadi peta, dinding, dan perekam gerakan |
-| **Jujur** | Status pengujian per area: Lulus, Sebagian, Belum diuji |
-
-</details>
+| **Bedanya** | Setiap fitur gagal sendiri-sendiri; hanya chat dan avatar yang wajib |
+| **Skala** | Sekitar 35.300 baris di 16 berkas inti, 14 dokumen, 83 saluran IPC di dua jembatan |
+| **Terukur** | Pemakaian LLM dicatat per hari dan per fitur (`/statistik llm`), RAM bisa dipantau (`/sistem`), dan kesehatan tiap layanan terlihat di `/health` |
+| **Jujur** | Setiap area diberi label **Lulus**, **Sebagian**, atau **Belum diuji** di [Status](#status) |
 
 ### Pilih jalurmu
 
 | Kamu ingin... | Mulai dari |
 |---|---|
-| Mencoba Iris secepat mungkin (chat dan avatar saja) | [Mode Lite, 5 menit](#mode-lite) |
-| Pasang lengkap: suara, agen komputer, CCTV | [Mulai cepat](#mulai-cepat) lalu [Fitur apa butuh apa](#fitur-apa-butuh-apa) |
+| Mencoba secepat mungkin (chat dan avatar saja) | [Mode Lite, sekitar 5 menit](#mode-lite) |
+| Pasang lengkap: suara, agen, CCTV | [Mode penuh](#instalasi) lalu [Fitur apa butuh apa](#fitur-apa-butuh-apa) |
 | Memantau lalu lintas atau kamera sendiri | [CCTV God Eye](#cctv) |
 | Tahu apa yang boleh dan tidak boleh dilakukan agen | [Keamanan](#keamanan) |
 | Menyetel `.env`, port, atau memori | [Konfigurasi](#konfigurasi) dan [RAM](#performa-dan-ram) |
+| Memantau pemakaian model dan biaya | [Pemakaian LLM dan model cadangan](#pemakaian-llm) |
+| Mengamankan data dan cadangan | [Data, log, dan cadangan](#data-dan-cadangan) |
 | Ada yang error | [Pemecahan masalah](#pemecahan-masalah) |
-| Ikut membaca atau mengembangkan kodenya | [Pengembangan](#pengembangan) dan [Arah pengembangan](#arah-pengembangan) |
-| Tahu fitur mana yang sudah terbukti jalan | [Status pengujian](#status) |
-
-<a id="tentang"></a>
-<h2><img src="docs/img/sec/tentang.svg" width="100%" alt="Tentang"></h2>
-
-IRIS adalah asisten AI yang punya wujud, bukan sekadar kotak chat. Avatar 3D (VRM) melayang di atas aplikasi lain, bisa dicolek, diseret, dan diajak ngobrol. Suaranya dari VOICEVOX, dengan nada yang mengikuti emosi. Untuk tugas yang butuh akses ke komputer, IRIS meneruskannya ke Hermes Agent, dengan beberapa lapis pengaman.
-
-| Bagian | Peran |
-|---|---|
-| **Wajah dan suara** | Overlay Electron: avatar VRM, bubble, dan kotak input |
-| **Otak** | `server.py` (FastAPI + WebSocket), penghubung antar layanan |
-| **Tangan** | Hermes Agent di WSL2, terminalnya di sandbox Docker tanpa jaringan |
-
-**Prinsip rancangannya:**
-
-- **Modular dan gagal sendiri-sendiri.** Hanya chat dan avatar yang wajib; suara, agen, mikrofon, OCR, dan CCTV masing-masing opsional dan tidak menjatuhkan server bila tidak ada.
-- **Lokal lebih dulu.** Server hanya mendengar di `127.0.0.1`. Ke mana teks dan gambar pergi ditentukan oleh endpoint LLM yang kamu pilih.
-- **Berlapis, bukan satu pagar.** Token, sandbox, kartu izin, perlakuan data tidak tepercaya, dan privasi bawaan mati saling menutup celah.
-- **Jujur soal status.** Setiap fitur dilabeli Lulus, Sebagian, atau Belum diuji di [Status pengujian](docs/STATUS.md).
+| Membaca atau mengembangkan kodenya | [Pengembangan](#pengembangan) |
 
 > [!NOTE]
-> Proyek ini dibuat pribadi dan masih terus dikembangkan. Sebagian fitur sudah diuji di PC pengembang, sebagian lain baru ditulis dan ditandai *(eksperimental)*. Daftarnya ada di [Status pengujian](docs/STATUS.md).
+> Proyek pribadi yang terus berkembang. Sebagian fitur sudah terbukti di PC pengembang, sebagian baru ditulis dan ditandai *(eksperimental)*. Daftarnya ada di [Status pengujian](docs/STATUS.md).
+
+<a id="tentang"></a>
+
+## Prinsip rancangan
+
+| | Prinsip | Artinya |
+|:-:|---|---|
+| 🧩 | **Modular** | Suara, agen, mikrofon, OCR, dan CCTV opsional. Tidak ada satu pun yang menjatuhkan server bila tidak terpasang |
+| 🏠 | **Lokal lebih dulu** | Server hanya di `127.0.0.1`. Ke mana teks dan gambar pergi ditentukan endpoint LLM yang kamu pilih |
+| 🧱 | **Berlapis, bukan satu pagar** | Token, sandbox, kartu izin, perlakuan data tidak tepercaya, dan privasi bawaan mati saling menutup celah |
+| 🔍 | **Jujur soal status** | Fitur yang belum teruji tidak dipasarkan sebagai matang |
+| 📊 | **Terukur** | Yang bisa diukur dicatat sebagai angka (pemakaian, RAM, kesehatan layanan), bukan isi percakapanmu |
 
 <a id="fitur"></a>
-<h2><img src="docs/img/sec/fitur.svg" width="100%" alt="Fitur"></h2>
+
+## Fitur
 
 <p align="center"><a href="docs/FITUR.md"><img src="docs/img/fitur.svg" width="100%" alt="Kartu dua belas fitur IRIS"></a></p>
 
@@ -107,11 +136,12 @@ IRIS adalah asisten AI yang punya wujud, bukan sekadar kotak chat. Avatar 3D (VR
 | | Bedah file | `/rea` untuk exe, dll, apk, jar, firmware tanpa menjalankannya; arsip RPA dan XP3 lewat plugin *(eksperimental)* |
 | | Terjemah layar | OCR Jepang / Inggris digambar di atas teks asli; mode pantau dan subtitle live |
 | | Dokumen | Foto ke PDF / Word, alat PDF, ubah format, notulen, surat resmi, cari file lokal |
-| | CCTV | Kamera IP dan CCTV publik daerah: dinding, peta God Eye, rekam otomatis saat gerak, hitung kendaraan, mode kiosk |
+| | CCTV | Kamera IP dan CCTV publik daerah: dinding, peta God Eye, rekam saat gerak, hitung kendaraan, kiosk |
 | | Mini-browser | Sepuluh akun terpisah dan jembatan baca-saja untuk Hermes |
 | **Keseharian** | Widget HUD | Jam, cuaca, agenda, tugas, lagu, penyimpanan, jaringan |
 | | Catatan dan fokus | `/catat`, `/todo`, Pomodoro, statistik, cadangan lokal |
-| | Belajar Jepang | Mode belajar, kuis kana, kartu dari terjemahan, teka-teki |
+| | Belajar Jepang | Mode belajar, kuis kana, kartu dari terjemahan, teka-teki dengan tantangan harian |
+| | Pemakaian LLM | `/statistik llm`: panggilan, galat, karakter, dan gambar per fitur; model cadangan opsional |
 | | Palet dan peluncur | `Ctrl+K` untuk semua perintah; `IrisLauncher.exe` satu klik |
 
 </details>
@@ -122,28 +152,27 @@ Daftar lengkapnya ada di [docs/FITUR.md](docs/FITUR.md).
 
 ### Fitur apa butuh apa
 
-Hanya chat dan karakter yang wajib. Fitur lain gagal sendiri-sendiri, dengan pesan yang menjelaskan apa yang kurang.
+Hanya chat dan karakter yang wajib. Sisanya gagal sendiri-sendiri, dengan pesan yang menyebut apa yang kurang.
 
 | Fitur | Yang dibutuhkan | Kalau tidak ada |
 |---|---|---|
-| Chat dan karakter | Endpoint LLM kompatibel OpenAI (`NINEROUTER_URL`) dan `assets/iris.vrm` | Tidak jalan: ini kebutuhan minimum |
-| Suara Iris | VOICEVOX di `127.0.0.1:50021` (`VOICEVOX_URL`, `VOICEVOX_SPEAKER`) | Teks tetap muncul di bubble, tanpa suara; terminal server mencatat `VOICEVOX gagal` |
-| Tugas komputer (`/agen`) | WSL2, Hermes Agent, dan Docker untuk sandbox | `/agen` melapor Hermes tidak aktif; perintah lain tetap jalan |
-| Bicara lewat mikrofon | `faster-whisper` dan mikrofon | Pesan "Pengenalan suara belum terpasang"; model Whisper diunduh saat pertama dipakai |
-| Foto ke PDF / Word, alat PDF dan gambar | Pillow wajib; opsional `pypdf`, `python-docx`, `reportlab`, `pypdfium2`, OpenCV, Tesseract | Fitur terkait memberi galat yang menyebut paket yang kurang |
-| Ubah format (`/konversi`) | `openpyxl`, `reportlab`, `python-docx`, `pypdf`; LibreOffice opsional untuk `.doc` / `.xls` | Konversi yang butuh paket itu gagal dengan pesan jelas |
-| Terjemah layar dan `/ocr` | Pillow, OCR (`winocr` atau Tesseract), dan model yang bisa membaca gambar (`NINEROUTER_VISION_MODEL`; kosong berarti memakai `NINEROUTER_MODEL`) | Terjemahan tidak muncul; cek `/health` dan log server |
-| CCTV | `ffmpeg` di folder overlay atau PATH; opsional model YOLOX lewat `node electron/cctv/cctv-alat.js siapkan` | Jendela CCTV tidak membuka siaran; hitung kendaraan mati |
-| Bedah file (`/rea`) | Hanya pustaka standar Python; `rea_triage_split/` (berisi `rea_triage.py` dan `rea_parts/`) harus ada di folder proyek | `/rea` tidak tersedia |
-| Mini-browser (`/chrome`) | Bawaan Electron, tanpa tambahan | Bukan masalah |
-| Ganti baju | File VRM tambahan di `assets/` yang didaftarkan di `OUTFITS` | Baju tersimpan yang hilang diganti ke baju bawaan |
-| Animasi | `assets/animations/*.vrma` dan `clips.json` | Memakai gerakan prosedural bawaan |
+| **Chat dan karakter** | Endpoint LLM kompatibel OpenAI (`NINEROUTER_URL`) dan `assets/iris.vrm` | Tidak jalan: kebutuhan minimum |
+| Model cadangan | Opsional: `NINEROUTER_FALLBACK_MODEL` (dan `NINEROUTER_VISION_FALLBACK_MODEL` untuk pesan bergambar) | Tidak ada cadangan; galat model utama langsung dilaporkan |
+| Suara | VOICEVOX di `127.0.0.1:50021` | Teks tetap muncul, tanpa suara |
+| `/agen` | WSL2, Hermes Agent, Docker | `/agen` melapor Hermes tidak aktif; perintah lain tetap jalan |
+| Mikrofon | `faster-whisper` dan mikrofon | Pesan "Pengenalan suara belum terpasang" |
+| Dokumen dan `/konversi` | Pillow wajib; opsional `pypdf`, `python-docx`, `openpyxl`, `reportlab`, `pypdfium2`, OpenCV, Tesseract | Galat yang menyebut paket yang kurang |
+| Terjemah layar dan `/ocr` | Pillow, OCR (`winocr` atau Tesseract), model yang bisa membaca gambar (`NINEROUTER_VISION_MODEL`) | Terjemahan tidak muncul; cek `/health` |
+| CCTV | `ffmpeg`; opsional model YOLOX lewat `node electron/cctv/cctv-alat.js siapkan` | Jendela CCTV tidak membuka siaran; hitung kendaraan mati |
+| `/rea` | Pustaka standar Python; folder `rea_triage_split/` harus ada | `/rea` tidak tersedia |
+| `/rea` lebih cepat | Opsional: modul Rust `iris_rs` yang kamu kompilasi sendiri | Otomatis memakai pemindai Python, hasil sama, lebih lambat pada berkas besar |
+| Mini-browser (`/chrome`) | Bawaan Electron | Bukan masalah |
 
 <a id="cctv"></a>
 
-### CCTV God Eye
+## CCTV God Eye
 
-Kamera IP sendiri atau CCTV lalu lintas resmi daerah, di jendela terpisah. Buka dengan `/cctv` atau `Ctrl+Alt+X`. Tidak perlu server, port, atau kunci API.
+Kamera IP sendiri atau CCTV lalu lintas resmi daerah di jendela terpisah. Buka dengan `/cctv` atau `Ctrl+Alt+X`. Tanpa server, port, atau kunci API tambahan.
 
 ```mermaid
 flowchart LR
@@ -151,24 +180,22 @@ flowchart LR
   F -->|bingkai JPEG| M["cctv-main.js"]
   M --> W["Jendela CCTV<br>(sandbox, cctv-preload.js)"]
   M -->|hitung kendaraan| D["Model lokal YOLOX<br>folder models/"]
-  M -->|gerakan terdeteksi| G["Klip MP4 dan foto<br>folder klip gerakan"]
+  M -->|gerakan terdeteksi| G["Klip MP4 dan foto"]
   M -->|tile peta| T["Penyedia tile peta"]
   W -.->|hanya bila tombol AI nyala| R["9Router<br>jenis, merek, warna"]
 ```
 
 | `/cctv jogja` | `/cctv wall` | `/cctv peta` | `/cctv isi` |
 |:-:|:-:|:-:|:-:|
-| Pilih kamera satu kota | 12 kamera per halaman | Kamera sebagai titik di peta | Ambil kamera dari portal resmi, yang mati dibuang |
+| Kamera satu kota | 12 kamera per halaman | Kamera sebagai titik di peta | Ambil dari portal resmi, yang mati dibuang |
 
 | Kelompok | Kemampuan |
 |---|---|
-| **Navigasi** | Panel wilayah, dinding 12 petak, peta God Eye, dinding favorit (maksimal 12 kamera berbintang), campuran semua kota, preset dinding yang bisa disimpan dan dimuat |
-| **Peta** | Lima gaya (gelap, jalan, satelit, satelit dengan label, topo), titik perkiraan berongga yang bisa ditepatkan (`/cctv lokasi`), penanda berwarna beserta catatan, cincin radius, ukur jarak, peta panas kepadatan per jam, dinding 12 kamera terdekat, dan mode hemat |
-| **Analisis** | Hitung kendaraan lokal (mobil, motor, sepeda, bus, truk, orang) dengan YOLOX, statistik arus per menit, kesehatan per kamera (uptime, putus, gerakan hari ini), pengenalan jenis, merek, dan warna lewat model di 9Router (hanya bila dinyalakan) |
-| **Perekaman** | Deteksi gerakan, foto otomatis, rekam otomatis ke klip MP4, linimasa klip, unduh 5 menit terakhir, notifikasi bunyi dan sistem |
-| **Tampilan** | Mode malam (bisa otomatis 18:00 sampai 06:00), hitam-putih, tata letak dinding, putar otomatis tiap 20 detik, mode kiosk layar besar, HUD radar God Eye |
-
-`ffmpeg` hanya berjalan selama jendela CCTV terbuka. Daftar perintah, tombol, dan catatan privasi lengkap ada di [docs/CCTV.md](docs/CCTV.md).
+| **Navigasi** | Panel wilayah, dinding 12 petak, peta God Eye, favorit (maksimal 12), campuran semua kota, preset dinding |
+| **Peta** | Lima gaya (gelap, jalan, satelit, satelit berlabel, topo), penanda berwarna, cincin radius, ukur jarak, peta panas per jam, mode hemat |
+| **Analisis** | Hitung kendaraan lokal dengan YOLOX, statistik arus per menit, kesehatan per kamera, pengenalan jenis/merek/warna lewat 9Router (hanya bila dinyalakan) |
+| **Perekaman** | Deteksi gerakan, foto otomatis, rekam klip MP4, linimasa klip, unduh 5 menit terakhir, notifikasi |
+| **Tampilan** | Mode malam (bisa otomatis), hitam-putih, putar otomatis, mode kiosk, HUD radar |
 
 <details>
 <summary><b>Pintasan di jendela CCTV</b></summary>
@@ -186,19 +213,22 @@ flowchart LR
 | `P` | Putar otomatis | `N` | Notifikasi gerakan |
 | `J` | Linimasa klip | `B` | Mode kiosk (`Esc` keluar) |
 | `Z` | Mode God Eye | `?` | Bantuan pintasan |
-| `,` `.` | Halaman dinding sebelumnya / berikutnya | `I` / `C` / `X` / `D` | Di peta: favorit / cincin / tandai / daftar |
+| `,` `.` | Halaman dinding sebelumnya / berikutnya | `I` `C` `X` `D` | Di peta: favorit / cincin / tandai / daftar |
 
 </details>
 
 > [!NOTE]
-> Alamat kamera disimpan terenkripsi bila enkripsi Windows tersedia. Portal publik tidak boleh mengalihkan ke alamat LAN, dan jendela CCTV berjalan di sandbox dengan jembatan IPC sempit. Gunakan hanya untuk kamera milikmu atau siaran yang memang publik.
+> Alamat kamera disimpan terenkripsi bila enkripsi Windows tersedia. Portal publik tidak boleh mengalihkan ke alamat LAN, dan jendela CCTV berjalan di sandbox dengan jembatan IPC sempit. Pakai hanya untuk kamera milikmu atau siaran yang memang publik. Detail di [docs/CCTV.md](docs/CCTV.md).
 
 <a id="demo"></a>
-<h2><img src="docs/img/sec/demo.svg" width="100%" alt="Cara kerja agen"></h2>
+
+## Cara kerja agen
 
 <p align="center"><img src="docs/img/demo.svg" width="100%" alt="Ilustrasi alur /agen: kartu izin muncul, pengguna menolak, file tetap utuh"></p>
 
-Urutan lengkap satu tugas `/agen`, dari konfirmasi sampai verifikasi hasil:
+<details>
+<summary><b>Urutan lengkap satu tugas <code>/agen</code></b></summary>
+<br>
 
 ```mermaid
 sequenceDiagram
@@ -221,34 +251,60 @@ sequenceDiagram
   S-->>O: ringkasan, plus [Verifikasi Iris] untuk path di folder kerja
 ```
 
-<a id="perintah"></a>
-<h2><img src="docs/img/sec/perintah.svg" width="100%" alt="Perintah"></h2>
+</details>
 
-Ketik di kotak input overlay, atau tekan `Ctrl+K` untuk mencari perintah. Ketik `/help` (alias `/bantuan`) untuk daftar lengkap di dalam aplikasi.
+> [!NOTE]
+> **Tombol Stop benar-benar menghentikan agen.** Uji `scripts/cek-cancel-hermes.py` membuktikan bahwa memutus koneksi saja tidak menghentikan Hermes (berkas dummy terus bertambah), jadi `server.py` memanggil endpoint `POST /runs/{id}/stop` milik Hermes. Skrip `scripts/cek-stop-hermes.py` mengukur kedua jalur itu; jalankan hanya saat tidak ada tugas Hermes lain.
+
+<a id="perintah"></a>
+
+## Perintah
+
+Ketik di kotak input overlay, atau tekan `Ctrl+K` untuk mencari. `/help` (alias `/bantuan`) menampilkan daftar lengkap di dalam aplikasi.
 
 <p align="center"><img src="docs/img/palette.svg" width="100%" alt="Palet perintah Ctrl+K"></p>
 
 <a id="perintah-chat"></a>
 
-### Perintah chat
-
 | Kelompok | Perintah |
 |---|---|
-| **Agen dan web** | `/agen`, `/chrome` (mini-browser), `/rangkum` (ringkas halaman), `/layar`, `/clip` |
-| **Terjemah dan teks** | `/terjemah` (alias `/tl`), `/ocr`, `/pantau` |
+| **Agen dan web** | `/agen`, `/chrome`, `/rangkum`, `/layar`, `/clip` |
+| **Terjemah dan teks** | `/terjemah` (`/tl`), `/ocr`, `/pantau` |
 | **Dokumen** | `/pdf`, `/docx`, `/gabung`, `/pisah`, `/rotasi`, `/kompres`, `/pdf2img`, `/kecilkan`, `/ubah`, `/konversi`, `/notulen`, `/surat`, `/berkas` |
 | **Bedah file** | `/rea` (`cepat`, `dalam`, `xref`, `disasm`) |
 | **CCTV** | `/cctv` (`wall`, `peta`, `isi`, `kota`, `cari`, `lokasi`, `nama`, `katalog`, `portal`, `daftar`, `tambah`, `cek`, `kualitas`) |
-| **Keseharian** | `/catat`, `/todo`, `/jadwal`, `/pagi`, `/timer`, `/pomodoro`, `/statistik`, `/cadangan`, `/pulihkan` |
-| **Belajar dan hiburan** | `/kana`, `/tekateki`, `/funfact`, `/sapa` |
+| **Keseharian** | `/catat`, `/todo`, `/jadwal`, `/pagi`, `/timer`, `/pomodoro`, `/statistik` (`minggu`, `llm`, `reset`), `/cadangan`, `/pulihkan` |
+| **Belajar dan hiburan** | `/kana`, `/tekateki` (`harian`, `petunjuk`, `lewati`, `skor`, `stop`), `/funfact`, `/sapa` |
 | **Karakter** | `/baju`, `/tema`, `/aura`, `/animasi`, `/gerakan`, `/nari`, `/duduk` |
-| **Suara** | `/stt`, `/vagen`, `/lokal`, `/volume`, `/bisu` (alias `/mute`), `/vv` |
-| **Sistem** | `/sistem`, `/kualitas` (alias `/gpu`), `/palet`, `/pengaturan`, `/muatulang`, `/ekspor`, `/uji` |
+| **Suara** | `/stt`, `/vagen`, `/lokal`, `/volume`, `/bisu` (`/mute`), `/vv` |
+| **Sistem** | `/sistem`, `/kualitas` (`/gpu`), `/palet`, `/pengaturan`, `/muatulang`, `/ekspor`, `/uji` |
 
-Alias lengkap diambil dari `SLASH_ALIAS` di `app.js` dan ditabelkan di [docs/PERINTAH.md](docs/PERINTAH.md#alias-perintah).
+Alias lengkap ada di [docs/PERINTAH.md](docs/PERINTAH.md#alias-perintah).
 
 <details>
-<summary><b>Ubah format Dokumen dan Spreadsheet (<code>/konversi</code>)</b></summary>
+<summary><b>Contoh yang bisa langsung dicoba</b></summary>
+<br>
+
+| Perintah | Fungsi |
+|---|---|
+| `/agen sebutkan isi folder Download` | Hermes bekerja, Iris melapor dan memverifikasi hasilnya |
+| `/terjemah` | Seret area layar; teks Jepang berubah jadi Indonesia di tempat |
+| `/ocr word` | Foto kertas jadi dokumen Word |
+| `/konversi pdf` | Ubah format file yang dilampirkan: Word, PDF, Excel, CSV, TXT |
+| `/cctv surakarta` | Daftar CCTV publik satu kota |
+| `/rea cepat C:\unduhan\sampel.exe` | Triase file mencurigakan tanpa menjalankannya |
+| `/notulen` | Rekaman rapat jadi notulen Word |
+| `/jadwal harian 07:00 cek tugas baru di e-learning` | Jadwalkan tugas agen, sekali atau berulang |
+| `/catat beli kabel charger` | Catatan singkat, tersimpan lokal |
+| `/todo kirim laporan jumat 09:00` | Daftar tugas dengan tenggat |
+| `/vv tidur` | Tidurkan VOICEVOX untuk melonggarkan RAM |
+| `/statistik llm minggu` | Pemakaian model bahasa 7 hari terakhir per fitur (`hari` = hari ini, `bulan` = 30 hari) |
+| `/tekateki harian` | Satu teka-teki per hari; benar = bonus poin dan hitungan hari beruntun |
+
+</details>
+
+<details>
+<summary><b>Ubah format dokumen (<code>/konversi</code>)</b></summary>
 <br>
 
 <p align="center"><img src="docs/img/konversi.svg" width="100%" alt="Peta konversi: DOCX, DOC, PDF, TXT, XLSX, XLS, dan CSV ke format tujuan"></p>
@@ -260,29 +316,7 @@ Lampirkan file (seret ke Iris) lalu ketik tujuannya, atau beri path dalam tanda 
 /konversi csv "D:\data\penjualan.xlsx"
 ```
 
-Banyak berkas sekaligus jadi satu `.zip`, dan berkas yang gagal dilewati lalu dilaporkan. Rumus Excel dipindahkan sebagai nilai terakhir yang tersimpan, dan PDF ke Word hanya memindahkan teksnya. Teks berawalan `=` dari CSV tidak pernah menjadi rumus. Rinciannya ada di [docs/PERINTAH.md](docs/PERINTAH.md#ubah-format-dokumen-konversi).
-
-</details>
-
-<details>
-<summary><b>Tabel perintah (bisa disalin)</b></summary>
-<br>
-
-| Perintah | Fungsi |
-|---|---|
-| `/agen sebutkan isi folder Download` | Hermes bekerja, Iris melapor dan memverifikasi hasilnya |
-| `/terjemah` | Seret area layar, teks Jepang berubah jadi Indonesia di tempat |
-| `/ocr word` | Foto kertas jadi dokumen Word |
-| `/konversi pdf` | Ubah format file yang dilampirkan: Word, PDF, Excel, CSV, TXT |
-| `/cctv surakarta` | Daftar CCTV publik satu kota |
-| `/rea cepat C:\unduhan\sampel.exe` | Triase file mencurigakan tanpa menjalankannya |
-| `/notulen` | Rekaman rapat jadi notulen Word |
-| `/jadwal harian 07:00 cek tugas baru di e-learning` | Jadwalkan tugas agen, sekali atau berulang |
-| `/catat beli kabel charger` | Catatan singkat, tersimpan lokal |
-| `/todo kirim laporan jumat 09:00` | Daftar tugas dengan tenggat |
-| `/vv tidur` | Tidurkan VOICEVOX untuk melonggarkan RAM |
-| `/kana` | Kuis kana |
-| `/aura nyala` | Cincin partikel di sekeliling karakter |
+Banyak berkas sekaligus jadi satu `.zip`, dan berkas yang gagal dilewati lalu dilaporkan. Rumus Excel dipindahkan sebagai nilai terakhir yang tersimpan, PDF ke Word hanya memindahkan teksnya, dan teks berawalan `=` dari CSV tidak pernah menjadi rumus. Rinciannya di [docs/PERINTAH.md](docs/PERINTAH.md#ubah-format-dokumen-konversi).
 
 </details>
 
@@ -294,30 +328,28 @@ Banyak berkas sekaligus jadi satu `.zip`, dan berkas yang gagal dilewati lalu di
 |---|---|
 | `Ctrl+K` | Palet perintah |
 | `Ctrl+Alt+C` | Buka chat |
-| `Ctrl+Alt+T` | Terjemahkan layar (seret untuk memilih area) |
-| `Ctrl+Alt+Y` | Ulangi terjemah di area terakhir |
-| `Ctrl+Alt+G` | Bicara lewat mikrofon (tekan lagi untuk berhenti; tahan lebih dari sekitar 0,45 detik untuk tahan-untuk-bicara pada tombol mic) |
+| `Ctrl+Alt+T` / `Ctrl+Alt+Y` | Terjemahkan layar (seret area) / ulangi di area terakhir |
+| `Ctrl+Alt+G` | Bicara lewat mikrofon (tekan lagi untuk berhenti; tahan lebih dari sekitar 0,45 detik untuk tahan-untuk-bicara) |
 | `Ctrl+Alt+S` | Screenshot layar |
 | `Ctrl+Alt+V` | Tanya isi clipboard |
 | `Ctrl+Alt+W` | Buka atau sembunyikan mini-browser |
-| `Ctrl+Alt+X` | Buka atau tutup jendela CCTV (cadangan bila bentrok: `Ctrl+Shift+Alt+X`) |
+| `Ctrl+Alt+X` | Buka atau tutup jendela CCTV (cadangan: `Ctrl+Shift+Alt+X`) |
 | `Ctrl+Alt+H` | Tampilkan atau sembunyikan Iris |
 | `Ctrl+Alt+B` | Bisukan suara overlay (cadangan: `Ctrl+Alt+M`; bisa diganti lewat `IRIS_MUTE_KEY`) |
 | `Ctrl+Alt+Q` | Keluar darurat |
-| `Ctrl+Alt+D` | Buka DevTools; hanya di mode pengembangan, tidak tersedia di versi rilis |
+| `Ctrl+Alt+D` | DevTools; hanya di mode pengembangan |
 
-Terminal Electron mencetak `Pintasan terdaftar: ...` untuk tiap pintasan yang berhasil. Daftar lengkapnya ada di [docs/PERINTAH.md](docs/PERINTAH.md).
+Terminal Electron mencetak `Pintasan terdaftar: ...` untuk tiap pintasan yang berhasil. Daftar lengkap di [docs/PERINTAH.md](docs/PERINTAH.md).
 
 </details>
 
 <a id="arsitektur"></a>
-<h2><img src="docs/img/sec/arsitektur.svg" width="100%" alt="Arsitektur"></h2>
+
+## Arsitektur
 
 <p align="center">
   <img src="docs/img/architecture.svg" alt="Diagram arsitektur: overlay Electron terhubung lewat WebSocket ke server.py, yang menghubungi 9Router, VOICEVOX, dan Hermes Agent lewat HTTP" width="100%">
 </p>
-
-Overlay adalah wajah dan suara, `server.py` adalah otak, dan Hermes adalah tangan. Penjelasan per komponen ada di [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md).
 
 ```mermaid
 flowchart LR
@@ -341,120 +373,113 @@ flowchart LR
 ```
 
 | Layanan | Port bawaan | Variabel | Wajib? |
-|---|---|---|---|
+|---|---|---|:-:|
 | `server.py` | `127.0.0.1:8765` | `COMPANION_HOST`, `COMPANION_PORT` | Ya |
 | 9Router / endpoint LLM | `localhost:20128` | `NINEROUTER_URL` | Ya |
 | VOICEVOX | `127.0.0.1:50021` | `VOICEVOX_URL` | Tidak |
 | Hermes Agent | `127.0.0.1:8642` | `HERMES_URL` | Tidak |
 
 <a id="teknis"></a>
-<h2><img src="docs/img/sec/teknis.svg" width="100%" alt="Di balik layar"></h2>
 
-Satu pesan melewati beberapa lapisan sebelum Iris menjawab. Jalur atas adalah obrolan biasa; awalan `/agen` membelokkannya ke cabang bawah, tempat kartu izin menunggu jawabanmu.
+<details>
+<summary><b>Di balik layar: alur pesan, peta kode, dan antarmuka</b></summary>
+<br>
+
+Satu pesan melewati beberapa lapisan sebelum Iris menjawab. Awalan `/agen` membelokkannya ke cabang bawah, tempat kartu izin menunggu jawabanmu.
 
 <p align="center"><img src="docs/img/flow.svg" width="100%" alt="Alur satu pesan: kamu, overlay, server.py, 9Router, VOICEVOX, avatar; cabang /agen lewat konfirmasi, Hermes, kartu izin, sandbox Docker, dan verifikasi"></p>
 
-Kodenya terbagi tiga lapisan dengan batas yang jelas:
-
-<p align="center"><img src="docs/img/codemap.svg" width="100%" alt="Peta kode: ukuran dua belas modul utama dalam baris, dikelompokkan menurut Electron, renderer, dan Python"></p>
+<p align="center"><img src="docs/img/codemap.svg" width="100%" alt="Peta kode: ukuran modul utama dalam baris, dikelompokkan menurut Electron, renderer, dan Python"></p>
 
 | Lapisan | Berkas utama | Baris | Tugas |
 |---|---|--:|---|
-| **Python** | `backend/server.py` | 6.558 | Otak: WebSocket, LLM, suara, agen, izin, kesehatan |
-| | `backend/iris_docs.py` | 2.724 | Dokumen: foto ke PDF / Word, alat PDF, konversi, notulen, surat |
+| **Python** | `backend/server.py` | 6.572 | WebSocket, LLM, suara, agen, izin, kesehatan |
+| | `backend/iris_docs.py` | 2.724 | Foto ke PDF / Word, alat PDF, konversi, notulen, surat |
 | | `backend/iris_translate_img.py` | 1.767 | OCR dan penggambar ulang terjemahan layar |
+| | `backend/iris_games.py` | 1.147 | `/tekateki` (なぞなぞ): bank teka-teki, pembuat dan pemeriksa jawaban lewat LLM, tantangan harian, skor |
+| | `backend/iris_web.py` | 396 | Klien baca-saja jembatan mini-browser untuk Hermes (`state`, `text`, `elements`, `shot`) dengan pembersih isi web |
 | **Renderer** | `renderer/app.js` | 8.778 | Avatar VRM, bubble, perintah `/`, palet, monitor |
 | | `renderer/index.html` | 4.113 | Markup dan CSS overlay |
 | | `renderer/ctx.js` | 1.508 | Widget HUD: jam, cuaca, agenda, tugas, lagu |
-| **Electron** | `electron/main.js` | 3.693 | Jendela, tray, pintasan, IPC, keamanan jendela |
-| | `electron/cctv/cctv-main.js` | 1.554 | `ffmpeg`, katalog, peta, penanda, klip gerakan, hitung kendaraan |
-| | `electron/ctx-main.js` | 316 | Sisi main untuk widget HUD: cuaca, kalender, penyimpanan, jaringan |
-| | `electron/cctv/cctv-core.js` | 359 | Pengurai portal dan alamat siaran, argumen `ffmpeg`, penyaring alamat lokal |
-| | `electron/cctv/cctv-alat.js` | 117 | Alat baris perintah: `cek` (diagnosis portal) dan `siapkan` (unduh model) |
+| **Electron** | `electron/main.js` | 3.696 | Jendela, tray, pintasan, IPC, keamanan jendela |
+| | `electron/cctv/cctv-main.js` | 1.555 | `ffmpeg`, katalog, peta, klip gerakan, hitung kendaraan |
+| | `electron/cctv/cctv-core.js` | 359 | Pengurai portal dan alamat siaran, penyaring alamat lokal |
+| | `electron/ctx-main.js` | 316 | Sisi main widget HUD |
+| | `electron/cctv/cctv-alat.js` | 119 | Alat CLI: `cek` (diagnosis portal) dan `siapkan` (unduh model) |
+| | `electron/preload.js` | 125 | Jembatan sempit renderer ke main |
+| | `electron/cctv/cctv-preload.js` | 63 | Jembatan sempit jendela CCTV ke main |
 | **Jendela CCTV** | `electron/cctv/cctv.html` | 2.100 | Dinding, peta God Eye, penanda, klip, HUD |
-| | `electron/preload.js` | 125 | Jembatan sempit antara renderer dan main |
 
-Angka baris dihitung dari berkas yang diunggah pada 18 Desember 2026 (`server.py` naik dari 6.066 ke 6.558 baris sejak hitungan 16 Desember). Modul `/rea` (`rea_triage.py` dan `rea_parts/`) dan peluncur (`IrisLauncher-src/`) tidak termasuk dalam tabel ini.
+Angka baris dihitung ulang dengan `wc -l` dari berkas yang diunggah pada 18 Desember 2026 (17 berkas, termasuk 66 baris `iris_rs/src/lib.rs`). Modul `/rea` dan peluncur tidak termasuk.
 
-| Antarmuka | Pihak | Rincian |
-|---|---|---|
-| **HTTP** | `server.py` | `/ping`, `/health`, serta `/internal/identity` yang membuktikan identitas server dengan HMAC sebelum token dikirim |
-| **WebSocket** `/ws` | Overlay ke `server.py` | Dijaga `Origin`, penjaga `Host` (melawan DNS rebinding), dan header `X-Iris-Token`; belasan jenis pesan masuk (chat, `make_doc`, `ocr`, `stt`, `translate_image`, `approval`, `cancel`, dan lainnya) |
-| **IPC Electron** | `app.js` ke `main.js` | 31 `invoke` dan 15 `send` di `preload.js` (dihitung 18 Desember 2026); semuanya lewat `contextBridge`, tidak ada Node di halaman |
-| **IPC CCTV** | `cctv.html` ke `cctv-main.js` | 20 `invoke` dan 17 `send` di `cctv-preload.js`; panjang masukan dibatasi di jembatan (alamat 500 huruf, foto 400 KB, maksimal 12 kamera di dinding) |
+| Antarmuka | Rincian |
+|---|---|
+| **HTTP** | `/ping`, `/health`, dan `/internal/identity` yang membuktikan identitas server dengan HMAC sebelum token dikirim |
+| **WebSocket** `/ws` | Dijaga `Origin`, penjaga `Host` (melawan DNS rebinding), dan header `X-Iris-Token`; belasan jenis pesan masuk |
+| **IPC Electron** | 31 `invoke` dan 15 `send` di `preload.js`; semua lewat `contextBridge`, tanpa Node di halaman |
+| **IPC CCTV** | 20 `invoke` dan 17 `send` di `cctv-preload.js`; panjang masukan dibatasi di jembatan |
 
-Semuanya dirinci di [docs/API.md](docs/API.md).
+Rincian per rute dan saluran: [docs/API.md](docs/API.md), [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md).
+
+</details>
 
 <a id="keamanan"></a>
-<h2><img src="docs/img/sec/keamanan.svg" width="100%" alt="Keamanan"></h2>
 
-Memberi agen akses ke komputer itu serius, jadi IRIS tidak mengandalkan satu pagar saja:
+## Keamanan
+
+Memberi agen akses ke komputer itu serius, jadi IRIS tidak mengandalkan satu pagar saja.
 
 <p align="center"><img src="docs/img/security.svg" width="100%" alt="Lima lapis pengaman IRIS"></p>
 
-<details>
-<summary><b>Rincian tiap lapis</b></summary>
-<br>
-
 | Lapis | Pengaman | Cara kerjanya |
 |:-:|---|---|
-| **01** | Jaringan | Server hanya mendengar di `127.0.0.1`; `COMPANION_TOKEN` wajib (minimal 16 karakter), dan server menolak start bila kosong atau terlalu pendek |
-| **02** | Isolasi | Terminal agen berjalan di sandbox Docker tanpa jaringan, hanya bisa menulis di folder kerja |
-| **03** | Persetujuan | Tindakan berisiko ditahan dulu dengan kartu Izinkan sekali / Tolak (dua klik); tanpa jawaban berarti ditolak |
-| **04** | Isi tidak tepercaya | Isi web, file, dan dokumen diperlakukan sebagai data, bukan perintah (perlindungan terhadap injeksi prompt) |
+| **01** | Jaringan | Server hanya di `127.0.0.1`; `COMPANION_TOKEN` wajib (minimal 16 karakter), server berhenti bila kosong atau terlalu pendek |
+| **02** | Isolasi | Terminal agen di sandbox Docker tanpa jaringan, hanya bisa menulis di folder kerja |
+| **03** | Persetujuan | Tindakan berisiko ditahan dulu: kartu Izinkan sekali / Tolak (dua klik); tanpa jawaban berarti ditolak |
+| **04** | Isi tidak tepercaya | Isi web, file, dan dokumen diperlakukan sebagai data, bukan perintah |
 | **05** | Privasi | Fitur yang menyentuh privasi mati secara bawaan |
 
-</details>
+> [!WARNING]
+> Pengaman punya batas, dan batasnya dicatat apa adanya. Agen pernah melaporkan "berhasil dihapus" padahal tidak ada tindakan; Iris menambah `[Verifikasi Iris]` untuk path di folder kerja, tetapi tetap cek dengan `dir` atau `ls`. Riwayat dan memori tersimpan polos di disk, jadi jangan taruh folder proyek di drive yang tersinkron ke cloud.
 
-**Apa yang dilindungi, dan di mana batasnya.** Tiap pengaman punya batas; berikut yang paling penting:
+<details>
+<summary><b>Apa yang dilindungi, dan di mana batasnya</b></summary>
+<br>
 
 | Pengaman | Melindungi dari | Batasnya, apa adanya |
 |---|---|---|
-| Token `/ws` + `Origin` + penjaga `Host` | Halaman web atau aplikasi lain yang mencoba bicara ke server | Satu-satunya pengecualian `COMPANION_ALLOW_NO_TOKEN=1` hanya untuk pengembangan |
+| Token `/ws` + `Origin` + penjaga `Host` | Halaman web atau aplikasi lain yang mencoba bicara ke server | Satu-satunya pengecualian `COMPANION_ALLOW_NO_TOKEN=1`, hanya untuk pengembangan |
 | Konfirmasi tugas `/agen` | Salah ketik dan salah paham (hapus, pindah, timpa, format) | Hanya membaca teks permintaanmu, bukan tindakan yang dipilih agen |
-| Kartu izin Hermes | Perintah berisiko yang dijalankan tanpa sepengetahuanmu | Detektor Hermes berbasis pola dan punya celah; pada uji 9 November 2026 `rm` dengan path berkutip lolos tanpa kartu |
+| Kartu izin Hermes | Perintah berisiko yang jalan diam-diam | Detektor Hermes berbasis pola dan punya celah; pada uji 9 November 2026 `rm` dengan path berkutip lolos tanpa kartu |
 | Sandbox Docker tanpa jaringan | Data folder kerja dikirim keluar lewat terminal agen | Agen tetap bisa menghapus isi folder kerjanya; alat web bawaan Hermes berjalan di luar kontainer |
-| Pemisahan data tidak tepercaya | Instruksi tersembunyi di halaman web, file, atau hasil `/rea` | Bergantung pada kepatuhan model; baru lulus 2 uji, jangan dianggap pagar teknis |
-| Izin otomatis baca-saja (`AGENT_APPROVAL_AUTO=readonly`) | Kartu izin berulang untuk perintah yang terbukti hanya membaca | Opt-in dan bawaan mati; pemeriksaan statis tidak bisa menjamin 100% |
+| Pemisahan data tidak tepercaya | Instruksi tersembunyi di web, file, atau hasil `/rea` | Bergantung pada kepatuhan model; baru lulus 2 uji, bukan pagar teknis |
+| Izin otomatis baca-saja (`AGENT_APPROVAL_AUTO=readonly`) | Kartu izin berulang untuk perintah yang hanya membaca | Opt-in, bawaan mati; pemeriksaan statis tidak menjamin 100% |
 | Daftar putih `app://` | Halaman overlay membaca `.env`, `server.py`, atau riwayat | Baru diuji dengan harness terpisah, belum di PC |
 
-Laporan agen juga tidak selalu benar: pernah melaporkan "berhasil dihapus" padahal tidak ada tindakan sama sekali. Cek dengan `dir` atau `ls`; Iris menambah `[Verifikasi Iris]` untuk path di folder kerja agen. Riwayat obrolan dan memori tersimpan polos di disk, jadi jangan taruh folder proyek di drive yang tersinkron ke cloud.
-
-Rincian lengkap dan semua batasnya ada di [docs/KEAMANAN.md](docs/KEAMANAN.md). Untuk melaporkan celah keamanan, mohon jangan buka issue publik; hubungi pemilik repositori secara langsung.
-
-<a id="mulai-cepat"></a>
-<h2><img src="docs/img/sec/mulai-cepat.svg" width="100%" alt="Mulai cepat"></h2>
-
-Panduan langkah demi langkah dari nol ada di [docs/QUICKSTART.md](docs/QUICKSTART.md). Ringkasnya:
-
-### Prasyarat
-
-| Kebutuhan | Keterangan |
-|---|---|
-| Windows 10/11 | Overlay berjalan di Windows |
-| Node.js 18+ | Untuk Electron |
-| Python 3.11+ | Untuk `server.py` |
-| 9Router atau endpoint LLM kompatibel OpenAI | Berjalan di `localhost:20128` secara bawaan |
-| Model avatar `.vrm` | Wajib; repositori tidak menyertakannya |
-| VOICEVOX Engine | Opsional. Port `50021`; tanpa ini Iris menjawab lewat teks saja |
-| WSL2 + Hermes Agent | Opsional. Hanya untuk `/agen` |
-| faster-whisper | Opsional. Hanya untuk bicara lewat mikrofon |
-
-<details>
-<summary>Catatan soal VOICEVOX dan memori</summary>
-<br>
-
-Peluncur menjalankan `vv-engine\run.exe` (build DirectML, mis. versi 0.25.2) dengan GPU yang mendukung DirectX 12; tanpa folder itu ia memakai unit `voicevox` di WSL (CPU). Folder `vv-engine` tidak ada di repositori, letakkan sendiri di folder proyek.
-
-RAM 16 GB disarankan jika Hermes dan model lokal dijalankan bersamaan. Batas memori WSL di proyek ini diset 4 GB lewat `.wslconfig`; lihat [Performa dan RAM](#performa-dan-ram).
+Detail lengkap: [docs/KEAMANAN.md](docs/KEAMANAN.md). Untuk melaporkan celah, jangan buka issue publik; hubungi pemilik repositori langsung.
 
 </details>
+
+<a id="mulai-cepat"></a>
+
+## Mulai cepat
+
+Panduan dari nol ada di [docs/QUICKSTART.md](docs/QUICKSTART.md).
+
+| Kebutuhan | | Keterangan |
+|---|:-:|---|
+| Windows 10/11 | wajib | Overlay berjalan di Windows |
+| Node.js 22.12+ dan Python 3.11+ | wajib | Electron 45 dan `server.py` |
+| 9Router atau endpoint LLM kompatibel OpenAI | wajib | Bawaan `localhost:20128` |
+| Model avatar `.vrm` | wajib | Repositori tidak menyertakannya |
+| VOICEVOX Engine | opsional | Port `50021`; tanpa ini Iris menjawab lewat teks |
+| WSL2 + Hermes Agent | opsional | Hanya untuk `/agen` |
+| faster-whisper | opsional | Hanya untuk mikrofon |
+| Rust + Build Tools VS (C++) | opsional | Hanya untuk mengompilasi `iris_rs` |
 
 <a id="mode-lite"></a>
 
 ### Mode Lite (chat dan avatar, sekitar 5 menit)
-
-Mode Lite hanya butuh Python, Node.js, satu endpoint LLM, dan satu file model VRM. Suara, agen, mikrofon, dan CCTV boleh menyusul.
 
 **1. Unduh dan pasang** (PowerShell):
 
@@ -471,7 +496,7 @@ pip install -r requirements.txt
 copy .env.example .env
 ```
 
-**2. Isi `.env`** dengan nilai milikmu sendiri:
+**2. Isi `.env`** dengan nilai milikmu:
 
 ```ini
 NINEROUTER_URL=http://localhost:20128/v1
@@ -480,11 +505,11 @@ NINEROUTER_MODEL=nama-model-atau-combo-milikmu
 COMPANION_TOKEN=isi-token-acak-minimal-16-karakter
 ```
 
-- `COMPANION_TOKEN` wajib. Server langsung berhenti dengan pesan `[FATAL]` bila kosong atau kurang dari 16 karakter. Buat dengan `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
-- `NINEROUTER_API_KEY` wajib diisi bila opsi "Require API key" di 9Router aktif; kalau tidak, balasan `401 Missing API key`.
-- Memakai endpoint lain? Bentuknya cukup kompatibel OpenAI. Contoh Ollama: `NINEROUTER_URL=http://localhost:11434/v1` dan `NINEROUTER_MODEL=<nama model Ollama>` *(belum diuji dengan IRIS)*.
+- `COMPANION_TOKEN` wajib. Server berhenti dengan pesan `[FATAL]` bila kosong atau kurang dari 16 karakter. Buat dengan `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+- `NINEROUTER_API_KEY` wajib diisi bila opsi "Require API key" di 9Router aktif; kalau tidak, balasannya `401 Missing API key`.
+- Endpoint lain cukup kompatibel OpenAI. Contoh Ollama: `NINEROUTER_URL=http://localhost:11434/v1` *(belum diuji dengan IRIS)*.
 
-**3. Taruh model avatar** di `assets/iris.vrm`. Buat sendiri dengan VRoid Studio atau pakai model yang lisensinya mengizinkan. Tanpa file ini karakter tidak tampil; buka DevTools dengan `Ctrl+Alt+D` (mode pengembangan) dan cek Console. Animasi idle `assets/animations/idle_loop.vrma` disarankan; tanpa itu Iris memakai gerakan prosedural bawaan.
+**3. Taruh model avatar** di `assets/iris.vrm` (buat dengan VRoid Studio atau pakai model yang lisensinya mengizinkan). Animasi idle `assets/animations/idle_loop.vrma` disarankan; tanpa itu Iris memakai gerakan prosedural.
 
 **4. Jalankan** (dua terminal di folder proyek):
 
@@ -496,99 +521,147 @@ COMPANION_TOKEN=isi-token-acak-minimal-16-karakter
 npm start
 ```
 
-**5. Cek.** Buka `http://127.0.0.1:8765/ping` (jawabannya `{"ok":true}`) atau `/health` untuk status tiap layanan. Avatar muncul melayang di desktop; ketik `Halo Iris`, lalu `/help`.
+**5. Cek.** Buka `http://127.0.0.1:8765/ping` (jawabannya `{"ok":true}`) atau `/health` untuk status tiap layanan. Avatar muncul di desktop; ketik `Halo Iris`, lalu `/help`.
 
 > [!WARNING]
-> Jangan meng-commit file `.env`. Isinya kunci API dan token milikmu.
+> Jangan meng-commit `.env`. Isinya kunci API dan token milikmu.
 
-Kalau PowerShell menolak menjalankan `Activate.ps1` karena kebijakan eksekusi, jalankan dulu `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` di jendela yang sama, atau pakai `.\.venv\Scripts\python.exe` langsung tanpa aktivasi.
+<details>
+<summary>PowerShell menolak <code>Activate.ps1</code>?</summary>
+<br>
+
+Jalankan `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` di jendela yang sama, atau pakai `.\.venv\Scripts\python.exe` langsung tanpa aktivasi.
+
+</details>
 
 <a id="instalasi"></a>
 
 ### Mode penuh
 
-Tambahkan sesuai kebutuhan; urutannya bebas dan tiap langkah bisa dilewati.
+Urutannya bebas, tiap langkah boleh dilewati.
 
 | Tambahan | Langkah |
 |---|---|
-| **Suara** | Jalankan VOICEVOX di port `50021` (peluncur melakukannya bila `vv-engine\run.exe` ada). Ubah dengan `VOICEVOX_URL` dan `VOICEVOX_SPEAKER` |
+| **Suara** | Jalankan VOICEVOX di port `50021` (peluncur melakukannya bila `vv-engine\run.exe` ada). Ubah lewat `VOICEVOX_URL` dan `VOICEVOX_SPEAKER` |
 | **Mikrofon** | `pip install faster-whisper`; tekan `Ctrl+Alt+G`. Bahasa bawaan `id`, ganti dengan `/stt` |
-| **Agen** | Pasang WSL2 dan Hermes Agent, aktifkan API server-nya, lalu isi `HERMES_URL`, `HERMES_API_KEY` (sama dengan `API_SERVER_KEY` di Hermes), dan `HERMES_WIN_HOME=/mnt/c/Users/<nama-user-windows>`. Coba dulu perintah aman: `/agen sebutkan isi folder Download` |
-| **CCTV** | Letakkan `ffmpeg.exe` di folder overlay atau PATH; hitung kendaraan opsional lewat `node electron/cctv/cctv-alat.js siapkan` |
-| **Bedah file** | Biarkan `rea_triage_split/` (berisi `rea_triage.py` dan `rea_parts/`) di folder proyek; `backend/server.py` membacanya dari sana |
-| **Dokumen** | Pasang paket opsional di `requirements.txt` (Pillow wajib; sisanya sesuai fitur yang kamu pakai) |
+| **Agen** | Pasang WSL2 dan Hermes Agent, aktifkan API server-nya, isi `HERMES_URL`, `HERMES_API_KEY` (sama dengan `API_SERVER_KEY` di Hermes), dan `HERMES_WIN_HOME=/mnt/c/Users/<nama-user>`. Coba dulu: `/agen sebutkan isi folder Download` |
+| **CCTV** | Letakkan `ffmpeg.exe` di folder overlay atau PATH; hitung kendaraan lewat `node electron/cctv/cctv-alat.js siapkan` |
+| **Bedah file** | Biarkan `rea_triage_split/` di folder proyek; `backend/server.py` membacanya dari sana |
+| **Dokumen** | Pasang paket opsional di `requirements.txt` (Pillow wajib, sisanya sesuai fitur) |
 
-`HERMES_WIN_HOME` penting karena Hermes berjalan di WSL, sehingga `~/Downloads` miliknya adalah folder Linux, bukan folder Download di Windows. Pengaman agen yang aktif: konfirmasi untuk tugas berbahaya, tombol batal, dan batas waktu `HERMES_TIMEOUT` (bawaan 900 detik).
+`HERMES_WIN_HOME` penting karena Hermes berjalan di WSL: `~/Downloads` miliknya adalah folder Linux, bukan Download di Windows.
+
+<details>
+<summary><b>Opsional: pemindai string Rust (<code>iris_rs</code>)</b></summary>
+<br>
+
+Modul kecil (PyO3 + maturin) pengganti `_strings`, pemindai string ASCII dan UTF-16LE yang dipakai `/rea`. Hasilnya sama dengan versi Python; hanya kecepatan pada berkas besar yang berubah. Belum dikompilasi? `_strings` otomatis memakai Python, jadi langkah ini boleh dilewati.
+
+**Prasyarat:** Rust ([rustup](https://rustup.rs)) dan Build Tools for Visual Studio 2022 dengan komponen *Desktop development with C++*. VS Code saja tidak cukup karena Rust di Windows memakai `link.exe` milik Microsoft.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install maturin
+.\.venv\Scripts\python.exe -m maturin develop --manifest-path iris_rs/Cargo.toml --release
+
+# cek: harus mencetak ['abcdefg hello']
+.\.venv\Scripts\python.exe -c "import iris_rs; print(iris_rs.strings(b'abcdefg hello'))"
+```
+
+Modul terpasang di `.venv` (bukan di repositori; `iris_rs/target/` ada di `.gitignore`), jadi kompilasi ulang setelah mengubah `iris_rs/src/lib.rs` atau di komputer lain. Galat `link.exe` / `msvcrt.lib`: lihat [Pemecahan masalah](#pemecahan-masalah).
+
+</details>
 
 ### Menjalankan dengan peluncur
 
-Cara paling mudah adalah lewat peluncur. `IrisLauncher.exe` menyalakan WSL, layanan pendukung, server, dan overlay sekaligus, dan memeriksa kesehatan tiap layanan. Bangun sendiri dengan `IrisLauncher-src\build.bat` (memakai `csc.exe` bawaan Windows, tanpa memasang apa pun), atau unduh dari tab Releases bila tersedia. Rinciannya di [docs/PELUNCUR.md](docs/PELUNCUR.md).
+`IrisLauncher.exe` (v1.4.1) menyalakan WSL, layanan pendukung, server, dan overlay sekaligus, lalu memeriksa kesehatan tiap layanan. Bangun sendiri dengan `IrisLauncher-src\build.bat` (memakai `csc.exe` bawaan Windows). Detail di [docs/PELUNCUR.md](docs/PELUNCUR.md).
 
 <details>
-<summary>Catatan menjalankan manual</summary>
+<summary><b>Skrip di balik peluncur</b></summary>
 <br>
 
-Karena `COMPANION_TOKEN` wajib, halaman `http://127.0.0.1:8765` di browser tidak bisa dipakai untuk chat (browser tidak dapat mengirim header token). Gunakan overlay Electron. Halaman tes `dev/test_client.html` hanya tersedia bila server sengaja dijalankan dengan `COMPANION_ALLOW_NO_TOKEN=1` dan token kosong; jangan dipakai untuk pemakaian sehari-hari.
+| Skrip | Tugas |
+|---|---|
+| `iris-start.ps1` / `iris-stop.ps1` | Menyalakan dan mematikan semua layanan dengan urutan yang benar; log ke `storage/logs/` |
+| `iris-service.ps1` | Pembungkus layanan WSL (9Router, VOICEVOX) |
+| `iris-hermes.ps1` | Saklar Hermes dan WSL: mati melepas RAM `VmmemWSL`; nyala membangunkan WSL dan Hermes. Jangan dimatikan saat `/agen` sedang bekerja |
+| `iris-doctor.ps1` | Diagnosis: folder, `.venv`, Electron, `.env`, port, WSL, Hermes, `.wslconfig`, disk, RAM |
+| `iris-update.ps1` | Cek dan pasang update komponen (hanya yang berubah dicek ulang setelahnya) |
+| `iris-backup.ps1` | Cadangkan, daftar, dan pulihkan proyek beserta `.env` |
+| `iris-sign.ps1` | Alat penulis rilis, bukan bagian exe: menandatangani `IrisLauncher.exe` dengan kunci RSA 3072 supaya update peluncur bisa diverifikasi |
 
-Server dan overlay hanya membaca `.env` saat start. Setiap kali kamu mengubahnya, restart keduanya.
+Menu **Alat** membuka folder proyek, folder Downloads, `.env`, `.wslconfig`, dan `config.yaml` Hermes. Tema warna peluncur punya lima preset (ungu bawaan, biru, mawar, hijau, cyber) dan berlaku setelah peluncur dibuka ulang.
 
 </details>
+
+> [!NOTE]
+> Karena token wajib, halaman `http://127.0.0.1:8765` di browser tidak bisa dipakai chat (browser tidak bisa mengirim header token). Pakai overlay Electron. Server dan overlay membaca `.env` hanya saat start: ubah, lalu restart keduanya.
 
 <a id="konfigurasi"></a>
 
 ## Konfigurasi
 
-Semua pengaturan dibaca dari file `.env` (di folder proyek atau di folder user Windows; `~/.env` dibaca lebih dulu). Contoh lengkap ada di `.env.example`, dan semua variabel dirinci di [docs/KONFIGURASI.md](docs/KONFIGURASI.md). Nilai bawaan di bawah dibaca langsung dari `server.py`.
+Semua pengaturan dibaca dari `.env` (folder proyek atau folder user Windows; `~/.env` dibaca lebih dulu). Contoh lengkap ada di `.env.example`; semua variabel dirinci di [docs/KONFIGURASI.md](docs/KONFIGURASI.md).
 
 | Variabel | Bawaan | Fungsi |
 |---|---|---|
-| `COMPANION_TOKEN` | kosong | **Wajib**, minimal 16 karakter. Token WebSocket antara overlay dan server |
+| `COMPANION_TOKEN` | kosong | **Wajib**, minimal 16 karakter. Token WebSocket overlay ke server |
 | `COMPANION_ALLOW_NO_TOKEN` | mati | `1` mengizinkan `/ws` tanpa token. Hanya untuk pengembangan dan tes |
-| `COMPANION_HOST` / `COMPANION_PORT` | `127.0.0.1` / `8765` | Alamat server; server mencetak peringatan bila host bukan loopback |
-| `COMPANION_USER_NAME` | `Rover` | Nama yang Iris pakai untuk memanggilmu |
-| `NINEROUTER_URL` | `http://localhost:20128/v1` | Endpoint LLM kompatibel OpenAI |
-| `NINEROUTER_API_KEY` | kosong | Wajib bila endpoint meminta kunci API |
-| `NINEROUTER_MODEL` | `Iris` | Nama model atau combo di endpoint-mu; ganti sesuai yang ada di sana |
-| `NINEROUTER_VISION_MODEL` | `NINEROUTER_MODEL` | Model yang membaca gambar (screenshot, terjemah layar) |
+| `COMPANION_HOST` / `COMPANION_PORT` | `127.0.0.1` / `8765` | Alamat server; host non-loopback memicu peringatan |
+| `NINEROUTER_URL` / `NINEROUTER_API_KEY` | `http://localhost:20128/v1` / kosong | Endpoint LLM; kunci wajib bila endpoint memintanya |
+| `NINEROUTER_MODEL` | `Iris` | Nama model atau combo di endpoint-mu |
+| `NINEROUTER_VISION_MODEL` | `NINEROUTER_MODEL` | Model pembaca gambar (screenshot, terjemah layar) |
+| `NINEROUTER_FALLBACK_MODEL` | kosong | Model cadangan obrolan; hanya dipakai bila model utama gagal sementara (timeout, 429, 5xx) dan belum ada satu baris balasan pun. Kosong = mati |
+| `NINEROUTER_VISION_FALLBACK_MODEL` | kosong | Padanan cadangan untuk pesan bergambar |
 | `VOICEVOX_URL` / `VOICEVOX_SPEAKER` | `http://127.0.0.1:50021` / `2` | Mesin suara dan pilihan suara |
-| `HERMES_URL` / `HERMES_API_KEY` | `http://127.0.0.1:8642/v1` / kosong | Agen komputer; kunci harus sama dengan `API_SERVER_KEY` di Hermes |
+| `HERMES_URL` / `HERMES_API_KEY` | `http://127.0.0.1:8642/v1` / kosong | Agen komputer; kunci = `API_SERVER_KEY` di Hermes |
 | `HERMES_WIN_HOME` | `/mnt/c/Users/<user>` | Home Windows sebagaimana terlihat dari WSL |
-| `HERMES_TIMEOUT` | `900` | Batas tunggu satu tugas agen, dalam detik |
-| `HERMES_SANDBOX` | `0` | `1` menolak tugas dengan path di luar sandbox |
-| `AGENT_CONFIRM` | `1` | Minta konfirmasi sebelum tugas `/agen` yang berpotensi berbahaya |
+| `HERMES_TIMEOUT` | `900` | Batas tunggu satu tugas agen (detik) |
+| `AGENT_CONFIRM` | `1` | Konfirmasi sebelum tugas `/agen` yang berpotensi berbahaya |
 | `AGENT_APPROVAL_AUTO` | `0` | `readonly` meloloskan otomatis perintah yang terbukti hanya membaca |
+| `IRIS_STT_MODEL` / `IRIS_STT_LANG` | `base` / `id` | Ukuran model Whisper dan bahasa pengenalan suara |
+| `IRIS_FIND_ROOTS` | kosong | Folder yang boleh dicari `/berkas`, dipisah `;` |
+| `REA_ROOTS` | folder sandbox | Pembatas path untuk `/rea` |
+
+<details>
+<summary><b>Variabel lain yang sering disetel</b></summary>
+<br>
+
+| Variabel | Bawaan | Fungsi |
+|---|---|---|
+| `COMPANION_USER_NAME` | `Rover` | Nama panggilanmu bagi Iris |
+| `HERMES_SANDBOX` | `0` | `1` menolak tugas dengan path di luar sandbox |
 | `AGENT_APPROVAL_MAX_PENDING` | `3` | Kartu izin yang boleh menunggu bersamaan |
-| `AGENT_CONFIRM_TASK_MAX` | `2000` | Tugas `/agen` yang lebih panjang ditolak, bukan dipotong |
-| `IRIS_STT_MODEL` | `base` | Ukuran model Whisper (`small` lebih akurat, lebih berat) |
-| `IRIS_STT_LANG` | `id` | Bahasa pengenalan suara; kosong berarti deteksi otomatis. Bisa diganti saat berjalan dengan `/stt` |
-| `IRIS_STT_UNLOAD_MIN` | `10` | Model Whisper dilepas dari RAM setelah sekian menit tidak dipakai (`0` = tidak pernah) |
+| `AGENT_CONFIRM_TASK_MAX` | `2000` | Tugas `/agen` lebih panjang ditolak, bukan dipotong |
+| `IRIS_STT_UNLOAD_MIN` | `10` | Whisper dilepas dari RAM setelah sekian menit (`0` = tidak pernah) |
 | `IRIS_HISTORY_DAYS` | `3` | Lama riwayat percakapan disimpan |
 | `IRIS_MAX_WS` | `8` | Koneksi `/ws` bersamaan |
-| `IRIS_HEALTH_SEC` | `45` | Jeda dorong status kesehatan ke overlay, minimal 15 detik |
-| `IRIS_FIND_ROOTS` | kosong | Folder yang boleh dicari `/berkas`, dipisah `;` |
+| `IRIS_HEALTH_SEC` | `45` | Jeda dorong status kesehatan ke overlay (minimal 15) |
 | `IRIS_OCR_MAX_IMAGES` | `20` | Gambar per perintah `/ocr` |
-| `IRIS_NOTULEN_MAX_MIN` | `120` | Rekaman `/notulen` lebih panjang dari ini dipotong |
+| `IRIS_NOTULEN_MAX_MIN` | `120` | Rekaman `/notulen` lebih panjang dipotong |
 | `IRIS_TL_MAX_PIXELS` | `40000000` | Terjemah layar menolak gambar di atas batas ini |
-| `IRIS_FFMPEG` | kosong | Jalur `ffmpeg.exe` untuk CCTV bila tidak ada di folder overlay atau PATH (juga bisa lewat `/cctv ffmpeg <jalur>`) |
-| `IRIS_MUTE_KEY` | kosong | Pintasan pengganti untuk bisukan suara, mis. `Control+Alt+J` |
-| `REA_ROOTS` | folder sandbox | Pembatas path untuk `/rea`; bila diisi, menang atas bawaan server |
+| `IRIS_USAGE` | `1` | `0` mematikan pencatatan pemakaian LLM untuk `/statistik llm` |
+| `IRIS_USAGE_FILE` | `storage/data/iris-usage.json` | Lokasi berkas pemakaian (disimpan 35 hari) |
+| `IRIS_THOUGHT_FALLBACK` | `0.5` | Peluang pikiran batin lokal bila model tidak menulis `[thought]` (`0` = mati) |
+| `IRIS_FFMPEG` | kosong | Jalur `ffmpeg.exe` untuk CCTV |
+| `IRIS_MUTE_KEY` | kosong | Pintasan pengganti bisukan suara, mis. `Control+Alt+J` |
 
-Variabel lain (`IRIS_TL_*`, `IRIS_SUGGEST_*`, `IRIS_DOC_*`, `IRIS_MEDIA_*`, dan seterusnya) ada di [docs/KONFIGURASI.md](docs/KONFIGURASI.md).
+Sisanya (`IRIS_TL_*`, `IRIS_SUGGEST_*`, `IRIS_DOC_*`, `IRIS_MEDIA_*`, dst.) ada di [docs/KONFIGURASI.md](docs/KONFIGURASI.md).
+
+</details>
 
 <a id="performa-dan-ram"></a>
 
-## Performa dan RAM
+### Performa dan RAM
 
-Pengukuran pengembang di satu laptop 16 GB (Desember 2026): overlay Electron sekitar 600 MB, heap JavaScript sekitar 90 MB, dan WSL2 (Hermes) antara 0,4 dan 1,3 GB. Sebagian besar pemakaian RAM ada di aplikasi lain. Angka ini dari satu mesin, jadi anggap sebagai gambaran, bukan jaminan.
+Pengukuran di satu laptop 16 GB (Desember 2026): overlay Electron sekitar 600 MB, heap JavaScript sekitar 90 MB, WSL2 (Hermes) 0,4 sampai 1,3 GB. Anggap sebagai gambaran dari satu mesin, bukan jaminan.
 
 | Yang bisa dilakukan | Cara |
 |---|---|
-| Batasi memori WSL | Atur `.wslconfig` di folder user Windows (contoh di bawah), lalu `wsl --shutdown` |
-| Tidurkan VOICEVOX | `/vv tidur`; bangunkan dengan `/vv bangun`. `/vv pantau nyala` menawarkan menidurkannya sendiri saat RAM hampir penuh |
-| Lepas model Whisper | Otomatis setelah `IRIS_STT_UNLOAD_MIN` menit tidak dipakai |
+| Batasi memori WSL | `.wslconfig` (contoh di bawah), lalu `wsl --shutdown` |
+| Tidurkan VOICEVOX | `/vv tidur`; bangunkan dengan `/vv bangun`; `/vv pantau nyala` menidurkannya otomatis saat RAM hampir penuh |
 | Turunkan kualitas render | `/kualitas hemat` (atau `/gpu`) |
-| Lihat pemakaian | `/sistem` untuk CPU dan RAM, `/chrome ram` untuk panel mini-browser |
-| Diagnosis menyeluruh | `iris-doctor.ps1` memeriksa folder proyek, `.venv`, Electron, `.env`, port, WSL, Hermes, `.wslconfig`, disk, dan RAM |
+| Lihat pemakaian | `/sistem` (CPU, RAM), `/chrome ram` (mini-browser) |
+| Diagnosis menyeluruh | `iris-doctor.ps1`: folder, `.venv`, Electron, `.env`, port, WSL, Hermes, `.wslconfig`, disk, RAM |
 
 ```ini
 [wsl2]
@@ -596,35 +669,80 @@ memory=4GB
 networkingMode=mirrored
 ```
 
-`networkingMode=mirrored` penting: tanpa itu WSL dalam mode NAT tidak menjangkau VOICEVOX dan layanan lain di `localhost` Windows, dan Iris melapor layanan "offline" padahal hidup. Kalau `.wslconfig` sudah berisi pengaturan lain, jangan ditimpa; tambahkan barisnya saja.
+`networkingMode=mirrored` penting: dalam mode NAT, WSL tidak menjangkau VOICEVOX dan layanan lain di `localhost` Windows, sehingga Iris melapor layanan "offline" padahal hidup. Jika `.wslconfig` sudah berisi pengaturan lain, tambahkan barisnya saja.
+
+<a id="pemakaian-llm"></a>
+
+### Pemakaian LLM dan model cadangan
+
+Setiap panggilan model lewat server dicatat per hari dan per fitur. Yang disimpan hanya **angka**: jumlah panggilan, galat, karakter terkirim dan diterima, jumlah gambar, dan detik. Isi pesan dan balasan tidak pernah ditulis ke berkas ini.
+
+```
+/statistik llm            7 hari terakhir (bawaan)
+/statistik llm hari       hari ini
+/statistik llm bulan      30 hari
+```
+
+| Hal | Rincian |
+|---|---|
+| **Satuan** | Karakter, bukan token: stream 9Router tidak mengirim jumlah token asli |
+| **Tidak tercakup** | Agen Hermes dan pembuat atau pemeriksa teka-teki (`iris_games.py` memakai klien sendiri) |
+| **Lokasi dan masa simpan** | `storage/data/iris-usage.json`, 35 hari terakhir; `IRIS_USAGE_FILE` mengganti lokasi |
+| **Mematikan** | `IRIS_USAGE=0` |
+
+Rincian variabel dan tag fitur ada di [docs/KONFIGURASI.md](docs/KONFIGURASI.md#pemakaian-llm-dan-model-cadangan).
+
+**Model cadangan.** Combo 9Router sudah punya cadangan antarpenyedia. `NINEROUTER_FALLBACK_MODEL` hanyalah jaring terakhir bila *seluruh* combo gagal, misalnya model lokal sebagai cadangan layanan cloud. Cadangan dipakai hanya pada galat sementara (timeout, 429, 5xx) dan sebelum ada satu baris balasan pun yang keluar, serta tidak dipakai untuk komentar layar otomatis (`/pantau`).
+
+<a id="data-dan-cadangan"></a>
+
+### Data, log, dan cadangan
+
+Semua yang dibuat saat berjalan ada di `storage/` dan tidak masuk repositori.
+
+| Lokasi | Isi | Catatan |
+|---|---|---|
+| `storage/data/` | `iris-history.json` (riwayat obrolan), `iris-usage.json` (pemakaian LLM) | Tersimpan polos; berkas lama di root dipindahkan otomatis saat server start |
+| `storage/logs/` | Log peluncur, server, overlay, dan VOICEVOX | Dibuat oleh `iris-start.ps1` dan peluncur |
+| `_cadangan/` | Cadangan proyek dari peluncur | Lima terbaru disimpan secara bawaan |
+| `rea-reports/` | Laporan Markdown `/rea` | Dibuat per analisis |
+| `data/` | Bank teka-teki (`tekateki.json`) dan statusnya | Bagian dari proyek, bukan data pribadi |
+
+| Cadangan | Mencakup | Cara |
+|---|---|---|
+| **Pengaturan overlay** | Pengaturan, catatan, tugas, dan jadwal yang tersimpan di overlay | `/cadangan` menulis berkas `.json`, `/pulihkan` memulihkan |
+| **Proyek dan `.env`** | Folder proyek beserta `.env` proyek dan `.env` profil; tanpa `.venv`, `node_modules`, `vv-engine`, dan log | Menu peluncur, atau `iris-backup.ps1 -Aksi cadangkan` / `daftar` / `pulihkan` |
+
+Pulihkan dari peluncur membuat cadangan pengaman dari keadaan sekarang lebih dulu (label `sebelum-pulih`), mematikan server dan overlay, lalu menimpa berkas dari cadangan. Berkas yang dibuat *sesudah* cadangan itu tidak dihapus. Alur pemulihan ujung ke ujung belum diuji di PC (lihat [Kriteria siap rilis](#arah-pengembangan)).
+
+> [!WARNING]
+> Pastikan `.gitignore`-mu mencakup `storage/`, `_cadangan/`, `iris-usage.json`, dan `iris_rs/target/`. Berkas riwayat dan `.env` berisi data pribadi dan kunci.
 
 <a id="pemecahan-masalah"></a>
 
 ## Pemecahan masalah
 
-Buka `http://127.0.0.1:8765/health` dulu untuk melihat layanan mana yang mati. Titik status di overlay juga menunjukkan layanan bermasalah.
+Buka `http://127.0.0.1:8765/health` dulu untuk melihat layanan mana yang mati; titik status di overlay juga menunjukkannya.
 
 | Gejala | Penyebab paling mungkin dan cara mengecek |
 |---|---|
-| Server langsung berhenti dengan `[FATAL]` | `COMPANION_TOKEN` kosong atau kurang dari 16 karakter. Buat token baru (lihat [Mode Lite](#mode-lite)), lalu restart |
-| Overlay muncul tapi tidak membalas, log `/ws ditolak` | Token server dan overlay berbeda, atau server belum jalan. Samakan token, restart keduanya |
+| Server langsung berhenti dengan `[FATAL]` | `COMPANION_TOKEN` kosong atau kurang dari 16 karakter. Buat token baru lalu restart |
+| Overlay tidak membalas, log `/ws ditolak` | Token server dan overlay berbeda, atau server belum jalan. Samakan token, restart keduanya |
 | `401 Missing API key` | Isi `NINEROUTER_API_KEY` di `.env`, lalu restart |
-| Karakter tidak tampil atau kotak kosong | Pastikan `assets/iris.vrm` ada. Di mode pengembangan, `Ctrl+Alt+D` membuka DevTools; lihat tab Console |
-| Iris membalas tapi tanpa suara | VOICEVOX belum jalan di port `50021` atau `VOICEVOX_URL` salah; log server menampilkan `VOICEVOX gagal` |
-| Iris melapor VOICEVOX, 9Router, atau Hermes "offline" padahal hidup | WSL dalam mode NAT tidak menjangkau `localhost` Windows. Pakai `networkingMode=mirrored` (lihat [RAM](#performa-dan-ram)) |
-| `/agen` membalas HTTP 503 atau tidak merespons | API server Hermes belum aktif, atau `HERMES_API_KEY` tidak sama dengan `API_SERVER_KEY`. Batas tunggu `HERMES_TIMEOUT` bawaan 900 detik |
-| `/agen` menolak path atau salah folder | Hermes berjalan di WSL: isi `HERMES_WIN_HOME`. Path di luar sandbox ditolak bila `HERMES_SANDBOX=1` |
-| Mikrofon tidak merekam | `pip install faster-whisper` dan izin mikrofon Windows untuk aplikasi desktop. Pesan "Pengenalan suara belum terpasang" berarti paketnya belum ada |
-| Perintah dokumen gagal | Pesan galat menyebut paket yang kurang; pasang dari `requirements.txt`. Pada `externally-managed-environment`, pakai `.venv` |
-| Pintasan tidak bereaksi | Aplikasi lain memakainya. `Ctrl+Alt+X` dan bisukan punya cadangan (lihat [Pintasan](#perintah)); terminal Electron mencetak pintasan yang berhasil terdaftar |
-| `/cctv <kota>` kosong atau kamera tidak tampil | Portal daerah berubah atau mati. Jalankan `node electron/cctv/cctv-alat.js cek <kota>` dan baca `cek-cctv-hasil.txt`, atau `/cctv portal cek` |
-| Jendela CCTV terbuka tapi hitam | `ffmpeg.exe` tidak ditemukan (taruh di folder overlay, PATH, atau `/cctv ffmpeg <jalur>`); untuk kamera sendiri pakai sub-stream |
-| Tombol `O` (hitung kendaraan) tidak berfungsi | Jalankan `node electron/cctv/cctv-alat.js siapkan` (unduhan diperiksa SHA-256), lalu tutup dan buka lagi jendela CCTV |
-| Titik kamera di peta berongga | Lokasinya perkiraan; tepatkan lewat tombol Atur lokasi atau `/cctv lokasi <nama> <lintang> <bujur>` |
-| Iris lag atau RAM penuh | Lihat [Performa dan RAM](#performa-dan-ram) |
-| `127.0.0.1:8765` hanya menampilkan "Server Iris aktif" | Normal bila token aktif. Chat lewat overlay Electron, bukan browser |
+| Karakter tidak tampil | Pastikan `assets/iris.vrm` ada; di mode pengembangan buka DevTools (`Ctrl+Alt+D`) dan cek Console |
+| Ada balasan tapi tanpa suara | VOICEVOX belum jalan di `50021`, atau `VOICEVOX_URL` salah; log server menampilkan `VOICEVOX gagal` |
+| Layanan "offline" padahal hidup | WSL mode NAT; pakai `networkingMode=mirrored` ([RAM](#performa-dan-ram)) |
+| `/agen` HTTP 503 atau diam | API server Hermes belum aktif, atau `HERMES_API_KEY` tidak sama dengan `API_SERVER_KEY` |
+| `/agen` salah folder atau menolak path | Isi `HERMES_WIN_HOME`; path di luar sandbox ditolak bila `HERMES_SANDBOX=1` |
+| Perintah dokumen gagal | Galat menyebut paket yang kurang; pasang dari `requirements.txt` di dalam `.venv` |
+| Pintasan tidak bereaksi | Dipakai aplikasi lain; terminal Electron mencetak pintasan yang berhasil terdaftar |
+| `/cctv <kota>` kosong | Portal berubah atau mati: `node electron/cctv/cctv-alat.js cek <kota>`, atau `/cctv portal cek` |
+| Jendela CCTV hitam | `ffmpeg.exe` tidak ditemukan; untuk kamera sendiri pakai sub-stream |
+| Tombol `O` (hitung kendaraan) mati | `node electron/cctv/cctv-alat.js siapkan`, lalu buka ulang jendela CCTV |
+| Kompilasi `iris_rs`: `link.exe not found` | Pasang Build Tools VS dengan *Desktop development with C++*, buka PowerShell baru, ulangi `maturin develop` |
+| Kompilasi `iris_rs`: `LNK1104 ... msvcrt.lib` | Rust memakai MSVC yang salah; jalankan dari *Developer PowerShell for VS 2022*, lalu ulangi |
 
-Tabel yang lebih lengkap ada di [docs/PEMECAHAN-MASALAH.md](docs/PEMECAHAN-MASALAH.md).
+Tabel lebih lengkap: [docs/PEMECAHAN-MASALAH.md](docs/PEMECAHAN-MASALAH.md).
 
 ### Pertanyaan umum
 
@@ -632,15 +750,7 @@ Tabel yang lebih lengkap ada di [docs/PEMECAHAN-MASALAH.md](docs/PEMECAHAN-MASAL
 <summary><b>Apakah saya wajib punya VOICEVOX, WSL2, dan Hermes?</b></summary>
 <br>
 
-Tidak. Yang wajib hanya Node.js, Python, sebuah endpoint LLM kompatibel OpenAI (bawaannya 9Router di `localhost:20128`), dan model VRM. Tanpa VOICEVOX, Iris menjawab lewat teks. WSL2 dan Hermes hanya dibutuhkan untuk `/agen`; perintah lain seperti `/terjemah`, `/ocr`, `/cctv`, `/catat`, dan `/todo` berjalan tanpa itu.
-
-</details>
-
-<details>
-<summary><b>Kenapa <code>http://127.0.0.1:8765</code> di browser tidak bisa dipakai chat?</b></summary>
-<br>
-
-Karena chat lewat WebSocket yang meminta header `X-Iris-Token`, dan browser tidak bisa mengirim header itu dari halaman biasa. Pakai overlay Electron. Untuk sekadar mengecek server hidup, buka `/ping`.
+Tidak. Yang wajib hanya Node.js, Python, endpoint LLM kompatibel OpenAI, dan model VRM. Tanpa VOICEVOX Iris menjawab lewat teks. WSL2 dan Hermes hanya untuk `/agen`; `/terjemah`, `/ocr`, `/cctv`, `/catat`, `/todo`, dan lainnya jalan tanpa itu.
 
 </details>
 
@@ -648,7 +758,7 @@ Karena chat lewat WebSocket yang meminta header `X-Iris-Token`, dan browser tida
 <summary><b>Apakah Iris membaca layar saya terus-menerus?</b></summary>
 <br>
 
-Tidak. Fitur yang menyentuh privasi mati secara bawaan. Screenshot hanya diambil atas perintahmu (tombol kamera, `Ctrl+Alt+S`, atau menu tray), dan `/pantau` harus kamu nyalakan sendiri. Isi clipboard hanya dibaca atas perintahmu (`Ctrl+Alt+V`) atau bila kamu mengaktifkan tawaran aksi atau riwayat clipboard. Rinciannya ada di [Keamanan](docs/KEAMANAN.md).
+Tidak. Fitur yang menyentuh privasi mati secara bawaan. Screenshot hanya diambil atas perintahmu (tombol kamera, `Ctrl+Alt+S`, menu tray), `/pantau` harus kamu nyalakan sendiri, dan clipboard hanya dibaca atas perintahmu (`Ctrl+Alt+V`) atau bila kamu mengaktifkan tawaran aksi atau riwayat clipboard. Lihat [Keamanan](docs/KEAMANAN.md).
 
 </details>
 
@@ -656,7 +766,7 @@ Tidak. Fitur yang menyentuh privasi mati secara bawaan. Screenshot hanya diambil
 <summary><b>Ke mana teks dan gambar yang saya kirim pergi?</b></summary>
 <br>
 
-Ke endpoint yang kamu atur di `NINEROUTER_URL`. Bila itu model lokal, datanya tetap di PC-mu; bila itu layanan cloud, teks dan gambar ikut dikirim ke sana. Server sendiri secara bawaan hanya mendengar di `127.0.0.1`.
+Ke endpoint di `NINEROUTER_URL`. Model lokal: data tetap di PC-mu. Layanan cloud: teks dan gambar ikut terkirim ke sana. Server sendiri hanya mendengar di `127.0.0.1`.
 
 </details>
 
@@ -664,15 +774,7 @@ Ke endpoint yang kamu atur di `NINEROUTER_URL`. Bila itu model lokal, datanya te
 <summary><b>Apakah memori dan riwayat obrolan aman?</b></summary>
 <br>
 
-Memori dan riwayat menolak menyimpan isi yang mirip rahasia (kata sandi, token, `sk-...`, dan angka 13 sampai 19 digit seperti nomor kartu atau NIK), dan berkasnya dibuat dengan izin terbatas. Tetapi keduanya tersimpan polos di disk, jadi jangan taruh folder proyek di drive yang tersinkron ke cloud dan jangan bagikan log server sembarangan.
-
-</details>
-
-<details>
-<summary><b>Ada yang tidak berjalan. Mulai dari mana?</b></summary>
-<br>
-
-Buka `/health`, cek tabel [Pemecahan masalah](#pemecahan-masalah), lalu lihat [Status pengujian](docs/STATUS.md): sebagian fitur masih bertanda eksperimental.
+Keduanya menolak menyimpan isi yang mirip rahasia (kata sandi, token, `sk-...`, angka 13 sampai 19 digit seperti nomor kartu atau NIK), dan berkasnya dibuat dengan izin terbatas. Tetapi tersimpan polos di disk: jangan taruh folder proyek di drive yang tersinkron ke cloud dan jangan bagikan log server sembarangan.
 
 </details>
 
@@ -680,42 +782,43 @@ Buka `/health`, cek tabel [Pemecahan masalah](#pemecahan-masalah), lalu lihat [S
 
 ## Pengembangan
 
-Bagian ini untuk yang ingin membaca, menjalankan tes, atau memperluas IRIS.
-
 ### Peta berkas
 
 ```
 .
-├── electron/                            # Electron: main.js, preload.js, ctx-main.js (jendela, tray, pintasan, IPC, widget HUD)
-│   └── cctv/                            # CCTV: cctv-main.js, cctv-core.js, cctv-preload.js, cctv.html, cctv-alat.js
-├── renderer/                            # index.html, app.js, ctx.js (markup + CSS, logika overlay, widget HUD)
-├── backend/                             # Python: server.py (FastAPI + WebSocket), iris_docs.py, iris_translate_img.py,
-│                                        #         iris_web.py (CLI mini-browser), iris_games.py (teka-teki)
-├── rea_triage_split/                    # /rea: pemuat, rea_parts/ (49 bagian), build_single.py, tes
-├── rea_plugins/, example_plugin.py      # plugin parser Asset Explorer
-├── IrisLauncher-src/                    # peluncur (C# dan PowerShell)
-├── tests/, test_*.py, test_*.js         # tes otomatis
-└── docs/                                # 14 dokumen + docs/img (aset gambar)
+├── electron/                # main.js, preload.js, ctx-main.js (jendela, tray, pintasan, IPC, HUD)
+│   └── cctv/                # cctv-main.js, cctv-core.js, cctv-preload.js, cctv.html, cctv-alat.js
+├── renderer/                # index.html, app.js, ctx.js (markup + CSS, logika overlay, widget HUD)
+├── backend/                 # server.py, iris_docs.py, iris_translate_img.py, iris_web.py, iris_games.py
+├── rea_triage_split/        # /rea: pemuat, rea_parts/ (49 bagian), build_single.py, tes
+├── rea_plugins/             # plugin parser Asset Explorer (Ren'Py RPA, KiriKiri XP3)
+├── iris_rs/                 # modul Rust opsional (PyO3 + maturin)
+├── IrisLauncher-src/        # peluncur: IrisLauncher.cs dan 8 skrip .ps1 (start, stop, service, hermes, doctor, update, backup, sign)
+├── models/                  # model YOLOX dan runtime ONNX untuk hitung kendaraan CCTV
+├── scripts/                 # alat uji dan pembuat klip (cek-cancel-hermes, cek-stop-hermes, buat_klip_vrma)
+├── tools/dev/               # skrip dan tambalan sementara pengembang (lihat di bawah)
+├── data/                    # bank teka-teki /tekateki dan statusnya
+├── storage/                 # runtime, tidak masuk repositori: data/ dan logs/
+├── rea-reports/             # laporan /rea
+├── dev/                     # test_client.html, klien WebSocket sederhana untuk uji
+├── tests/                   # tes otomatis
+└── docs/                    # 14 dokumen + docs/img
 ```
 
-Pohon lengkap dan daftar aset ada di [docs/STRUKTUR.md](docs/STRUKTUR.md).
+Pohon lengkap: [docs/STRUKTUR.md](docs/STRUKTUR.md).
 
 ### Menjalankan tes
 
-Tes ada di repositori sebagai skrip mandiri, bukan satu perintah tunggal:
+Tes meng-import `server` dari `backend/`, jadi sertakan `backend` di `PYTHONPATH`:
 
 ```powershell
-# Python (tes meng-import server dan iris_web dari backend/)
 $env:PYTHONPATH = "$PWD\backend"
-python test_example_plugin.py                 # example_plugin.py dan pembuat sampel PCK
-python test_rea_plugins.py                    # plugin RPA dan XP3 dengan host tiruan
-python tests\test_iris_games_web.py           # cocok(), parse_teka(), pembersih iris_web.py, dst.
 
-# Node (membaca app.js di folder yang sama)
-node test_jadwal.js
-node test_uji.js
-node test_pagi.js
-node tests\test_catat_todo.js
+python -m pytest tests\test_approval_gate.py -q   # gerbang izin, termasuk ujung ke ujung lewat /ws
+python tests\test_envreader.py
+python tests\test_path_berspasi.py
+python tests\test_sandbox.py
+python tests\test_web_injection.py                # skrip mandiri (keluar dengan SystemExit)
 
 # Pemeriksaan sintaks cepat
 python -m py_compile backend/server.py
@@ -723,136 +826,173 @@ node --check electron/main.js
 node --check renderer/app.js
 ```
 
-Hampir semua tes memakai stub dan model palsu, jadi tidak membutuhkan overlay atau layanan nyata. Konsekuensinya: tes yang lulus **bukan** bukti bahwa fitur jalan di overlay; untuk itu lihat kolom status di [Status pengujian](docs/STATUS.md). CI di `.github/workflows/` saat ini baru memeriksa sintaks Python.
+> [!NOTE]
+> Tes ujung ke ujung `/ws` harus memakai `COMPANION_TOKEN=""` **dan** `ALLOW_NO_TOKEN=True`, serta menambahkan `testserver` ke `ALLOWED_HOSTS`: penjaga token dan `Host` sejak v102 menolak koneksi tanpa itu (kode 1008).
 
-### Menulis plugin parser (Asset Explorer)
+Hampir semua tes memakai stub dan model palsu, jadi tes yang lulus **bukan** bukti fitur jalan di overlay; untuk itu lihat [Status pengujian](docs/STATUS.md).
 
-`example_plugin.py` adalah kerangka plugin parser untuk `/rea` (format DEMO): `detect()` memeriksa header, `inspect()` mendaftar entri. Pakai helper `_aman()` untuk menyaring nama dari data paket (tolak `..`, path absolut, huruf drive, nama perangkat Windows) dan `_unik()` supaya dua entri tidak jatuh ke path yang sama; saklar `STRICT` menentukan paket rusak ditulis semua atau tidak sama sekali. Muat plugin lewat `REA_PLUGINS`. Dua plugin nyata sebagai contoh: `rea_plugins/rpa_renpy.py` (Ren'Py RPA 2.0 / 3.0) dan `rea_plugins/xp3_kirikiri.py` (KiriKiri XP3, tanpa dekripsi). `rea_samples.py` membuat arsip sintetis untuk tesnya. Format baru baru diberi label *Supported* setelah lulus fixture dan tes regresi; kunci enkripsi hanya dari pengguna yang berhak, tanpa bypass DRM.
+<details>
+<summary><b>Alat pengembang dan dependensi</b></summary>
+<br>
 
-### Aset yang kamu sediakan sendiri
+| Berkas | Fungsi |
+|---|---|
+| `tools/dev/bench_strings.py` | Ukur `_strings` Python dan bandingkan dengan `iris_rs` bila terpasang (data sintetis 64 MB) |
+| `tools/dev/patch_data_dir.py` | Memindahkan `iris-usage.json` dan `iris-history.json` ke `storage/data`; membuat cadangan `server.py.bak-datadir`, berhenti bila jangkar tidak ditemukan |
+| `tools/dev/patch_logdir.py` | Memindahkan log ke `storage\logs` (skrip `.ps1` dan `IrisLauncher.cs`); pulihkan dengan `git restore IrisLauncher-src` |
+| `tools/dev/*.patch` | Riwayat perubahan sebagai diff: `restruktur-penuh`, `cctv-ke-electron`, `pemakaian-llm`, `model-cadangan`, `tekateki-harian`, `rapiin-kode` |
+
+Dependensi Python dicatat di dua berkas: `requirements.txt` (rentang versi, untuk dipasang) dan `requirements.lock.txt` (dikunci dengan hash lewat `uv pip compile`, untuk pemasangan yang bisa diulang). Dependensi Node dikunci di `package-lock.json` (Electron 45, three.js 0.187, `@pixiv/three-vrm` 3.6.1); Electron 45 butuh Node.js 22.12 atau lebih baru.
+
+</details>
+
+<details>
+<summary><b>Katalog CCTV sendiri</b></summary>
+<br>
+
+Kamera milikmu ditambahkan lewat berkas katalog JSON. Contoh format ada di `cctv-katalog.contoh.json`:
+
+```json
+{
+  "cameras": [
+    { "name": "Contoh Perempatan", "city": "Yogyakarta", "area": "Jl. Contoh Raya", "province": "DIY",
+      "url": "https://GANTI-DENGAN-ALAMAT-STREAM-RESMI/hls/contoh1.m3u8", "tags": ["lalu lintas"] },
+    { "name": "Kamera Rumah", "city": "Yogyakarta", "area": "teras depan",
+      "url": "rtsp://user:sandi@192.168.1.20:554/stream2", "tags": ["pribadi"] }
+  ]
+}
+```
+
+Isi `url` hanya dengan siaran yang memang publik atau kamera milikmu. Perintah `/cctv tambah`, `/cctv katalog`, dan `/cctv nama` mengelola isinya; katalog yang rusak disalin ke `.rusak` sebelum bisa tertimpa. Rincian di [docs/CCTV.md](docs/CCTV.md).
+
+</details>
+
+<details>
+<summary><b>Menulis plugin parser (Asset Explorer)</b></summary>
+<br>
+
+`example_plugin.py` adalah kerangka plugin untuk `/rea` (format DEMO): `detect()` memeriksa header, `inspect()` mendaftar entri. Pakai `_aman()` untuk menyaring nama dari data paket (tolak `..`, path absolut, huruf drive, nama perangkat Windows) dan `_unik()` supaya dua entri tidak jatuh ke path yang sama; saklar `STRICT` menentukan paket rusak ditulis semua atau tidak sama sekali. Muat plugin lewat `REA_PLUGINS`. Dua contoh nyata: `rea_plugins/rpa_renpy.py` (Ren'Py RPA 2.0 / 3.0) dan `rea_plugins/xp3_kirikiri.py` (KiriKiri XP3, tanpa dekripsi). Format baru baru berlabel *Supported* setelah lulus fixture dan tes regresi; kunci enkripsi hanya dari pengguna yang berhak, tanpa bypass DRM.
+
+</details>
+
+<details>
+<summary><b>Aset yang kamu sediakan sendiri</b></summary>
+<br>
 
 Model, animasi, dan suara tidak disertakan karena ukuran dan lisensi. Klip gerak sederhana bisa dibuat dengan `python scripts\buat_klip_vrma.py` (menulis `.vrma` dan `clips.json` ke `assets/animations/`; skrip ini dapat menimpa `clips.json`, jadi cadangkan dulu bila sudah menyetel tag sendiri). Pastikan kamu punya hak pakai atas semua aset.
+
+</details>
 
 <a id="arah-pengembangan"></a>
 
 ## Arah pengembangan
 
-Prinsip utamanya: **perkuat fondasi yang sudah ada sebelum menambah banyak fitur atau melakukan migrasi teknologi besar.** Lebih baik sedikit fitur yang stabil, aman, dan benar-benar berguna daripada banyak fitur yang belum selesai diuji.
+Prinsipnya: **perkuat fondasi sebelum menambah fitur atau migrasi besar.** Sedikit fitur yang stabil dan aman lebih baik daripada banyak fitur yang belum teruji.
 
 > [!NOTE]
-> Bagian ini adalah arah teknis awal, bukan janji jadwal dan bukan hasil audit menyeluruh. Kolom "Kondisi saat ini" dibaca dari dokumentasi dan kode, bukan dari pengujian; untuk status uji, lihat [Status pengujian](docs/STATUS.md).
+> Ini arah teknis awal, bukan janji jadwal atau hasil audit. Kolom "Kondisi" dibaca dari dokumentasi dan kode, bukan dari pengujian.
 
-### Stabilitas dan keamanan (prioritas tertinggi)
+| Prioritas | Usulan | Kondisi | Langkah berikutnya |
+|:-:|---|---|---|
+| 🔴 | Izin dan konfirmasi tindakan berisiko | Ada: konfirmasi `/agen`, kartu izin dua klik, sandbox, izin otomatis baca-saja | Tutup celah tercatat (mis. `rm` berkutip); uji sampel injeksi di PC |
+| 🔴 | Backup dan pemulihan | Sebagian: `/cadangan`, `/pulihkan` | Uji pemulihan ujung ke ujung; dokumentasikan |
+| 🟠 | Logging terstruktur | Sebagian: awalan `[INFO]` / `[WARN]` / `[FATAL]` lewat `print` | Pindah ke modul `logging` dengan berkas log |
+| 🟠 | Timeout dan retry | Sebagian: `HERMES_TIMEOUT`, sambung ulang WebSocket bertahap | Samakan kebijakan di semua klien HTTP |
+| 🟠 | Tes otomatis di CI | Banyak tes mandiri; CI baru memeriksa sintaks Python | Jalankan tes di CI; tambah integrasi `/ws` dengan Hermes palsu |
+| 🟡 | Format kode dan analisis statis | Belum ada | Tambahkan linter ke CI |
+| 🟡 | Smart Memory 2.0 | Dasar ada, dengan saringan rahasia | Kategori, persetujuan sebelum simpan, tampilan lihat/koreksi/hapus |
+| 🟡 | Smart Task Manager | Sebagian: `/todo`, `/jadwal`, pembatalan tugas agen | Satukan status, progres, dan riwayat dalam satu tampilan |
+| 🟢 | Coding Assistant, Personal Knowledge Base | Belum ada | Usulan berupa diff; pencarian semantik dengan rujukan sumber dan kontrol hapus indeks |
 
-| Usulan | Kondisi saat ini | Langkah berikutnya |
-|---|---|---|
-| Health check layanan | Ada: `/ping`, `/health` (di-cache 3 detik), titik status di overlay | Pertahankan; tambahkan ke tes integrasi |
-| Timeout dan retry terbatas | Sebagian: `HERMES_TIMEOUT`, sambung ulang WebSocket bertahap (2, 4, 8, maksimal 15 detik) | Samakan kebijakan timeout dan retry di semua klien HTTP |
-| Logging terstruktur | Sebagian: log berawalan `[INFO]` / `[WARN]` / `[FATAL]`, tetapi lewat `print` | Pindah ke modul logging dengan tingkat dan berkas log |
-| Rahasia di luar kode | Ada: token wajib, `.env` di `.gitignore`, berkas riwayat berizin terbatas, saring rahasia di memori | Pertahankan |
-| Izin dan konfirmasi tindakan berisiko | Ada: konfirmasi `/agen`, kartu izin dua klik, sandbox tanpa jaringan, izin otomatis baca-saja (opt-in) | Tutup celah yang tercatat (mis. `rm` berkutip); uji dengan sampel injeksi di PC |
-| Backup dan pemulihan | Sebagian: `/cadangan` dan `/pulihkan` | Uji pemulihan ujung ke ujung; dokumentasikan prosedurnya |
+Rencana fitur yang sudah tercatat (kana lanjutan, perluasan `/rea`, SVE tahap 3, RE Lab ELF x86-64, dll.) ada di [Rencana](docs/STATUS.md#rencana).
 
-### Pengujian dan pemeliharaan
-
-| Usulan | Kondisi saat ini | Langkah berikutnya |
-|---|---|---|
-| Unit dan regression test | Sebagian: banyak tes mandiri (Python dan Node) di repositori | Jalankan di CI, bukan hanya cek sintaks |
-| Integration test Electron, backend, dan agen | Belum ada | Mulai dari jalur `/ws` dengan Hermes palsu |
-| Label stabil / eksperimental | Ada: [Status pengujian](docs/STATUS.md) | Kurangi daftar "Belum diuji" lewat uji di PC |
-| Format kode dan analisis statis | Belum ada | Tambahkan linter ke CI |
-| Dokumentasi menjalankan, menguji, membangun | Sebagian: bagian [Pengembangan](#pengembangan) di atas | Tambah panduan build overlay dan peluncur |
-
-### Fitur baru
-
-| Fitur | Kondisi saat ini | Catatan |
-|---|---|---|
-| Smart Task Manager | Sebagian: `/todo`, `/jadwal`, pembatalan tugas agen | Satukan status, progres, dan riwayat tugas dalam satu tampilan |
-| Smart Memory 2.0 | Dasar ada: memori dengan saringan rahasia | Kategori (proyek, preferensi, catatan), persetujuan sebelum simpan, dan tampilan untuk melihat, mengoreksi, menghapus |
-| Document Assistant | Ada, belum diuji di overlay: `/rangkum`, `/notulen`, `/berkas` | Sebut sumber file dan halaman; tidak kirim dokumen keluar tanpa persetujuan |
-| File Search | Ada, belum diuji: `/berkas` terbatas pada `IRIS_FIND_ROOTS` | Tetap hanya di folder yang diizinkan |
-| System Monitor | Ada, belum diuji: `/sistem`, peringatan RAM | Tambah disk dan status layanan |
-| Coding Assistant | Belum ada | Usulan dalam bentuk diff; jalankan tes hanya setelah disetujui |
-| Personal Knowledge Base | Belum ada | Pencarian semantik dengan rujukan sumber dan kontrol hapus indeks |
-| Context-aware Assistance | Sebagian: widget HUD membaca program depan dan lagu | Harus opsional, transparan, dengan indikator aktif |
+<a id="strategi-rust"></a>
 
 ### Strategi Rust
 
-Rust layak dicoba, tetapi bukan alasan menulis ulang IRIS. Gunakan hanya bila benchmark menunjukkan peningkatan berarti pada kecepatan, memori, keandalan, atau kemudahan pemeliharaan; jika tidak, pertahankan Python. Kandidat yang masuk akal adalah bagian `/rea` yang berat di CPU (pemindai dan disassembler), tetapi bottleneck-nya belum diukur. Mulai dari satu modul kecil dan terisolasi (PyO3/Maturin untuk dipanggil dari Python, atau proses terpisah bila isolasi lebih penting), tetapkan format masukan dan keluaran, lalu bandingkan dengan implementasi Python memakai benchmark yang sama.
+Rust dipakai selektif, bukan alasan menulis ulang IRIS: modul dipertahankan hanya bila benchmark menunjukkan peningkatan berarti pada kecepatan, memori, keandalan, atau kemudahan pemeliharaan.
 
-### Siap rilis bila
+| Hal | Hasil |
+|---|---|
+| Modul pertama | `iris_rs/` menggantikan pemindai string `_strings` (`rea_triage_split/rea_parts/p04_string_indikator.py`); jatuh balik ke Python bila belum dikompilasi |
+| Kesamaan hasil | Identik dengan Python (isi dan urutan): 1.001.502 string pada berkas uji 239 MB, plus uji data acak dan kasus tepi |
+| Kecepatan | Berkas 239 MB di satu PC pengembang: sekitar 1,2 detik (Rust) vs 7 sampai 16 detik (Python, naik-turun) |
+| Belum diuji | Laporan `/rea` ujung ke ujung lewat overlay, dan pengemasan `.pyd` untuk rilis |
+
+Percepatan terasa pada berkas besar (puluhan MB ke atas); pada sampel kecil selisihnya sepersekian detik, dan tahap `/rea` lain (disassembler, emulator) tidak ikut dipercepat.
+
+<details>
+<summary><b>Kriteria siap rilis</b></summary>
+<br>
 
 | Kriteria | Kondisi |
 |---|---|
 | Fitur utama punya tes yang relevan | Sebagian |
 | Tidak ada bug kritis yang diketahui dan belum ditangani | Belum bisa dipastikan |
-| Kegagalan layanan punya pesan dan jalur pemulihan | Sebagian: ada di tabel pemecahan masalah |
+| Kegagalan layanan punya pesan dan jalur pemulihan | Sebagian |
 | Pengguna mengontrol izin agen dan akses file | Ada |
 | API key dan data pribadi ditangani aman | Ada, dengan batas yang dicatat |
 | Backup dan pemulihan sudah diuji | Belum |
-| Pemakaian CPU dan RAM diukur pada pemakaian normal | Sebagian: satu pengukuran di satu laptop |
+| CPU dan RAM diukur pada pemakaian normal | Sebagian: satu laptop |
 | Instalasi, pembaruan, dan penghapusan terdokumentasi | Sebagian |
-| Fitur eksperimental diberi label jelas | Ada |
+| Fitur eksperimental berlabel jelas | Ada |
 
-Rencana fitur yang sudah tercatat (kana lanjutan, perluasan `/rea`, SVE tahap 3, RE Lab untuk ELF x86-64, dan lainnya) ada di bagian Rencana [Status pengujian](docs/STATUS.md#rencana).
+</details>
 
 <a id="status"></a>
-<h2><img src="docs/img/sec/status.svg" width="100%" alt="Status proyek"></h2>
+
+## Status
 
 <p align="center"><img src="docs/img/timeline.svg" width="100%" alt="Linimasa proyek IRIS"></p>
 
-**Ringkasan pengujian** (dihitung dari tabel di [docs/STATUS.md](docs/STATUS.md), 16 Desember 2026, belum dihitung ulang):
+Dihitung dari tabel di [docs/STATUS.md](docs/STATUS.md) (18 Desember 2026), 64 area:
 
-| Status | Jumlah area | Arti |
+| Status | Area | Arti |
 |---|--:|---|
-| **Lulus** | 12 | Dicoba dan berfungsi di PC pengembang |
-| **Sebagian** | 12 | Ada bukti, tetapi ada bagian yang belum terbukti |
-| **Belum diuji** | 38 | Ditulis dan lolos pemeriksaan sintaks atau uji sandbox, belum dicoba di overlay |
-| **Terbuka** | 1 | Masalah yang diketahui, penyebab belum dipastikan (tugas `/agen` ringan terasa lambat) |
+| 🟢 **Lulus** | 12 | Dicoba dan berfungsi di PC pengembang |
+| 🟡 **Sebagian** | 13 | Ada bukti, tetapi ada bagian yang belum terbukti |
+| ⚪ **Belum diuji** | 38 | Lolos pemeriksaan sintaks atau uji sandbox, belum dicoba di overlay |
+| 🔴 **Terbuka** | 1 | Masalah diketahui, penyebab belum dipastikan (tugas `/agen` ringan terasa lambat) |
 
-Anggap area bertanda *Belum diuji* sebagai eksperimental. Area yang sudah lulus di PC antara lain jembatan Hermes dan konfirmasi `/agen`, token `/ws`, ganti baju dan tema, peluncur, VOICEVOX di GPU, dan sambung ulang WebSocket.
-
-<details>
-<summary><b>Rincian status</b></summary>
-<br>
+Anggap area *Belum diuji* sebagai eksperimental. Yang sudah lulus di PC antara lain jembatan Hermes dan konfirmasi `/agen`, token `/ws`, ganti baju dan tema, peluncur, VOICEVOX di GPU, dan sambung ulang WebSocket.
 
 | | |
 |---|---|
 | Hermes Agent dipasang | 28 September 2026 |
 | Overlay mulai dikembangkan | 28 Oktober 2026 |
 | Dipublikasikan di GitHub | 5 November 2026 |
-| Versi terbaru | v1.4.0 (peluncur `IrisLauncher.exe`; sesuai `AssemblyVersion` di `IrisLauncher.cs`) |
+| Versi terbaru | v1.4.1 (peluncur, sesuai `AssemblyVersion` di `IrisLauncher.cs`) |
 | Terakhir diperbarui | 18 Desember 2026 |
 
-</details>
-
 <a id="dokumentasi"></a>
-<h2><img src="docs/img/sec/dokumentasi.svg" width="100%" alt="Dokumentasi"></h2>
 
-README ini merangkum; detailnya ada di folder [`docs/`](docs/):
+## Dokumentasi
+
+README ini merangkum; detailnya ada di [`docs/`](docs/):
 
 | | Dokumen | Isi |
 |:-:|---|---|
-| **01** | [QUICKSTART](docs/QUICKSTART.md) | Dari nol sampai Iris menjawab |
+| **01** | [Quickstart](docs/QUICKSTART.md) | Dari nol sampai Iris menjawab |
 | **02** | [Fitur](docs/FITUR.md) | Daftar fitur lengkap |
 | **03** | [Perintah dan pintasan](docs/PERINTAH.md) | Semua perintah `/` dan pintasan keyboard |
 | **04** | [Panduan fitur](docs/PANDUAN.md) | Mikrofon, terjemah layar, `/ocr`, `/rea`, HUD, klip VRMA, mini-browser, Hermes |
-| **05** | [Konfigurasi](docs/KONFIGURASI.md) | Variabel `.env`, Hermes, dan opsi `IRIS_*` |
-| **06** | [Peluncur](docs/PELUNCUR.md) | `IrisLauncher.exe`, cek kesehatan, dan layanan |
-| **07** | [Arsitektur](docs/ARSITEKTUR.md) | Komponen dan cara mereka terhubung |
+| **05** | [Konfigurasi](docs/KONFIGURASI.md) | Variabel `.env`, Hermes, opsi `IRIS_*` |
+| **06** | [Peluncur](docs/PELUNCUR.md) | `IrisLauncher.exe`, cek kesehatan, layanan |
+| **07** | [Arsitektur](docs/ARSITEKTUR.md) | Komponen dan cara terhubung |
 | **08** | [Struktur proyek](docs/STRUKTUR.md) | Pohon berkas dan aset pihak ketiga |
 | **09** | [Keamanan](docs/KEAMANAN.md) | Pengaman berlapis dan batasnya |
-| **10** | [Status pengujian](docs/STATUS.md) | Apa yang sudah terbukti, apa yang belum, dan rencana berikutnya |
-| **11** | [Pemecahan masalah](docs/PEMECAHAN-MASALAH.md) | Gejala umum dan cara mengatasinya |
+| **10** | [Status pengujian](docs/STATUS.md) | Yang terbukti, yang belum, dan rencana |
+| **11** | [Pemecahan masalah](docs/PEMECAHAN-MASALAH.md) | Gejala umum dan solusinya |
 | **12** | [Riwayat pembaruan](docs/CHANGELOG.md) | Catatan perubahan per tanggal |
-| **13** | [Referensi API](docs/API.md) | Rute HTTP, pesan WebSocket `/ws`, dan saluran IPC Electron |
-| **14** | [CCTV God Eye](docs/CCTV.md) | Perintah, tombol, peta dan penanda, rekam gerakan, deteksi kendaraan, privasi |
+| **13** | [Referensi API](docs/API.md) | Rute HTTP, pesan `/ws`, saluran IPC |
+| **14** | [CCTV God Eye](docs/CCTV.md) | Perintah, tombol, peta, rekam gerakan, deteksi kendaraan, privasi |
 
 <a id="lisensi"></a>
-<h2><img src="docs/img/sec/lisensi.svg" width="100%" alt="Lisensi"></h2>
 
-Repositori ini dapat dilihat publik, tetapi hak cipta dilindungi (All rights reserved): kode tidak boleh disalin, dimodifikasi, disebarkan, atau dipakai ulang tanpa izin tertulis, lihat [LICENSE](LICENSE). Aset pihak ketiga (model, suara, gambar karakter) mengikuti lisensi masing-masing pembuatnya.
+## Lisensi
+
+Repositori dapat dilihat publik, tetapi hak cipta dilindungi (**All rights reserved**): kode tidak boleh disalin, dimodifikasi, disebarkan, atau dipakai ulang tanpa izin tertulis, lihat [LICENSE](LICENSE). Aset pihak ketiga (model, suara, gambar karakter) mengikuti lisensi pembuatnya.
 
 <p align="center">
-  <sub><code>IRIS // v1.4.0</code> &nbsp;·&nbsp; by: KangJiho</sub>
+  <sub><code>IRIS // v1.4.1</code> &nbsp;·&nbsp; by: KangJiho</sub>
 </p>

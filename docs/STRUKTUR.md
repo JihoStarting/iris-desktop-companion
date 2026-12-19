@@ -70,13 +70,13 @@
 ├── LICENSE                  # lisensi
 ├── README.md                # dokumen ini
 ├── .github/workflows/       # CI (cek sintaks Python)
-├── IrisLauncher-src/        # kode sumber peluncur (C# dan PowerShell)
+├── IrisLauncher-src/        # kode sumber peluncur: IrisLauncher.cs dan skrip iris-start, iris-stop, iris-service, iris-hermes, iris-doctor, iris-update, iris-backup, iris-sign (.ps1)
 ├── vv-engine/               # engine VOICEVOX (tidak ada di repositori, letakkan sendiri)
 ├── scripts/
 │   ├── buat_klip_vrma.py    # skrip pembuat klip animasi VRMA
 │   ├── cek-cancel-hermes.py # skrip ukur pembatalan tugas Hermes (tanpa stop)
 │   └── cek-stop-hermes.py   # skrip uji tombol Stop menghentikan agen Hermes
-├── tools/dev/               # skrip dan patch sementara (tidak masuk repositori)
+├── tools/dev/               # skrip dan patch sementara: bench_strings.py, patch_data_dir.py, patch_logdir.py, dan *.patch (restruktur-penuh, cctv-ke-electron, pemakaian-llm, model-cadangan, tekateki-harian, rapiin-kode)
 ├── dev/
 │   └── test_client.html     # halaman tes koneksi (hanya untuk pengembangan, tanpa token)
 ├── tests/                   # tes otomatis (mis. test_path_berspasi.py, test_approval_gate.py, test_iris_games_web.py)

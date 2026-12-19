@@ -36,6 +36,8 @@ Semua pengaturan dibaca dari file `.env` (di folder proyek atau di folder user W
 | `NINEROUTER_API_KEY` | Kunci API 9Router (wajib bila "Require API key" aktif) | kosong |
 | `NINEROUTER_MODEL` | Nama model atau combo | `Iris` |
 | `NINEROUTER_VISION_MODEL` | Model untuk analisis gambar (kosong = model biasa) | kosong |
+| `NINEROUTER_FALLBACK_MODEL` | Model cadangan obrolan: dipakai hanya bila model utama gagal sementara (timeout, 429, 5xx) dan belum ada satu baris balasan pun yang keluar (v240). Tidak dipakai untuk komentar layar otomatis | kosong (mati) |
+| `NINEROUTER_VISION_FALLBACK_MODEL` | Padanan model cadangan untuk pesan bergambar (v240) | kosong (mati) |
 | `NINEROUTER_VISION_READ_TIMEOUT` | Batas waktu model gambar (detik) | bawaan server |
 | `VOICEVOX_URL` | Alamat VOICEVOX | `http://127.0.0.1:50021` |
 | `VOICEVOX_SPEAKER` | ID suara VOICEVOX | `2` |
@@ -87,6 +89,8 @@ Semua pengaturan dibaca dari file `.env` (di folder proyek atau di folder user W
 | `IRIS_VOICE_STYLE=0` | Matikan gaya suara per emosi |
 | `IRIS_THOUGHTS=0` | Matikan pikiran batin dari sisi server |
 | `IRIS_THOUGHT_FALLBACK` | Peluang 0 sampai 1 (bawaan 0,5) server menempelkan pikiran batin cadangan saat model tidak menulisnya; `0` mematikan. Hanya obrolan biasa dengan emosi ringan (bukan sedih, marah, khawatir), tidak untuk hasil agen atau `/belajar` |
+| `IRIS_USAGE=0` | Matikan pencatatan pemakaian LLM untuk `/statistik llm` (bawaan nyala; v240) |
+| `IRIS_USAGE_FILE` | Lokasi berkas pemakaian (bawaan `storage/data/iris-usage.json`; hanya angka per hari dan per fitur, disimpan 35 hari; v240) |
 | `IRIS_DOC_MAX_CHARS` | Total teks lampiran file per pesan (bawaan 40000, dibagi rata antar file; v105) |
 | `IRIS_DOC_DESKEW` | `0` = mode scan (`/pdf scan`, `/docx scan`) tidak meluruskan foto kertas, sama dengan menulis `tanpa-lurus` di perintah (v148; butuh `pip install opencv-python-headless`, tanpa itu langkah ini dilewati dan Iris memberi tahu) |
 | `IRIS_DOC_MAX_PAGES` | Jumlah gambar maksimum per dokumen `/pdf` atau `/docx` (bawaan 60) |
@@ -144,6 +148,12 @@ Semua pengaturan dibaca dari file `.env` (di folder proyek atau di folder user W
 | `IRIS_HIT_SPEED` | Ambang kecepatan seret untuk reaksi saat menabrak pojok layar (bawaan 650) |
 | `IRIS_EDGE_SPEED` | Ambang kecepatan seret untuk reaksi saat menabrak sisi layar (bawaan 900) |
 | `IRIS_HEALTH_CONNECT` | Batas sambung (detik, bawaan 1,5) per layanan saat `/health` memeriksa VOICEVOX, 9Router, dan Hermes |
+
+### Pemakaian LLM dan model cadangan
+
+**Pemakaian (v240).** `/statistik llm [hari|minggu|bulan]` membaca catatan di `storage/data/iris-usage.json`. Per hari dan per fitur tersimpan: jumlah panggilan, galat, karakter kirim, karakter terima, jumlah gambar, dan detik; per hari juga jumlah panggilan per model. Isi pesan dan balasan tidak pernah ditulis. Satuannya karakter karena stream 9Router tidak mengirim jumlah token asli. Tidak termasuk: agen Hermes dan pembuat atau pemeriksa teka-teki (`iris_games.py` memakai klien sendiri). Tag fitur: `obrolan`, `terjemah-gambar`, `notulen`, `transkrip`, `kartu`, `funfact`, `usul`, `latihan`, `perbaiki`.
+
+**Model cadangan (v240).** Combo 9Router sudah punya cadangan antarpenyedia; `NINEROUTER_FALLBACK_MODEL` hanya jaring terakhir bila seluruh combo gagal, misalnya model lokal. Cadangan dipakai bila galat bersifat sementara (timeout, 429, 5xx) dan belum ada satu baris balasan pun yang keluar, sehingga balasan tidak terduplikasi. Bila nilainya sama dengan model utama, cadangan diabaikan. Log server mencatat `pindah ke model cadangan`.
 
 ### Lanjutan (dicatat 14 Desember 2026)
 
