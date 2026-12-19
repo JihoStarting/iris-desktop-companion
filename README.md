@@ -117,10 +117,10 @@ Hermes Agent di WSL2, terminalnya di sandbox Docker **tanpa jaringan**. Tindakan
 
 | | |
 |---|---|
-| **Bedanya** | Setiap fitur gagal sendiri-sendiri; hanya chat dan avatar yang wajib |
+| **Modular** | Tiap fitur gagal sendiri-sendiri; hanya chat dan avatar yang wajib |
 | **Skala** | Sekitar 35.300 baris di 16 berkas inti, 14 dokumen, 83 saluran IPC di dua jembatan |
-| **Terukur** | Pemakaian LLM dicatat per hari dan per fitur (`/statistik llm`), RAM bisa dipantau (`/sistem`), dan kesehatan tiap layanan terlihat di `/health` |
-| **Jujur** | Setiap area diberi label **Lulus**, **Sebagian**, atau **Belum diuji** di [Status](#status) |
+| **Pemantauan** | Pemakaian LLM per hari dan per fitur (`/statistik llm`), RAM (`/sistem`), kesehatan layanan (`/health`) |
+| **Status** | Tiap area berlabel Lulus, Sebagian, atau Belum diuji di [Status](#status) |
 
 ### Pilih jalurmu
 
@@ -146,13 +146,11 @@ Hermes Agent di WSL2, terminalnya di sandbox Docker **tanpa jaringan**. Tindakan
 
 ## Prinsip rancangan
 
-| | Prinsip | Artinya |
-|:-:|---|---|
-| 🧩 | **Modular** | Suara, agen, mikrofon, OCR, dan CCTV opsional. Tidak ada satu pun yang menjatuhkan server bila tidak terpasang |
-| 🏠 | **Lokal lebih dulu** | Server hanya di `127.0.0.1`. Ke mana teks dan gambar pergi ditentukan endpoint LLM yang kamu pilih |
-| 🧱 | **Berlapis, bukan satu pagar** | Token, sandbox, kartu izin, perlakuan data tidak tepercaya, dan privasi bawaan mati saling menutup celah |
-| 🔍 | **Jujur soal status** | Fitur yang belum teruji tidak dipasarkan sebagai matang |
-| 📊 | **Terukur** | Yang bisa diukur dicatat sebagai angka (pemakaian, RAM, kesehatan layanan), bukan isi percakapanmu |
+- Selain chat dan avatar, semuanya opsional. Suara, agen, mikrofon, OCR, atau CCTV yang tidak terpasang tidak membuat server berhenti.
+- Server hanya mendengar di `127.0.0.1`. Ke mana teks dan gambar dikirim tergantung endpoint LLM yang kamu pasang: model lokal berarti data tetap di PC.
+- Pengamannya bertumpuk: token, sandbox, kartu izin, data tidak tepercaya diperlakukan sebagai data, dan fitur privasi mati bawaan. Satu lapis boleh bocor.
+- Fitur yang belum dicoba di PC diberi label eksperimental, tidak dianggap matang.
+- Yang dicatat hanya angka (pemakaian LLM, RAM, kesehatan layanan), tidak pernah isi percakapan.
 
 <a id="fitur"></a>
 
@@ -322,7 +320,7 @@ flowchart LR
 | `IRIS_TL_MAX_BLOCKS`, `IRIS_TL_MAX_PIXELS` | Batas halaman padat dan ukuran gambar |
 | `data/glosarium.txt` | Glosarium `istilah asal = terjemahan`, satu pasangan per baris |
 
-Bahasa sumber: pil **Auto / Jepang / Inggris**; tujuannya selalu Indonesia. Batas yang dicatat apa adanya: game fullscreen eksklusif tidak bisa difoto, teks putih di atas gradasi dan huruf sangat kecil masih bisa terlewat. Rincian di [docs/PANDUAN.md](docs/PANDUAN.md) dan statusnya di [Status](#status).
+Bahasa sumber: pil **Auto / Jepang / Inggris**; tujuannya selalu Indonesia. Batasnya: game fullscreen eksklusif tidak bisa difoto, teks putih di atas gradasi dan huruf sangat kecil masih bisa terlewat. Rincian di [docs/PANDUAN.md](docs/PANDUAN.md) dan statusnya di [Status](#status).
 
 ### Bedah file `/rea`
 
@@ -539,7 +537,7 @@ Rincian per rute dan saluran: [docs/API.md](docs/API.md), [docs/ARSITEKTUR.md](d
 
 ## Keamanan
 
-Memberi agen akses ke komputer itu serius, jadi IRIS tidak mengandalkan satu pagar saja.
+Agen punya akses ke komputermu, jadi pengamannya dibuat berlapis.
 
 <p align="center"><img src="docs/img/security.svg" width="100%" alt="Lima lapis pengaman IRIS"></p>
 
@@ -552,13 +550,13 @@ Memberi agen akses ke komputer itu serius, jadi IRIS tidak mengandalkan satu pag
 | **05** | Privasi | Fitur yang menyentuh privasi mati secara bawaan |
 
 > [!WARNING]
-> Pengaman punya batas, dan batasnya dicatat apa adanya. Agen pernah melaporkan "berhasil dihapus" padahal tidak ada tindakan; Iris menambah `[Verifikasi Iris]` untuk path di folder kerja, tetapi tetap cek dengan `dir` atau `ls`. Riwayat dan memori tersimpan polos di disk, jadi jangan taruh folder proyek di drive yang tersinkron ke cloud.
+> Pengaman ini punya batas. Agen pernah melaporkan "berhasil dihapus" padahal tidak ada tindakan; Iris menambah `[Verifikasi Iris]` untuk path di folder kerja, tetapi tetap cek dengan `dir` atau `ls`. Riwayat dan memori tersimpan polos di disk, jadi jangan taruh folder proyek di drive yang tersinkron ke cloud.
 
 <details>
 <summary><b>Apa yang dilindungi, dan di mana batasnya</b></summary>
 <br>
 
-| Pengaman | Melindungi dari | Batasnya, apa adanya |
+| Pengaman | Melindungi dari | Batasnya |
 |---|---|---|
 | Token `/ws` + `Origin` + penjaga `Host` | Halaman web atau aplikasi lain yang mencoba bicara ke server | Satu-satunya pengecualian `COMPANION_ALLOW_NO_TOKEN=1`, hanya untuk pengembangan |
 | Konfirmasi tugas `/agen` | Salah ketik dan salah paham (hapus, pindah, timpa, format) | Hanya membaca teks permintaanmu, bukan tindakan yang dipilih agen |
@@ -595,7 +593,7 @@ flowchart LR
 
 | Data | Pergi ke | Kondisi |
 |---|---|---|
-| Pesan chat | Endpoint `NINEROUTER_URL`; model cadangan hanya bila `NINEROUTER_FALLBACK_MODEL` diisi | Selalu, itulah fungsi Iris |
+| Pesan chat | Endpoint `NINEROUTER_URL`; model cadangan hanya bila `NINEROUTER_FALLBACK_MODEL` diisi | Setiap pesan |
 | Screenshot dan gambar lampiran | Endpoint LLM (model pembaca gambar) | Hanya atas perintahmu; `/pantau` bawaan mati |
 | Teks hasil OCR terjemah layar | Endpoint LLM, per blok | Saat `/terjemah` dipakai; OCR-nya sendiri lokal |
 | Suara balasan | VOICEVOX lokal (`50021`) | Tanpa VOICEVOX, hanya teks |
@@ -610,7 +608,7 @@ flowchart LR
 
 ### Model ancaman ringkas
 
-| Ancaman | Penangkal | Sisa risiko, apa adanya |
+| Ancaman | Penangkal | Sisa risiko |
 |---|---|---|
 | Halaman web atau aplikasi lain bicara ke server | `Origin`, penjaga `Host` (anti DNS rebinding), `X-Iris-Token` dibandingkan konstan-waktu | `COMPANION_ALLOW_NO_TOKEN=1` mematikannya; hanya untuk pengembangan |
 | Proses lain menduduki port dan menyamar jadi server | Klien meminta bukti HMAC lewat `/internal/identity` dengan nonce pilihan klien *sebelum* mengirim token | Bergantung pada kerahasiaan token |
@@ -1214,22 +1212,22 @@ Model, animasi, dan suara tidak disertakan karena ukuran dan lisensi. Klip gerak
 
 ## Arah pengembangan
 
-Prinsipnya: **perkuat fondasi sebelum menambah fitur atau migrasi besar.** Sedikit fitur yang stabil dan aman lebih baik daripada banyak fitur yang belum teruji.
+Urutan kerjanya: rapikan dan uji yang sudah ada dulu, baru tambah fitur atau migrasi besar.
 
 > [!NOTE]
 > Ini arah teknis awal, bukan janji jadwal atau hasil audit. Kolom "Kondisi" dibaca dari dokumentasi dan kode, bukan dari pengujian.
 
 | Prioritas | Usulan | Kondisi | Langkah berikutnya |
 |:-:|---|---|---|
-| 🔴 | Izin dan konfirmasi tindakan berisiko | Ada: konfirmasi `/agen`, kartu izin dua klik, sandbox, izin otomatis baca-saja | Tutup celah tercatat (mis. `rm` berkutip); uji sampel injeksi di PC |
-| 🔴 | Backup dan pemulihan | Sebagian: `/cadangan`, `/pulihkan` | Uji pemulihan ujung ke ujung; dokumentasikan |
-| 🟠 | Logging terstruktur | Sebagian: awalan `[INFO]` / `[WARN]` / `[FATAL]` lewat `print` | Pindah ke modul `logging` dengan berkas log |
-| 🟠 | Timeout dan retry | Sebagian: `HERMES_TIMEOUT`, sambung ulang WebSocket bertahap | Samakan kebijakan di semua klien HTTP |
-| 🟠 | Tes otomatis di CI | Banyak tes mandiri; CI baru memeriksa sintaks Python | Jalankan tes di CI; tambah integrasi `/ws` dengan Hermes palsu |
-| 🟡 | Format kode dan analisis statis | Belum ada | Tambahkan linter ke CI |
-| 🟡 | Smart Memory 2.0 | Dasar ada, dengan saringan rahasia | Kategori, persetujuan sebelum simpan, tampilan lihat/koreksi/hapus |
-| 🟡 | Smart Task Manager | Sebagian: `/todo`, `/jadwal`, pembatalan tugas agen | Satukan status, progres, dan riwayat dalam satu tampilan |
-| 🟢 | Coding Assistant, Personal Knowledge Base | Belum ada | Usulan berupa diff; pencarian semantik dengan rujukan sumber dan kontrol hapus indeks |
+| Tinggi | Izin dan konfirmasi tindakan berisiko | Ada: konfirmasi `/agen`, kartu izin dua klik, sandbox, izin otomatis baca-saja | Tutup celah tercatat (mis. `rm` berkutip); uji sampel injeksi di PC |
+| Tinggi | Backup dan pemulihan | Sebagian: `/cadangan`, `/pulihkan` | Uji pemulihan ujung ke ujung; dokumentasikan |
+| Sedang | Logging terstruktur | Sebagian: awalan `[INFO]` / `[WARN]` / `[FATAL]` lewat `print` | Pindah ke modul `logging` dengan berkas log |
+| Sedang | Timeout dan retry | Sebagian: `HERMES_TIMEOUT`, sambung ulang WebSocket bertahap | Samakan kebijakan di semua klien HTTP |
+| Sedang | Tes otomatis di CI | Banyak tes mandiri; CI baru memeriksa sintaks Python | Jalankan tes di CI; tambah integrasi `/ws` dengan Hermes palsu |
+| Rendah | Format kode dan analisis statis | Belum ada | Tambahkan linter ke CI |
+| Rendah | Smart Memory 2.0 | Dasar ada, dengan saringan rahasia | Kategori, persetujuan sebelum simpan, tampilan lihat/koreksi/hapus |
+| Rendah | Smart Task Manager | Sebagian: `/todo`, `/jadwal`, pembatalan tugas agen | Satukan status, progres, dan riwayat dalam satu tampilan |
+| Opsional | Coding Assistant, Personal Knowledge Base | Belum ada | Usulan berupa diff; pencarian semantik dengan rujukan sumber dan kontrol hapus indeks |
 
 Rencana fitur yang sudah tercatat (kana lanjutan, perluasan `/rea`, SVE tahap 3, RE Lab ELF x86-64, dll.) ada di [Rencana](docs/STATUS.md#rencana).
 
@@ -1285,10 +1283,10 @@ pie showData title Status 67 area
 
 | Status | Area | Arti |
 |---|--:|---|
-| 🟢 **Lulus** | 12 | Dicoba dan berfungsi di PC pengembang |
-| 🟡 **Sebagian** | 13 | Ada bukti, tetapi ada bagian yang belum terbukti |
-| ⚪ **Belum diuji** | 41 | Lolos pemeriksaan sintaks atau uji sandbox, belum dicoba di overlay |
-| 🔴 **Terbuka** | 1 | Masalah diketahui, penyebab belum dipastikan (tugas `/agen` ringan terasa lambat) |
+| **Lulus** | 12 | Dicoba dan berfungsi di PC pengembang |
+| **Sebagian** | 13 | Ada bukti, tetapi ada bagian yang belum terbukti |
+| **Belum diuji** | 41 | Lolos pemeriksaan sintaks atau uji sandbox, belum dicoba di overlay |
+| **Terbuka** | 1 | Masalah diketahui, penyebab belum dipastikan (tugas `/agen` ringan terasa lambat) |
 
 Anggap area *Belum diuji* sebagai eksperimental. Yang sudah lulus di PC antara lain jembatan Hermes dan konfirmasi `/agen`, token `/ws`, ganti baju dan tema, peluncur, VOICEVOX di GPU, dan sambung ulang WebSocket.
 
