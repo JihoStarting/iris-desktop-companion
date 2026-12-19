@@ -10,7 +10,7 @@ Jalankan di PowerShell, dari folder proyek (tempat server.py), SAAT TIDAK ADA tu
 Opsi: --skip-health melewati cek /health Hermes di awal.
 Tes memakai file dummy di Downloads (cancel-probe-*.txt). Tidak ada file lain yang disentuh.
 """
-import asyncio, json, os, sys, time
+import asyncio, os, sys
 from pathlib import Path
 import httpx
 from dotenv import dotenv_values

@@ -112,14 +112,18 @@ contextBridge.exposeInMainWorld('companion', {
   // v134: Konteks & Widget HUD (handler 'ctx-*' ada di ctx-main.js). ctxWeather({name|lat,lon,place,force}) -> {ok, place, lat, lon, data}; ctxProbe({app, media}) menyalakan pembaca NAMA program jendela depan / lagu; onCtxProbe menerima {app} | {media, mediaSeen} | {error} | {ended}
   ctxWeather: (q) => ipcRenderer.invoke('ctx-weather', q && typeof q === 'object' ? { name: q.name ? String(q.name) : undefined, lat: Number(q.lat), lon: Number(q.lon), place: q.place ? String(q.place) : undefined, force: !!q.force, rev: q.rev === true } : {}),   // v239: rev = cari nama tempat dari koordinat
   ctxProbe: (f) => ipcRenderer.send('ctx-probe-set', { app: !!(f && f.app), media: !!(f && f.media), resync: !!(f && f.resync) }),   // resync = kirim ulang status lagu pada pembacaan berikutnya
-  onCtxProbe: (cb) => listen('ctx-probe', cb),
+  onCtxProbe: (cb) => listen('ctx-probe', cb),   // juga menerima {pos:{p,d,u}}: posisi lagu, panjang, umur data (ms)
+  // lirik: ctxLyrics({t, a, d, b, s, k, f}) -> {ok, found, synced, instrumental, lines:[{t(ms, -1 bila tanpa waktu), s}], src, meta:{n, a, d}, alt:{i, n}} atau {ok:false, error}; s = pencarian manual, k = nomor versi lain, f = paksa cari ulang
+  ctxLyrics: (q) => ipcRenderer.invoke('ctx-lyrics', q && typeof q === 'object' ? { t: String(q.t || '').slice(0, 160), a: String(q.a || '').slice(0, 160), d: Number(q.d) || 0, b: q.b ? 1 : 0, s: String(q.s || '').slice(0, 120), k: Number(q.k) || 0, f: q.f ? 1 : 0 } : {}),
   // kalender .ics: ctxPickIcs() = dialog pilih file; ctxIcs() = baca ulang file yang sama; ctxIcs(true) = lepas
   ctxPickIcs: () => ipcRenderer.invoke('ctx-pick-ics'),
   ctxIcs: (clear) => ipcRenderer.invoke('ctx-ics', clear === true),
-  // v215: kartu Penyimpanan & jaringan (handler 'ctx-sys' ada di ctx-main.js). q = {drives: ['C','Z']} atau kosong. Mengembalikan {ok, disks:[{d, free, total}], net:{server, internet}} (ms atau null)
-  ctxSys: (q) => ipcRenderer.invoke('ctx-sys', { drives: q && Array.isArray(q.drives) ? q.drives.map((x) => String(x).slice(0, 1)).slice(0, 4) : [] }),
+  // v215: kartu Penyimpanan & jaringan (handler 'ctx-sys' ada di ctx-main.js). q = {drives: ['C','Z'], target: 'cf'|'google'|'quad9'} atau kosong. Mengembalikan {ok, disks:[{d, free, total}], net:{server, internet, target}} (ms atau null)
+  ctxSys: (q) => ipcRenderer.invoke('ctx-sys', { drives: q && Array.isArray(q.drives) ? q.drives.map((x) => String(x).slice(0, 1)).slice(0, 6) : [], target: q && typeof q.target === 'string' ? q.target.slice(0, 8) : 'cf' }),   // v242: maks 6 drive, target = kunci server ping
   // by: KangJiho: CCTV Iris. Satu pintu: cctv-main.js mengurai perintah ('tambah depan rtsp://...', 'depan', 'daftar', 'tutup', ...) dan mengembalikan {ok, msg}
   cctv: (line) => ipcRenderer.invoke('cctv', String(line || '').slice(0, 700)),
   // saran kamera saat mengetik '/cctv <kota>' -> {ok, items:[{label, sub, tag, run}]}
   cctvSuggest: (q) => ipcRenderer.invoke('cctv-suggest', String(q || '').slice(0, 60)),
+  // v246: AI perintah. Kalimat bebas -> usul perintah dari model (handler 'nl-intent' di main.js; hanya teks, daftar perintah, dan jam yang dikirim). {ok, plan:{kind, commands, conf}} atau {ok:false, error}
+  nlIntent: (p) => ipcRenderer.invoke('nl-intent', p && typeof p === 'object' ? { text: String(p.text || '').slice(0, 300), catalog: String(p.catalog || '').slice(0, 16000), now: String(p.now || '').slice(0, 80), agent: p.agent !== false } : {}),
 });

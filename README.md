@@ -747,7 +747,7 @@ Urutannya bebas, tiap langkah boleh dilewati.
 
 Modul kecil (PyO3 + maturin) pengganti `_strings`, pemindai string ASCII dan UTF-16LE yang dipakai `/rea`. Hasilnya sama dengan versi Python; hanya kecepatan pada berkas besar yang berubah. Belum dikompilasi? `_strings` otomatis memakai Python, jadi langkah ini boleh dilewati.
 
-**Prasyarat:** Rust ([rustup](https://rustup.rs)) dan Build Tools for Visual Studio 2022 dengan komponen *Desktop development with C++*. VS Code saja tidak cukup karena Rust di Windows memakai `link.exe` milik Microsoft.
+**Prasyarat:** Rust 1.85 atau lebih baru ([rustup](https://rustup.rs)), Python 3.9 atau lebih baru (syarat `pyo3` 0.30), dan Build Tools for Visual Studio 2022 dengan komponen *Desktop development with C++*. VS Code saja tidak cukup karena Rust di Windows memakai `link.exe` milik Microsoft.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install maturin
@@ -1152,7 +1152,7 @@ npm audit                                              # Node (Electron, three.j
 cargo install cargo-audit; cargo audit --file iris_rs\Cargo.lock                  # Rust
 ```
 
-Pada 19 Desember 2026 `npm audit` (lockfile Electron 45.8.2) dan `pip-audit` (76 paket terkunci) tidak menemukan kerentanan yang diketahui. Untuk Rust, `pyo3` di bawah 0.24.1 terkena GHSA-pph8-gcv7-4qj5 (severity rendah, di fungsi `PyString::from_object` yang tidak dipanggil `iris_rs`); naikkan ke `0.24` atau lebih baru di `iris_rs/Cargo.toml` lalu `cargo update -p pyo3`.
+Pada 19 Desember 2026 `npm audit` (lockfile Electron 45.8.2) dan `pip-audit` (76 paket terkunci) tidak menemukan kerentanan yang diketahui. Untuk Rust, `iris_rs` memakai `pyo3` 0.30 (sebelumnya 0.24; versi di bawah 0.24.1 terkena GHSA-pph8-gcv7-4qj5, severity rendah, di fungsi `PyString::from_object` yang tidak dipanggil `iris_rs`).
 
 </details>
 

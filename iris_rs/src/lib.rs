@@ -51,7 +51,7 @@ fn scan_utf16(d: &[u8], min_len: usize, out: &mut Vec<String>) {
 #[pyfunction]
 #[pyo3(signature = (data, min_len=6))]
 fn strings(py: Python<'_>, data: &[u8], min_len: usize) -> Vec<String> {
-    py.allow_threads(|| {
+    py.detach(|| {
         let mut out = Vec::new();
         scan_ascii(data, min_len, &mut out);
         scan_utf16(data, min_len, &mut out);

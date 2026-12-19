@@ -73,7 +73,7 @@
 | PDF hasil `/konversi` menulis `?` untuk huruf Jepang atau non-Latin | Tidak ada font Unicode yang ditemukan. Isi `IRIS_CONV_FONT` dengan path file `.ttf` yang memuat hurufnya |
 | Excel menampilkan CSV hasil `/konversi` dengan angka dan huruf rusak | Berkas ditulis UTF-8 dengan BOM, yang dikenali Excel Windows. Buka lewat Data, Dari Teks / CSV, dan pilih UTF-8; pemisah kolom mengikuti pengaturan regional Excel (titik koma di Indonesia) |
 | `/statistik llm` menjawab "Belum ada catatan pemakaian" | Belum ada panggilan model sejak pencatatan ada, atau `IRIS_USAGE=0`. Agen Hermes dan teka-teki memang tidak dihitung. Cek `storage/data/iris-usage.json` |
-| Model cadangan tidak pernah dipakai | `NINEROUTER_FALLBACK_MODEL` kosong atau sama dengan model utama, galatnya bukan sementara (hanya timeout, 429, 5xx yang memicunya), atau balasan sudah mulai keluar; komentar layar otomatis (`/pantau`) juga tidak memakainya. Cek log server: `pindah ke model cadangan` |
+| Model cadangan tidak pernah dipakai | `NINEROUTER_FALLBACK_MODEL` kosong atau sama dengan model utama, galatnya bukan sementara (hanya timeout, 429, 5xx yang memicunya; 429 dan 5xx diulang sekali di model utama dulu), atau balasan sudah mulai keluar; komentar layar otomatis (`/pantau`) juga tidak memakainya. Cek log server: `pindah ke model cadangan` |
 | `/tekateki harian` bilang sudah selesai | Tantangan harian hanya bisa diselesaikan sekali per hari; besok ada yang baru. `/tekateki skor` menampilkan status hari ini |
 | Riwayat atau pemakaian "hilang" setelah update | Berkas kini di `storage/data/`; berkas lama di root dipindahkan otomatis saat server start. Log ada di `storage/logs/` |
 

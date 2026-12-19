@@ -8,13 +8,14 @@
 //  2. ctx-probe-set: satu proses PowerShell tahan lama yang melaporkan (a) NAMA PROGRAM jendela depan (tiap 3 detik), dan (b) judul + artis + status
 //                    media yang sedang diputar (Windows media session, tiap 1 detik). Dua-duanya opt-in dari overlay; dua-duanya mati = proses dimatikan.
 //                    Judul jendela dan isi jendela TIDAK dibaca.
+//  2b. ctx-lyrics   : lirik lagu dari LRCLIB (lrclib.net). Judul + artis dikirim ke sana, hanya saat kartu Lagu dibuka (atau selama lagu diputar bila Lirik di chip nyala) dan pengaturan Lirik nyala.
 //  3. ctx-pick-ics : pilih file kalender .ics lewat dialog, dibaca di sini (tanpa jaringan). ctx-ics membaca ulang file yang SAMA (path tidak datang dari renderer).
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const { app, net, dialog } = require('electron');
 
-const HOSTS = new Set(['api.open-meteo.com', 'geocoding-api.open-meteo.com', 'nominatim.openstreetmap.org']);   // v239: nominatim = nama tempat dari koordinat (hanya lat, lon yang terkirim)
+const HOSTS = new Set(['api.open-meteo.com', 'geocoding-api.open-meteo.com', 'nominatim.openstreetmap.org', 'lrclib.net']);   // v239: nominatim = nama tempat dari koordinat (hanya lat, lon yang terkirim)
 const clean = (s, n) => String(s == null ? '' : s).replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 
 module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE }) {
@@ -107,6 +108,7 @@ module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE
       '      $pr = Aw ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])',
       '      $o = @{ t = [string]$pr.Title; a = [string]$pr.Artist; s = [string]$s.GetPlaybackInfo().PlaybackStatus; p = [string]$s.SourceAppUserModelId }',
       '      [Console]::Out.WriteLine("M|" + ($o | ConvertTo-Json -Compress))',
+      '      try { $tl = $s.GetTimelineProperties(); $u = [int64](([DateTimeOffset]::UtcNow - $tl.LastUpdatedTime).TotalMilliseconds); [Console]::Out.WriteLine("P|" + [int64]$tl.Position.TotalMilliseconds + "|" + [int64]$tl.EndTime.TotalMilliseconds + "|" + $u) } catch {}',
       '    } else { [Console]::Out.WriteLine("M|") } } catch {} }');
     L.push('  [Console]::Out.Flush()', '  $i++', '  Start-Sleep -Seconds ' + (wantMedia ? 1 : 3), '}');
     return L.join('\n');
@@ -115,6 +117,9 @@ module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE
     if (line.startsWith('A|')) {
       const n = line.slice(2).trim();
       if (/^[\w .+\-]{1,60}$/.test(n) && n !== last.app) { last.app = n; send('ctx-probe', { app: n }); }
+    } else if (line.startsWith('P|')) {   // posisi lagu (ms), panjang lagu (ms), umur data posisi (ms); hanya angka, dipakai untuk menyelaraskan lirik
+      const q = line.slice(2).split('|').map(Number);
+      if (q.length >= 3 && q.every(Number.isFinite)) send('ctx-probe', { pos: { p: Math.max(0, q[0]), d: Math.max(0, q[1]), u: Math.max(0, Math.min(q[2], 3600000)) } });
     } else if (line.startsWith('M|')) {
       const raw = line.slice(2).trim();
       let m = null;
@@ -154,6 +159,104 @@ module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE
     probeStart(f.app === true, f.media === true);
   });
   app.on('will-quit', probeStop);
+
+  // ---------- 5. lirik (LRCLIB) ----------
+  // Judul + artis lagu dikirim ke lrclib.net (layanan lirik terbuka, tanpa kunci API) HANYA saat kartu Lagu sedang dibuka (atau selama lagu diputar bila Lirik di chip nyala) dan pengaturan Lirik nyala.
+  // Hanya host lrclib.net yang boleh dihubungi (daftar HOSTS). Hasil disimpan di memori selama aplikasi jalan, tidak ditulis ke disk.
+  const lyCache = new Map();
+  const enc = encodeURIComponent;
+  // v248c: judul YouTube / browser biasanya "Artis - Judul (Official Video)" atau "Grup「Judul」MV" dan artisnya nama channel; dibersihkan dan dicoba beberapa kemungkinan (lihat lyCandidates).
+  const cleanTitle = (t) => clean(String(t || '')
+    .replace(/\s*[\(\[（【〔][^\)\]）】〕]*(?:official|video|lyrics?|audio|\bmv\b|\bpv\b|music|visuali[sz]er|remaster|feat|\bft\b|live|\bhd\b|\bhq\b|4k|version|\bver\b|公式|歌詞|字幕|完全版)[^\)\]）】〕]*[\)\]）】〕]/gi, '')
+    .replace(/\s+[|｜]\s+.*$/, '')
+    .replace(/\s+-\s+(remaster(ed)?( \d{4})?|\d{4} remaster(ed)?|single version|radio edit)\s*$/i, '')
+    .replace(/\s+(?:official\s+(?:music\s+)?(?:video|audio|lyric video|mv)|music video|lyric video|mv|m\/v)\s*$/i, ''), 120);
+  const cleanArtist = (a) => clean(String(a || '').replace(/\s*-\s*topic\s*$/i, '').replace(/\s*(?:official\s*(?:youtube\s*)?(?:channel|ch\.?)?|vevo|公式チャンネル|公式)\s*$/i, '').split(/\s*[,;、]\s*|\s+feat\.?\s+/i)[0], 80);
+  const norm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  function parseLrc(txt) {
+    const out = [];
+    for (const raw of String(txt || '').split(/\r?\n/)) {
+      const tags = [...raw.matchAll(/\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
+      if (!tags.length) continue;
+      const s = clean(raw.replace(/\[[^\]]*\]/g, ''), 200);
+      for (const m of tags) out.push({ t: (+m[1]) * 60000 + (+m[2]) * 1000 + (m[3] ? Number((m[3] + '00').slice(0, 3)) : 0), s });
+    }
+    out.sort((a, b) => a.t - b.t);
+    return out.slice(0, 600);
+  }
+  function lyCandidates(title0, artist0, web) {   // kemungkinan (judul, artis) yang dicoba berurutan; yang pertama paling mungkin
+    const out = [], seen = new Set(), T = cleanTitle(title0), a0 = cleanArtist(artist0);   // judul dibersihkan dulu supaya "【MV】" atau "(Official Video)" tidak ikut terbelah
+    const add = (t, a) => { t = cleanTitle(t); a = cleanArtist(a); const k = norm(t + ' ' + a); if (t && !seen.has(k)) { seen.add(k); out.push({ t, a }); } };
+    let m;
+    if ((m = T.match(/^(.+?)\s*[「『](.+?)[」』]/))) add(m[2], m[1]);   // Grup「Judul」
+    const sp = T.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+    const leftIsArtist = sp && a0 && (norm(a0).includes(norm(sp[1])) || norm(sp[1]).includes(norm(a0)));   // channel = artis di kiri judul
+    if (sp && (leftIsArtist || web)) add(sp[2], sp[1]);   // dari browser: "Artis - Judul" jadi tebakan pertama, channel sering label / reupload
+    add(T, artist0);                                       // apa adanya (kasus Spotify dan pemutar lain)
+    if (sp && !leftIsArtist && !web) add(sp[2], sp[1]);
+    if (sp) add(sp[1], sp[2]);   // kebalikan: "Judul - Artis"
+    add(T, '');
+    return out.slice(0, 4);
+  }
+  // v248d: lyRank mengembalikan DAFTAR hasil yang lolos (terbaik dulu, maks 8) supaya pengguna bisa memilih "versi lain"; tiap hasil membawa meta {n: judul, a: artis, d: durasi rilisan (detik)}.
+  // loose = pencarian manual: artis tidak disaring dan selisih panjang tidak membatasi (hanya mengurutkan).
+  async function lyRank(title, artist, dur, tol, full, loose, rawQ) {
+    let list = null;
+    if (rawQ) list = await getJSON('https://lrclib.net/api/search?q=' + enc(rawQ), 9000);
+    else {
+      const q1 = 'https://lrclib.net/api/search?track_name=' + enc(title) + (artist ? '&artist_name=' + enc(artist) : '');
+      list = full ? await getJSON(q1, 9000) : null;
+      if (!Array.isArray(list) || !list.length) list = await getJSON('https://lrclib.net/api/search?q=' + enc((artist + ' ' + title).trim()), 9000);
+    }
+    const nt = norm(title), na = norm(artist);
+    const diff = (it) => (dur && it.duration ? Math.abs(Number(it.duration) - dur) : 0);
+    const ok = (Array.isArray(list) ? list : []).filter((it) => it && (it.syncedLyrics || it.plainLyrics || it.instrumental)).filter((it) => {
+      if (loose) return true;
+      const ia = norm(it.artistName), artistOk = na ? (ia.includes(na) || na.includes(ia)) : norm(it.trackName) === nt;   // tanpa artis: judul harus sama persis
+      return artistOk || (norm(it.trackName) === nt && diff(it) <= 4);   // artis tidak cocok -> hanya diterima bila judul sama persis dan panjangnya hampir sama
+    }).filter((it) => loose || !dur || diff(it) <= tol);
+    const seen = new Set(), out = [];
+    const sc = (it) => (it.syncedLyrics ? 30 : 0) - Math.min(diff(it), 60) * 2 + (nt && norm(it.trackName) === nt ? 10 : 0) - (it.instrumental ? 5 : 0);
+    for (const it of ok.slice().sort((x, y) => sc(y) - sc(x))) {
+      const dk = norm(it.artistName + ' ' + it.trackName) + '|' + Math.round(Number(it.duration) || 0);
+      if (seen.has(dk)) continue; seen.add(dk);
+      const meta = { n: clean(it.trackName, 80), a: clean(it.artistName, 80), d: Math.round(Number(it.duration) || 0) };
+      if (it.instrumental && !it.syncedLyrics && !it.plainLyrics) { out.push({ ok: true, found: true, instrumental: true, lines: [], synced: false, src: 'LRCLIB', meta }); continue; }
+      const sy = it.syncedLyrics ? parseLrc(it.syncedLyrics) : [];
+      if (sy.length >= 3) { out.push({ ok: true, found: true, synced: true, lines: sy, src: 'LRCLIB', meta }); continue; }
+      const pl = String(it.plainLyrics || '').split(/\r?\n/).slice(0, 400).map((x) => ({ t: -1, s: clean(x, 200) }));
+      if (pl.some((x) => x.s)) out.push({ ok: true, found: true, synced: false, lines: pl, src: 'LRCLIB', meta });
+      if (out.length >= 8) break;
+    }
+    return out;
+  }
+  ipcMain.handle('ctx-lyrics', async (e, q) => {
+    if (!fromOverlay(e)) return { ok: false, error: 'ditolak' };
+    try {
+      q = q && typeof q === 'object' ? q : {};
+      const dur = Number(q.d) > 0 ? Math.round(Number(q.d) / 1000) : 0, web = q.b === 1 || q.b === true;   // web = diputar di browser (YouTube dll.): panjang video sering beda dari rilisan (intro / outro)
+      const manual = clean(q.s, 120), k = Math.max(0, Math.min(7, Number(q.k) | 0));
+      const key = manual ? 'm|' + norm(manual) + '|' + dur : norm(String(q.t || '') + ' ' + String(q.a || '')) + '|' + dur + '|' + (web ? 1 : 0);
+      let ranked = q.f ? null : lyCache.get(key);   // q.f = paksa cari ulang (tombol "Coba lagi")
+      if (!ranked) {
+        ranked = [];
+        if (manual) {   // pencarian manual "Artis - Judul" atau teks bebas
+          ranked = await lyRank('', '', dur, 1e9, false, true, manual.replace(/\s+[-–—]\s+/g, ' '));
+          const parts = manual.split(/\s+[-–—]\s+/);
+          if (!ranked.length && parts.length === 2) ranked = await lyRank(parts[1], parts[0], dur, 1e9, true, true);
+        } else {
+          const cands = lyCandidates(q.t, q.a, web);
+          if (!cands.length) return { ok: true, found: false };
+          for (let i = 0; i < cands.length && !ranked.length; i++) ranked = await lyRank(cands[i].t, cands[i].a, dur, web ? 45 : 25, i === 0, false);
+        }
+        if (lyCache.size >= 40) lyCache.delete(lyCache.keys().next().value);
+        lyCache.set(key, ranked);
+      }
+      if (!ranked.length) return { ok: true, found: false };
+      const i = k % ranked.length;
+      return Object.assign({}, ranked[i], { alt: { i, n: ranked.length } });
+    } catch (err) { return { ok: false, error: err && err.name === 'AbortError' ? 'koneksi lambat' : clean(err && err.message, 60) || 'jaringan' }; }
+  });
 
   // ---------- 3. kalender .ics ----------
   const cfgFile = () => path.join(app.getPath('userData'), 'ctx-ics.json');
@@ -284,17 +387,20 @@ module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE
     try { sock = require('net').connect({ host, port }); sock.setTimeout(1500); sock.on('connect', () => fin(Date.now() - t0)); sock.on('timeout', () => fin(null)); sock.on('error', () => fin(null)); } catch { fin(null); }
   });
   const withTimeout = (p, ms) => Promise.race([p, new Promise((res) => setTimeout(() => res(null), ms))]);
+  // v242: server ping dipilih dari daftar tetap (kunci dari renderer, bukan alamat bebas)
+  const SYS_TGT = { cf: '1.1.1.1', google: '8.8.8.8', quad9: '9.9.9.9' };
   ipcMain.handle('ctx-sys', async (e, q) => {
     if (!fromOverlay(e)) return { ok: false, error: 'ditolak' };
     try {
       let L = (q && Array.isArray(q.drives) ? q.drives : []).map((x) => String(x).toUpperCase()).filter((x) => /^[A-Z]$/.test(x));
       if (!L.length) { L = ['C']; try { const m = String(app.getAppPath()).match(/^([A-Za-z]):/); if (m && m[1].toUpperCase() !== 'C') L.push(m[1].toUpperCase()); } catch { /* abaikan */ } }
-      L = Array.from(new Set(L)).slice(0, 4);
+      L = Array.from(new Set(L)).slice(0, 6);
       const disks = (await Promise.all(L.map(async (d) => {
         try { if (typeof fs.promises.statfs !== 'function') return null; const r = await withTimeout(fs.promises.statfs(d + ':\\'), 1500); if (!r) return null; return { d: d + ':', free: Number(r.bavail) * Number(r.bsize), total: Number(r.blocks) * Number(r.bsize) }; } catch { return null; }
       }))).filter(Boolean);
-      const [srv, inet] = await Promise.all([tcpMs('127.0.0.1', 8765), tcpMs('1.1.1.1', 443)]);
-      return { ok: true, disks, net: { server: srv, internet: inet }, statfs: typeof fs.promises.statfs === 'function' };
+      const tk = q && typeof q.target === 'string' && Object.prototype.hasOwnProperty.call(SYS_TGT, q.target) ? q.target : 'cf';
+      const [srv, inet] = await Promise.all([tcpMs('127.0.0.1', 8765), tcpMs(SYS_TGT[tk], 443)]);
+      return { ok: true, disks, net: { server: srv, internet: inet, target: tk }, statfs: typeof fs.promises.statfs === 'function' };
     } catch (err) { return { ok: false, error: clean(err && err.message, 120) }; }
   });
   ipcMain.handle('ctx-pick-ics', async (e) => {

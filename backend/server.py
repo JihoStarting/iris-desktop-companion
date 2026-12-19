@@ -6279,9 +6279,42 @@ WS_HANDLERS = {
 AUX_KINDS = ("speak", "stt", "funfact", "translate_image", "health", "cards_extract", "cards_terms", "make_doc", "ocr", "notulen", "transkrip", "find_files", "surat")   # dibatasi MAX_AUX_TASKS per koneksi
 
 
+# v241: di Windows (ProactorEventLoop) klien yang memutus koneksi mendadak (tab ditutup, overlay dimulai ulang) membuat asyncio mencetak
+# "ConnectionResetError: [WinError 10054]" dari _call_connection_lost. Itu tidak berbahaya (soketnya memang sudah ditutup pihak lain),
+# tapi memenuhi iris-server.err.log. Hanya galat putus-koneksi dari callback penutupan transport yang dibungkam; galat lain tetap lewat
+# penangan bawaan asyncio.
+_PUTUS_WINERROR = {10053, 10054, 10058}
+_loop_handler_dipasang: set = set()
+
+
+def _pasang_penangan_putus_koneksi() -> None:
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    if id(loop) in _loop_handler_dipasang:
+        return
+    _loop_handler_dipasang.add(id(loop))
+    lama = loop.get_exception_handler()
+
+    def _penangan(lp, context):
+        exc = context.get("exception")
+        pesan = str(context.get("message", ""))
+        if isinstance(exc, ConnectionError) or (isinstance(exc, OSError) and getattr(exc, "winerror", None) in _PUTUS_WINERROR):
+            if "_call_connection_lost" in pesan or "_call_connection_lost" in str(context.get("handle", "")):
+                return
+        if lama is not None:
+            lama(lp, context)
+        else:
+            lp.default_exception_handler(context)
+
+    loop.set_exception_handler(_penangan)
+
+
 @app.websocket("/ws")
 async def ws_endpoint(ws: WebSocket):
     global _ws_active
+    _pasang_penangan_putus_koneksi()
     if not origin_ok(ws.headers.get("origin")):
         await ws.close(code=1008)
         return

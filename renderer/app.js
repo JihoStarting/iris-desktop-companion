@@ -2730,10 +2730,10 @@ shotBtn.addEventListener('click', async () => {
 if (window.companion && typeof window.companion.onScreenshot === 'function') window.companion.onScreenshot(addScreenshot);
 
 /* ---------- Input ---------- */
-input.addEventListener('keydown', (e) => {
+input.addEventListener('keydown', async (e) => {   // v245: async (ketikan biasa bisa jadi perintah lokal)
   if (e.key === 'Escape') { closeChat(); return; }
   if (e.key !== 'Enter') return;
-  let text = input.value.trim();
+  let text = input.value.trim(), plainChat = false;
   if (!text && !attachments.length) return;
   bumpSlash(text);   // v36c: hitung pemakaian perintah untuk urutan menu "/"
   if (kanaGame && !attachments.length && !text.startsWith('/') && kanaAnswer(text)) { input.value = ''; return; }   // v83: jawaban kuis kana
@@ -2744,7 +2744,7 @@ input.addEventListener('keydown', (e) => {
     if (ch && ch.it) { input.value = ''; stopAll(); logUser(text); ch.it.run(); return; }
     if (ch && ch.bad) { input.value = ''; logUser(text); addStamp(logAdd('err', 'Nomor ' + ch.n + ' tidak ada (pilih 1-' + ch.max + ').')); pendingChoice = ch.pc; return; }
   }
-  if (!attachments.length && text.startsWith('\\') && text.length > 1) { text = text.slice(1).trim(); input.value = text; }   // v167: awalan \ = kirim sebagai chat biasa, lewati pengenal perintah browser
+  if (!attachments.length && text.startsWith('\\') && text.length > 1) { text = text.slice(1).trim(); input.value = text; plainChat = true; }   // v167; v245: plainChat = jangan dicek sebagai perintah: awalan \ = kirim sebagai chat biasa, lewati pengenal perintah browser
   else if (!attachments.length && !text.startsWith('/') && !kanaGame && !cardGame) {   // v167: perintah mini-browser tanpa garis miring
     const wi = webIntent(text);
     if (wi) { input.value = ''; stopAll(); logUser(text); runWebIntent(wi); return; }
@@ -2755,6 +2755,23 @@ input.addEventListener('keydown', (e) => {
       window.companion.cctv('cek ' + tp).then((r) => { if (r && r.none) biasa(); else cctvReply(r); }, biasa);
       return;
     }
+  }
+  if (!plainChat && !attachments.length && !text.startsWith('/') && !kanaGame && !cardGame && SET.typedNL !== false) {   // v245: ketikan biasa yang berbentuk perintah
+    let hit = false;
+    try { hit = SET.localCmd !== false && await tryLocalCommand(text, false); } catch (err) { console.warn('perintah lokal gagal:', err); }
+    if (hit) { input.value = ''; return; }
+    const tr = typedRoute(text);
+    if (tr) { input.value = ''; stopAll(); logUser(text); runSlashList(tr); return; }
+  }
+  if (!plainChat && !attachments.length && !text.startsWith('/') && !kanaGame && !cardGame && aiIntentGate(text)) {   // v246: kalimat bebas -> model memilih perintah / agen / obrolan
+    if (aiBusy) return;   // masih memahami pesan sebelumnya: teks tetap di kotak input, tekan Enter lagi sebentar lagi
+    aiBusy = true; stopAll();
+    const echo = logUser(text), think = logAdd('task', '🧠 memahami maksudmu…');
+    let r = null;
+    try { r = await aiIntentRoute(text); } catch (err) { r = { err: String((err && err.message) || err) }; } finally { aiBusy = false; think.remove(); }
+    if (r && (r.agent || r.slashes || (r.bad && r.bad.length))) { input.value = ''; aiIntentRun(r); return; }
+    if (echo && echo.remove) echo.remove();   // obrolan biasa: dikirim di bawah seperti biasa
+    if (r && r.err && !aiErrShown) { aiErrShown = true; addStamp(logAdd('task', '🧠 AI perintah belum bisa dipakai (' + r.err + '), jadi pesan dikirim sebagai obrolan biasa. /niat mati untuk menonaktifkan.')); }
   }
   if (text.startsWith('/') && (!attachments.length || DOC_CMD_RE.test(text))) {   // v135: /pdf /docx /gabung memakai lampiran sebagai sumbernya
     if (/^\/belajar\b/i.test(text)) { studyUntil = performance.now() + STUDY_MIN * 60000; applyOutfitRules(); }   // v46e: sesi belajar = seragam
@@ -5344,6 +5361,7 @@ function voiceRoute(raw) {
   const body = stripLead(raw);
   const bodyF = body || String(raw || '').trim();   // "Iya." habis dibuang sebagai pengisi; tetap dipakai untuk jawaban lanjutan
   if (!bodyF) return null;
+  try { const ic = window.irisCtx, cr = ic && typeof ic.nl === 'function' ? ic.nl(raw) : null; if (cr) return cr; } catch (e) { console.warn('nl:', e); }   // v245: tugas, agenda, kartu sistem lewat suara juga
   const { n } = normLocal(raw);
   const d = digitize(n);
   let m;
@@ -5403,14 +5421,147 @@ function voiceRoute(raw) {
   return null;
 }
 function runVoiceRoute(r, raw) {
-  if (r.slash) {
+  if (r.slash || r.slashes || r.msg) {   // v245: runSlashList menangani satu perintah, beberapa, atau hanya pesan
     stopAll(); logUser('🎤 ' + raw);
-    if (/^\/belajar\b/i.test(r.slash)) { studyUntil = performance.now() + STUDY_MIN * 60000; applyOutfitRules(); }
-    if (!slashCmd(r.slash)) send({ type: 'user', text: r.slash });
+    runSlashList(r);
     return;
   }
   voiceLastAsk = null;
   submitText(r.agent, '🎤 ' + raw);   // server menahan tugas berbahaya dengan kartu konfirmasi (v34)
+}
+/* ---- v245: ketikan biasa jadi perintah (tanpa awalan "/") ----
+   Pesan tanpa "/" dicek dulu: (1) perintah lokal yang cocok persis (pause, volume, buka aplikasi daftar putih, mode fokus: sama dengan suara), (2) bahasa alami widget
+   dari ctx.js (irisCtx.nl: tugas, agenda, kartu sistem, nyala / mati widget), (3) segelintir perintah dari rute suara (timer, alarm, jam, layar, ...).
+   Semuanya diterjemahkan ke perintah "/" yang SAMA lalu lewat slashCmd, jadi nilai tetap divalidasi di tempat aslinya; tidak ada LLM dan tidak ada aksi baru.
+   Kalimat tanya, pesan panjang, dan yang tidak cocok tetap jadi obrolan biasa. Tugas agen (buka, cari, kirim, ...) TIDAK ikut dari ketikan. Awali dengan \ untuk memaksa obrolan biasa. Saklar: /alami nyala|mati. */
+const TYPED_OK = /^\/(timer|batal|pomodoro|pomo|alarm|jam|funfact|layar|terjemah|clip|ekspor|status|help|memori|belajar)\b/i;
+function typedRoute(raw) {
+  const t = String(raw || '').trim();
+  if (!t || t.length > 180 || /\n/.test(t)) return null;
+  try { const ic = window.irisCtx; const n = ic && typeof ic.nl === 'function' ? ic.nl(t) : null; if (n) return n; } catch (e) { console.warn('nl:', e); }
+  if (t.split(/\s+/).length > 9 || /\?\s*$/.test(t)) return null;
+  let r = null;
+  try { r = voiceRoute(t); } catch { return null; }
+  if (!r || !r.slash) return null;
+  if (TYPED_OK.test(r.slash)) return { slash: r.slash };
+  if (/^\/(tema|baju)\b/i.test(r.slash) && /^(?:(?:tolong|coba|iris|dong)\s+)*(ganti|ubah|pakai)\b/i.test(t)) return { slash: r.slash };   // "tema skripsi saya apa ya" tidak boleh jadi /tema
+  return null;
+}
+function runSlashList(r) {   // {slash} | {slashes:[...]} | {msg}: dipakai ketikan dan suara
+  if (r.msg) { openChat(); logAdd('task', r.msg); }
+  const list = r.slashes || (r.slash ? [r.slash] : []);
+  for (const sl of list) {
+    if (/^\/belajar\b/i.test(sl)) { studyUntil = performance.now() + STUDY_MIN * 60000; applyOutfitRules(); }
+    if (!slashCmd(sl)) send({ type: 'user', text: sl });
+  }
+  if (list.length) { try { addStamp(logAdd('task', '⌨️ dijalankan sebagai: ' + list.join('  •  '))); } catch { /* abaikan */ } }
+}
+/* ---- v246: AI perintah (kalimat bebas jadi perintah, tanpa "/") ----
+   Urutan ketikan tanpa "/": pola lokal v245 (cepat, tanpa model) dulu; kalau tidak cocok dan kalimatnya berbau perintah (kata kerja aksi atau nama fitur),
+   model (lewat main.js ke 9Router) diminta memilih: perintah "/" dari daftar HELP, tugas agen, atau obrolan biasa. Model hanya MENGUSULKAN:
+   (1) tiap perintah diperiksa ulang terhadap daftar putih yang dibangun dari HELP, lalu lewat slashCmd yang sama dengan mengetik "/"-nya sendiri;
+   (2) perintah yang menghapus atau mengosongkan data, menjadwalkan agen, atau membuka alat RE tidak pernah dijalankan otomatis (ditampilkan, ketik sendiri);
+   (3) tugas agen memakai KALIMATMU APA ADANYA (bukan hasil tulis ulang model) dan lewat jalur /agen biasa, jadi kartu konfirmasi dan izin Hermes di server tetap berlaku;
+   (4) keyakinan di bawah 0,6, galat, atau waktu habis = obrolan biasa. Yang dikirim ke model hanya kalimatmu, daftar perintah, dan tanggal-jam.
+   Awali dengan \ untuk memaksa obrolan biasa. Saklar: /niat nyala|mati, /niat agen nyala|mati, /niat luas nyala|mati, /niat uji <kalimat> (lihat usulnya tanpa menjalankan). */
+const AI_ACT = /\b(tolong|coba|bisa(?:kah)?|mau|ingin|pengen|minta|suruh|tambah\w*|buat\w*|bikin\w*|ganti|ubah|atur\w*|set\w*|pasang\w*|nyalakan|matikan|aktifkan|nonaktifkan|hidupkan|buka\w*|tutup\w*|cari\w*|lihat\w*|tampil\w*|lirik|munculkan|sembunyik\w*|kirim\w*|simpan\w*|catat\w*|ingat\w*|jadwal\w*|timer|alarm|agenda|tugas|todo|catatan|terjemah\w*|translate|rangkum\w*|ringkas\w*|baca\w*|kompres\w*|gabung\w*|konversi|ocr|layar|screenshot|tema|baju|volume|suara|musik|lagu|cuaca|cctv|pdf|docx|kecilkan|besarkan|pindah\w*|cek|periksa|jalankan|mulai|stop|hentikan|lanjut\w*|putar\w*|ekspor|salin|bisukan|diam|tidur|fokus)\b/i;
+const AI_SKIP = new Set(['help', 'bantuan', 'uji', 'muatulang', 'pulihkan', 'cadangan', 'lupa', 'bersih', 'niat', 'alami', 'vagen', 'lokal', 'stt', 'rea', 'web', 'akun', 'agen', 'agent', 'h', 'jadwal', 'tanya', 'palet', 'palette', 'reset']);
+const AI_DENY_ARG = /\b(hapus|bersih|reset|lupa|kosongkan)\b|semua ya|batal\s+semua/i;
+let aiBusy = false, aiErrShown = false, aiCat = '', aiBases = null;
+function aiBaseSet() {
+  if (aiBases) return aiBases;
+  aiBases = new Set();
+  for (const ln of HELP.split('\n')) { const m = /^\/(\w+)/.exec(ln); if (m && !AI_SKIP.has(m[1].toLowerCase())) aiBases.add(m[1].toLowerCase()); }
+  return aiBases;
+}
+function aiCatalog() {   // daftar perintah untuk model: dibangun dari HELP (perintah baru ikut sendiri), dipangkas supaya cepat dan murah
+  if (aiCat) return aiCat;
+  const seen = new Set(), out = [];
+  for (const ln of HELP.split('\n')) {
+    const m = /^\/(\w+)/.exec(ln);
+    if (!m || AI_SKIP.has(m[1].toLowerCase())) continue;
+    const b = m[1].toLowerCase(), first = !seen.has(b); seen.add(b);
+    out.push(String(ln).replace(/\s+/g, ' ').trim().slice(0, first ? 120 : 70));
+  }
+  aiCat = out.join('\n');
+  return aiCat;
+}
+function aiNow() { try { return new Date().toLocaleString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }); } catch { return new Date().toString().slice(0, 40); } }
+function aiIntentGate(t) {
+  if (SET.aiIntent === false) return false;
+  const s = String(t || '').trim();
+  if (s.length < 4 || s.length > 240 || /\n/.test(s)) return false;
+  return SET.aiIntentWide === true ? true : AI_ACT.test(s);
+}
+function aiValidSlash(sl) {   // -> {ok, slash} | {no: alasan}
+  const s = String(sl || '').trim();
+  const m = /^\/(\w+)(?:\s+([\s\S]*))?$/.exec(s);
+  if (!s || s.length > 300 || /[\r\n]/.test(s) || !m) return { no: 'bukan perintah yang sah' };
+  let b = m[1].toLowerCase();
+  if (SLASH_ALIAS['/' + b]) b = SLASH_ALIAS['/' + b].slice(1).toLowerCase();
+  if (AI_SKIP.has(b)) return { no: 'perintah ini tidak dijalankan otomatis' };
+  if (!aiBaseSet().has(b)) return { no: 'perintah tidak dikenal' };
+  if (AI_DENY_ARG.test(m[2] || '')) return { no: 'menghapus atau mengosongkan data' };
+  return { ok: true, slash: s };
+}
+async function aiIntentRoute(text) {   // -> {chat} | {slashes, bad} | {agent} | {err}
+  const C = window.companion;
+  if (!C || typeof C.nlIntent !== 'function') return { err: 'butuh main.js dan preload.js versi baru' };
+  let r;
+  try { r = await C.nlIntent({ text, catalog: aiCatalog(), now: aiNow(), agent: SET.aiAgent !== false }); } catch (e) { return { err: String((e && e.message) || e) }; }
+  if (!r || !r.ok || !r.plan) return { err: (r && r.error) || 'tidak ada jawaban' };
+  const p = r.plan;
+  if (p.kind === 'chat' || !(p.conf >= 0.6)) return { chat: true, conf: p.conf };
+  if (p.kind === 'agent') return SET.aiAgent === false ? { chat: true } : { agent: '/agen ' + text, conf: p.conf };
+  const ok = [], bad = [];
+  for (const c of p.commands) { const v = aiValidSlash(c); if (v.ok) ok.push(v.slash); else bad.push({ c, why: v.no }); }
+  if (!ok.length && !bad.length) return { chat: true };
+  return { slashes: ok, bad, conf: p.conf };
+}
+function aiIntentRun(r) {
+  for (const b of (r.bad || [])) addStamp(logAdd('task', '🧠 Aku paham maksudmu, tapi tidak menjalankan "' + b.c + '" otomatis (' + b.why + '). Ketik sendiri kalau memang mau.'));
+  if (r.agent) runSlashList({ slash: r.agent });
+  else if (r.slashes && r.slashes.length) runSlashList({ slashes: r.slashes });
+}
+function niatCmd(arg) {
+  const a = String(arg || '').trim(), al = a.toLowerCase();
+  openChat();
+  let m;
+  if (/^(nyala|on)$/.test(al)) { SET.aiIntent = true; saveSet(); logAdd('task', 'AI perintah: NYALA. Kalimat bebas yang berbau perintah dipahami model lalu dijalankan.'); return; }
+  if (/^(mati|off)$/.test(al)) { SET.aiIntent = false; saveSet(); logAdd('task', 'AI perintah: MATI. Ketikan biasa hanya dicek pola lokal (/alami), selebihnya obrolan.'); return; }
+  if ((m = /^(?:agen|agent)\s+(nyala|on|mati|off)$/.exec(al))) { SET.aiAgent = /^(nyala|on)$/.test(m[1]); saveSet(); logAdd('task', 'AI perintah boleh menyerahkan tugas ke agen: ' + (SET.aiAgent ? 'NYALA' : 'MATI') + '.'); return; }
+  if ((m = /^luas\s+(nyala|on|mati|off)$/.exec(al))) { SET.aiIntentWide = /^(nyala|on)$/.test(m[1]); saveSet(); logAdd('task', 'Cakupan AI perintah: ' + (SET.aiIntentWide ? 'LUAS (hampir semua kalimat pendek ditanyakan ke model; lebih lambat dan lebih boros kuota)' : 'HEMAT (hanya kalimat yang memuat kata aksi atau nama fitur)') + '.'); return; }
+  if ((m = /^uji\s+([\s\S]+)$/i.exec(a))) {
+    const t = m[1].trim().slice(0, 240);
+    const th = logAdd('task', '🧠 menguji: ' + t);
+    aiIntentRoute(t).then((r) => {
+      th.remove();
+      if (r.err) { logAdd('task', 'AI perintah gagal: ' + r.err); return; }
+      if (r.chat) { logAdd('task', 'Usul model: obrolan biasa (tidak dijalankan sebagai perintah).'); return; }
+      if (r.agent) { logAdd('task', 'Usul model: tugas agen -> ' + r.agent + ' (keyakinan ' + Math.round((r.conf || 0) * 100) + '%). Tidak dijalankan karena ini uji.'); return; }
+      logAdd('task', 'Usul model (keyakinan ' + Math.round((r.conf || 0) * 100) + '%):\n' + (r.slashes || []).map((x) => '• ' + x).join('\n') + (r.bad && r.bad.length ? '\nDitahan: ' + r.bad.map((b) => b.c + ' (' + b.why + ')').join('; ') : '') + '\nTidak dijalankan karena ini uji.');
+    }, (e) => { th.remove(); logAdd('task', 'AI perintah gagal: ' + String((e && e.message) || e)); });
+    return;
+  }
+  logAdd('task', 'AI perintah: ' + (SET.aiIntent !== false ? 'NYALA' : 'MATI') + ' | tugas agen: ' + (SET.aiAgent !== false ? 'boleh' : 'tidak') + ' | cakupan: ' + (SET.aiIntentWide === true ? 'luas' : 'hemat') + '\n' +
+    'Ketik seperti ngobrol, tanpa "/". Contoh:\n' +
+    '• ingatkan aku 10 menit lagi buat angkat jemuran\n• bangunin aku jam setengah 6 pagi besok\n• tolong ganti tema jadi gelap dan kecilin suaramu\n• catat ide: bikin fitur ekspor notulen\n• carikan file proposal KKNT di folder Download (jadi tugas agen)\n' +
+    'Perintah yang menghapus data tidak dijalankan otomatis. Awali dengan \\ untuk memaksa obrolan biasa. /niat uji <kalimat> = lihat usulnya tanpa menjalankan. /niat nyala|mati, /niat agen nyala|mati, /niat luas nyala|mati.');
+}
+function alamiCmd(arg) {
+  const al = String(arg || '').trim().toLowerCase();
+  if (al === 'nyala' || al === 'on') { SET.typedNL = true; saveSet(); say('Ketikan biasa jadi perintah: nyala.', 'happy', 3000, '普通の文章でも操作できるよ。'); return; }
+  if (al === 'mati' || al === 'off') { SET.typedNL = false; saveSet(); say('Ketikan biasa jadi perintah: mati.', 'neutral', 3000, '普通の文章での操作はやめるね。'); return; }
+  openChat();
+  logAdd('task', 'Ketikan biasa jadi perintah: ' + (SET.typedNL !== false ? 'NYALA' : 'MATI') + ' (/alami nyala|mati). Contoh:\n' +
+    '• tambah tugas beli susu !14:30 #rumah / tandai tugas 2 selesai / lihat daftar tugas\n' +
+    '• tambah agenda besok jam 9 rapat DPL / lihat agenda\n' +
+    '• tampilkan cpu dan ram di kartu sistem / ping sistem pakai google / perbarui sistem tiap 1 menit\n' +
+    '• ubah chip tugas jadi persen / sembunyikan tugas yang sudah selesai / batasi kartu tugas 10 baris\n' +
+    '• matikan pengingat agenda / ingatkan agenda 30 menit sebelumnya / chip agenda hanya hari ini\n' +
+    '• sembunyikan chip tugas / tampilkan widget agenda / matikan semua widget\n' +
+    '• timer 10 menit / alarm jam 7 malam / jam berapa / pause / volume naik / buka notepad\n' +
+    'Hasilnya ditulis di chat sebagai perintah "/" yang dijalankan. Awali dengan \\ untuk memaksa obrolan biasa. Menghapus tugas atau agenda tetap lewat /todo dan /agenda.');
 }
 function voiceAgentCmd(arg) {
   const al = String(arg || '').trim().toLowerCase();
@@ -5944,7 +6095,7 @@ function cardsFromText(text) {
    /uji          laporan satu layar: berkas sepaket (index.html dan server.py cocok dengan app.js), klip reaksi, penyimpanan, data kartu / jadwal / alarm, jembatan Electron
    /uji reaksi   memutar semua reaksi sistem (taskDone, svcDown, ...) satu per satu supaya kamu bisa melihat avatarnya
    Hanya MEMBACA keadaan (kecuali menulis dan menghapus satu kunci uji di localStorage); tidak mengirim apa pun ke server dan tidak memanggil model. */
-const UJI_NEED_IDS = ['sSysReact', 'sPersona'], UJI_NEED_CAPS = ['persona', 'pairs', 'cards', 'cardterms'], UJI_BRIDGE = ['snipRegion', 'captureScreen', 'listAnims', 'setQuiet'];
+const UJI_NEED_IDS = ['sSysReact', 'sPersona'], UJI_NEED_CAPS = ['persona', 'pairs', 'cards', 'cardterms'], UJI_BRIDGE = ['snipRegion', 'captureScreen', 'listAnims', 'setQuiet', 'nlIntent'];
 const UJI_GAP = 1800, UJI_POLL = 700, UJI_POLL_MAX = 40;
 function ujiRows() {
   const rows = [], add = (st, t) => rows.push([st, t]);
@@ -6599,7 +6750,7 @@ const HELP = [
   '/cuaca [kota]     kartu cuaca (Open-Meteo); dengan nama kota = ganti lokasi',
   '/agenda [besok|YYYY-MM-DD|D/M] HH:MM <judul>  tambah agenda (Iris mengingatkan 10 menit sebelum dan saat mulai); /agenda daftar | hapus <no> | ics (pilih file kalender .ics) | ics lepas',
   '/cctv [cek <tempat>|nama|kota|tambah <nama> <rtsp://...>|hapus <nama>|daftar|cari <kota>|kota [kota]|wall [kota|semua]|portal tambah <kota> <alamat>|isi [kota]|ambil <kota> <halaman>|katalog|sumber|tutup|kualitas|ffmpeg]  lihat kamera IP / RTSP live di jendela sendiri (butuh ffmpeg); ketik /cctv <kota> untuk daftar kamera katalog langsung muncul. Contoh: /cctv tambah depan rtsp://user:sandi@192.168.1.20:554/stream2, lalu /cctv depan. Jendela: 1-9 pilih kamera, R sambung ulang, S foto, T selalu di atas, F layar penuh',
-  '/lagu [nyala|mati|jeda|lanjut|balik|atur|riwayat]  kartu lagu yang sedang diputar (kontrol media Windows) + tombol media. /lagu atur = lihat pengaturan (gulir, artis, sembunyi bila kosong/dijeda, kecepatan, komentar lagu baru, riwayat); /lagu riwayat [hapus]; dibutuhkan /nari musik',
+  '/lagu [nyala|mati|jeda|lanjut|balik|riwayat|info|ulang|atur lirik nyala|mati|atur lirikchip nyala|mati|lirik geser +0,5|-0,5|0|lirik reset|lirik lain|lirik cari Artis - Judul|lirik otomatis]  kartu lagu + tombol media + lirik (LRCLIB). /lagu atur = lihat pengaturan (gulir, artis, sembunyi bila kosong/dijeda, kecepatan, komentar lagu baru, riwayat, lirik, lirik di chip); /lagu riwayat [hapus]; /lagu info = judul lagu sekarang; /lagu ulang = mulai lagu dari awal; /lagu lirik geser +n|-n|0 = geser lirik lagu ini (detik, per lagu); dibutuhkan /nari musik',
   '/konteks [app|sapa|baterai|kirim nyala|mati|reset]  ringkasan konteks perangkat dan saklar interaksi pintar (pelacak NAMA program, nudge, peringatan baterai, sertakan konteks ke chat)',
   '/makro [daftar|simpan <nama> = <perintah> ; <perintah>|hapus <nama>|<nama>]  urutan perintah web tersimpan (maks 12 langkah), mis. /makro simpan pagi = /chrome 1 ; /web tunggu 3 ; /putar lofi',
   '/cadangan  simpan semua data lokal (tugas, agenda, catatan, kartu belajar, pengaturan, dll.) ke satu berkas JSON di Downloads',
@@ -6610,6 +6761,8 @@ const HELP = [
   '/akun [daftar|tambah <nama> [link]|nama <nomor|nama> <baru>|link <nomor|semua> <url|baru>|hapus <nama>]  atur sepuluh akun mini-browser (tiap akun punya sesi login sendiri)',
   '/lokal [daftar|nyala|mati|<teks>]  perintah lokal tanpa LLM lewat suara (pause, volume, buka aplikasi daftar putih, aksi Iris); /lokal pause = uji tanpa mic',
   '/stt [id|ja|en|auto|bawaan|hening nyala|hening mati]  bahasa pengenalan suara untuk mic (juga /dengar) dan berhenti otomatis saat hening; tanpa argumen = lihat pilihan sekarang. Tombol mic: klik = toggle, tahan = tahan-untuk-bicara',
+  '/alami [nyala|mati]  ketikan biasa tanpa "/" yang berbentuk perintah ("tambah tugas beli susu", "tampilkan cpu di kartu sistem", "matikan pengingat agenda") dijalankan seperti perintah "/"; awali dengan \\ untuk memaksa obrolan biasa; tanpa argumen = daftar contoh',
+  '/niat [nyala|mati|agen nyala|mati|luas nyala|mati|uji <kalimat>]  kalimat bebas tanpa "/" dipahami AI lalu dijalankan sebagai perintah, mis. "ingatkan aku 10 menit lagi buat angkat jemuran" (bawaan nyala); tugas komputer diserahkan ke agen; yang menghapus data tidak jalan otomatis',
   '/vagen [nyala|mati]  ucapan yang berbentuk perintah (timer, tema, layar, ...) atau tugas (buka, cari, cek, ...) otomatis dijalankan; tanpa argumen = daftar contoh',
   '/rangkum [halaman|<link>|<link video>|<path penuh>] [fokus]  rangkum halaman yang terbuka di /chrome (tanpa argumen), halaman web publik, video (YouTube, TikTok, Vimeo, dll.: transkrip diambil Hermes; dulu /ringkas, tanpa link = link di clipboard lewat /ringkas), atau file (path berspasi pakai tanda kutip)',
   '/rea [cepat|dalam] <path file atau folder> [fokus]  cepat = triase lokal tanpa Hermes (hash, format, import, string; hitungan detik); standar / dalam = Hermes membedah dengan skill reverse-engineer-anything, dibekali fakta terukur; laporan penuh disimpan di rea-reports',
@@ -7053,6 +7206,8 @@ function slashCmd(text) {
     case 'rea': case 'reverse': reaCmd(arg); return true;   // v82
     case 'lokal': case 'local': localCmdCmd(arg); return true;
     case 'stt': case 'dengar': sttLangCmd(arg); return true;   // pilihan bahasa pengenalan suara
+    case 'alami': case 'ngobrol': alamiCmd(arg); return true;   // v245
+    case 'niat': case 'pahami': niatCmd(arg); return true;   // v246
     case 'vagen': voiceAgentCmd(arg); return true;   // v168: alias /suara dipindah ke /volume
     case 'area': case 'potong': askScreenArea(arg); return true;
     case 'vv': case 'voicevox': vvCmd(arg); return true;   // v121   // v121 (/tanya sudah dipakai adapter /chrome)
