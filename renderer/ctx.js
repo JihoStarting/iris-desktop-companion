@@ -59,7 +59,7 @@ const dueLabel = (ms) => { const dl = dayLabel(ms); if (dl === 'Hari ini') retur
 const DEF = () => ({
   rail: true, w: { clock: true, next: true, todo: true, music: true, sys: true, app: true }, drives: [],
   nudge: true, appTrack: false, media: true, battery: true, toLlm: false,
-  mus: { scroll: true, spd: 'normal', artist: true, hideEmpty: false, hidePaused: false, player: true, remark: false, hist: false, micPause: false, lyrics: true, lyChip: false, lyMap: {}, lyPick: {}, log: [] },   // pengaturan kartu lagu
+  mus: { scroll: true, spd: 'normal', artist: true, hideEmpty: false, hidePaused: false, player: true, remark: false, hist: false, micPause: false, lyrics: true, lyChip: false, lyMap: {}, lyPick: {}, log: [], fav: [], lyTr: 'mati' },   // pengaturan kartu lagu
   clk: { h12: false, date: true, wx: true, fahr: false }, nxt: { hideEmpty: false, count: true, allday: false, ics: true, today: false, h12: false, remind: true, nxBox: true, seg: true, form: true, src: true, right: 'auto', lead: 10, view: '7', max: 24 }, tdo: { hideEmpty: false, openN: false, overdue: true, prio: false, due: false, bar: true, group: true, hideDone: false, notes: true, labels: true, snz: true, remind: true, fmt: 'auto', top: 'urut', soon: 0, limit: 0 },   // pengaturan chip jam, agenda, tugas
   sys: { disk: true, net: true, svc: true, bat: true, cpu: false, ram: false, up: false, pct: false, right: 'auto', warn: 10, every: 30, target: 'cf' },   // v242: kartu Sistem
   place: '', lat: null, lon: null, wx: null, todoSort: 'jam', todos: [], events: [], ics: [], icsName: '', appTime: { day: '', cats: {} }, sent: {},
@@ -88,8 +88,10 @@ function load() {
     if (o.mus && typeof o.mus === 'object') {
       for (const k of MUS_BOOL) if (typeof o.mus[k] === 'boolean') d.mus[k] = o.mus[k];
       if (MUS_SPD.includes(o.mus.spd)) d.mus.spd = o.mus.spd;
+      if (['mati', 'romaji', 'indo'].includes(o.mus.lyTr)) d.mus.lyTr = o.mus.lyTr;   // v249: tampilan lirik: asli / romaji / terjemah Indonesia
       if (o.mus.lyMap && typeof o.mus.lyMap === 'object' && !Array.isArray(o.mus.lyMap)) for (const [k, v] of Object.entries(o.mus.lyMap).slice(0, 100)) if (k !== '__proto__' && k.length <= 250 && typeof v === 'number' && v !== 0 && Math.abs(v) <= LY_MAX) d.mus.lyMap[k] = Math.round(v / 100) * 100;   // v248: geseran lirik per lagu (ms); lyOff tunggal dari v247 tidak dipakai lagi
       if (o.mus.lyPick && typeof o.mus.lyPick === 'object' && !Array.isArray(o.mus.lyPick)) for (const [k, v] of Object.entries(o.mus.lyPick).slice(0, 100)) if (k !== '__proto__' && k.length <= 250 && v && typeof v === 'object' && typeof v.s === 'string') d.mus.lyPick[k] = { s: cl(v.s, 120), k: Number.isInteger(v.k) && v.k >= 0 && v.k < 8 ? v.k : 0 };   // v248d: pilihan lirik per lagu: pencarian manual (s) dan nomor versi lain (k)
+      d.mus.fav = arr(o.mus.fav, 30).filter((x) => x && typeof x.t === 'string' && x.t).map((x) => ({ t: cl(x.t, 120), a: cl(x.a, 120), at: Number(x.at) || 0 }));   // v249: lagu favorit (maks 30)
       d.mus.log = d.mus.hist ? arr(o.mus.log, 10).filter((x) => typeof x.t === 'string' && typeof x.at === 'number').map((x) => ({ t: cl(x.t, 120), a: cl(x.a, 120), at: x.at })) : [];
     }
     for (const g of ['clk', 'nxt', 'tdo', 'sys']) if (o[g] && typeof o[g] === 'object') for (const k of CFG_KEYS[g]) if (typeof o[g][k] === 'boolean') d[g][k] = o[g][k];
@@ -470,6 +472,36 @@ function lySetPick(p) {   // p = {s, k} atau null (kembali otomatis); disimpan p
   if (p && (p.s || p.k)) { M[k] = { s: cl(p.s, 120), k: Math.max(0, Math.min(7, p.k | 0)) }; const ks = Object.keys(M); for (let i = 0; i < ks.length - 100; i++) delete M[ks[i]]; }
   touch(); save();
 }
+// v249: lirik romaji / terjemah Indonesia (opt-in). Teks lirik dikirim ke 9Router lokal lewat ctx-main.js; hasilnya sejajar dengan ly.lines dan hanya disimpan di memori.
+const LY_CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+const lyTrS = { key: '', st: 'idle', lines: [], err: '' };
+const lyHasCjk = () => ly.lines.some((x) => LY_CJK.test(x.s));
+const lyTrKey = () => ly.key + '|' + (ly.alt ? ly.alt.i : 0) + '|' + ly.lines.length + '|' + (ly.lines[0] ? ly.lines[0].s.length : 0) + '|' + S.mus.lyTr;
+function lyTrReset() { lyTrS.key = ''; lyTrS.st = 'idle'; lyTrS.lines = []; lyTrS.err = ''; }
+const lyTrAt = (i) => (S.mus.lyTr !== 'mati' && lyTrS.st === 'ok' && lyTrS.key === lyTrKey() && lyTrS.lines[i]) || '';
+function lyTrEnsure() {
+  const mode = S.mus.lyTr;
+  if (mode === 'mati' || !S.mus.lyrics || ly.st !== 'ok' || !ly.lines.length || ly.instr) { if (lyTrS.st !== 'idle') lyTrReset(); return; }
+  const key = lyTrKey(); if (key === lyTrS.key) return;
+  lyTrReset(); lyTrS.key = key;
+  if (!lyHasCjk()) { lyTrS.st = 'na'; return; }   // lirik Latin: tidak perlu
+  lyTrS.st = 'load';
+  const src = ly.lines.map((x) => x.s);
+  let pr; try { pr = typeof api().ctxLyricsTr === 'function' ? api().ctxLyricsTr({ mode, lines: src }) : Promise.resolve({ ok: false, error: 'aplikasi belum mendukung' }); } catch { pr = Promise.resolve({ ok: false, error: 'gagal' }); }
+  pr.catch(() => ({ ok: false, error: 'gagal' })).then((r) => {
+    if (lyTrS.key !== key) return;   // lagu / mode sudah berganti
+    if (r && r.ok && Array.isArray(r.lines)) { lyTrS.lines = r.lines.map((x) => cl(x, 240)); lyTrS.st = 'ok'; } else { lyTrS.st = 'err'; lyTrS.err = cl(r && r.error, 80) || 'gagal'; }
+    ly.idx = -9; lyChipSeen = '';
+    if (popW === 'music' && pop.classList.contains('open') && !popBusy && !pop.contains(document.activeElement)) renderPop(false);
+    tick();
+  });
+}
+const TR_LABEL = { mati: 'Asli', romaji: 'Romaji', indo: 'Indonesia' };
+function lySetTr(m) {
+  S.mus.lyTr = m; lyTrReset(); touch(); save();
+  if (m !== 'mati' && S.mus.lyrics) { if (ly.st === 'idle') lyEnsure(); lyTrEnsure(); }
+  ly.idx = -9; lyChipSeen = ''; tick(true);
+}
 function lyRefetch() { lyReset(''); lyEnsure(); }
 function lySuggest() {   // v248d: durasi video lebih panjang dari rilisan lirik -> kemungkinan ada intro; tawarkan geseran (hanya tebakan, bisa juga outro)
   if (ly.st !== 'ok' || !ly.synced || ly.instr || !ly.meta || !ly.meta.d || !mediaPos || !(mediaPos.d > 0) || curOff() !== 0 || lySugSkip.has(songKey())) return null;
@@ -490,7 +522,8 @@ function lyWin(idx) {
     const x = ly.lines[j];
     if (!x) { out.push('<div class="cl">&nbsp;</div>'); continue; }
     const cur = j === idx, near = Math.abs(j - idx) === 1 || (idx < 0 && j === 0);
-    out.push('<div class="cl' + (cur ? ' cur' : near ? ' nr' : '') + '">' + (x.s ? esc(x.s) : (cur ? '♪' : '&nbsp;')) + '</div>');
+    const tr = lyTrAt(j);
+    out.push('<div class="cl' + (cur ? ' cur' : near ? ' nr' : '') + '"' + (tr ? ' title="' + esc(x.s) + '"' : '') + '>' + ((tr || x.s) ? esc(tr || x.s) : (cur ? '♪' : '&nbsp;')) + '</div>');
   }
   return out.join('');
 }
@@ -514,6 +547,7 @@ async function lyFetch(key, t, a) {
   else { ly.st = 'err'; ly.err = cl(r && r.error, 60) || 'jaringan'; }
   ly.idx = -9;
   if (popW === 'music' && pop.classList.contains('open') && !popBusy && !pop.contains(document.activeElement)) renderPop(false);
+  lyTrEnsure();   // v249
   tick();   // v248: chip lagu ikut diperbarui bila Lirik di chip nyala
 }
 // v248: lirik di chip lagu. Opt-in (S.mus.lyChip, bawaan mati). Selama menyala, judul + artis dikirim ke lrclib.net setiap lagu berganti dan lagu sedang diputar, juga saat kartu tertutup.
@@ -522,8 +556,8 @@ const lyChipWant = () => lyChipOn() && mediaPlaying();
 let lyChipT = null, lyChipSeen = '';
 function lyChipLine() {   // baris lirik yang sedang dinyanyikan, atau '' bila belum / tidak ada (chip kembali menampilkan judul)
   if (!lyChipWant() || ly.st !== 'ok' || ly.key !== lyKeyNow() || !lySync()) return '';
-  const x = ly.lines[lyIdx(curPos())];
-  return x && x.s ? x.s : '';
+  const ix = lyIdx(curPos()), x = ly.lines[ix];
+  return x && x.s ? (lyTrAt(ix) || x.s) : '';
 }
 function lyChipTick() { const l = lyChipLine(); if (l !== lyChipSeen) { lyChipSeen = l; tick(); } }
 function lyChipSync() {   // dipanggil dari tick(): pewaktu 250 ms hanya jalan saat dibutuhkan
@@ -546,7 +580,8 @@ function lyTools() {   // v248d: cari manual / versi lain / kembali otomatis; sa
   const sg = lySuggest();
   if (sg) h += '<div class="cxlsg"><span>Video ' + sg.s.toFixed(1).replace('.', ',') + ' dtk lebih panjang dari rilisan lirik, mungkin ada intro (bisa juga outro).</span><span class="cxlt"><button class="cxbtn" data-act="lysug" title="Geser lirik lagu ini">Geser ' + fmtOff(sg.ms) + '</button><button class="cxbtn" data-act="lysx" title="Jangan tawarkan lagi untuk lagu ini">Abaikan</button></span></div>';
   if (lyForm.open) return h + '<div class="cxf cxlq"><input id="cxLyQ" class="cxin" placeholder="Artis - Judul (Enter untuk cari)" maxlength="120" autocomplete="off" spellcheck="false" value="' + esc(lyForm.q) + '"><button class="cxbtn" data-act="lygo">Cari</button><button class="cxbtn" data-act="lyno" title="Batal">✕</button></div>';
-  h += '<div class="cxlt">' + '<button class="cxbtn" data-act="lyform" title="Cari lirik dengan judul / artis lain">✎ Cari manual</button>' +
+  const hasTr = lyHasCjk() && !ly.instr, trTxt = S.mus.lyTr === 'mati' ? '' : lyTrS.st === 'load' ? ' …' : lyTrS.st === 'err' ? ' ⚠' : '';
+  h += '<div class="cxlt">' + (hasTr ? '<button class="cxbtn" data-act="lytr" title="Ganti tampilan lirik: asli, romaji, atau terjemah Indonesia (teks lirik dikirim ke 9Router lokal)">Aa ' + TR_LABEL[S.mus.lyTr] + trTxt + '</button>' : '') + '<button class="cxbtn" data-act="lyform" title="Cari lirik dengan judul / artis lain">✎ Cari manual</button>' +
     (ly.alt && ly.alt.n > 1 ? '<button class="cxbtn" data-act="lyalt" title="Pakai hasil LRCLIB berikutnya">↻ Versi lain (' + (ly.alt.i + 1) + '/' + ly.alt.n + ')</button>' : '') +
     (pk ? '<button class="cxbtn" data-act="lyclr" title="Lupakan pilihan untuk lagu ini">Otomatis</button>' : '') + '</div>';
   return h;
@@ -560,13 +595,14 @@ function lyHtml() {
   else if (ly.st === 'none') b = '<div class="cxe">Lirik untuk lagu ini tidak ditemukan.</div>';
   else if (ly.instr) b = '<div class="cxe">♪ Instrumental ♪</div>';
   else if (sync) b = '<div class="cxly" id="cxLy">' + lyWin() + '</div>';
-  else b = '<div class="cxly pl" id="cxLy">' + ly.lines.map((x) => '<p>' + (x.s ? esc(x.s) : '&nbsp;') + '</p>').join('') + '</div>';
+  else b = '<div class="cxly pl" id="cxLy">' + ly.lines.map((x, i) => { const tr = lyTrAt(i); return '<p' + (tr ? ' title="' + esc(x.s) + '"' : '') + '>' + ((tr || x.s) ? esc(tr || x.s) : '&nbsp;') + '</p>'; }).join('') + '</div>';
   const off = curOff(), nm = ly.meta && ly.meta.n ? lyClip((ly.meta.a ? ly.meta.a + ' — ' : '') + ly.meta.n, 36) : '';
   const foot = ly.st === 'ok' && !ly.instr
     ? '<div class="cxlf"><span' + (nm ? ' title="' + esc((ly.meta.a ? ly.meta.a + ' — ' : '') + ly.meta.n) + '"' : '') + '>' + (ly.synced && !sync ? 'Posisi lagu tidak terbaca pemutar ini, lirik ditampilkan penuh.' : 'Lirik: LRCLIB' + (nm ? ' · ' + esc(nm) : '')) + '</span>' +
       (sync ? '<span class="cxlo"><button class="cxbtn" data-act="lyoff" data-v="-500" title="Lirik tampil lebih lambat">−</button><i>' + fmtOff(off) + '</i><button class="cxbtn" data-act="lyoff" data-v="500" title="Lirik tampil lebih cepat">+</button></span>' : '') + '</div>'
     : '';
-  return '<div class="cxlw">' + b + foot + lyTools() + '</div>';
+  const trErr = S.mus.lyTr !== 'mati' && lyTrS.st === 'err' ? '<div class="cxs">' + (S.mus.lyTr === 'romaji' ? 'Romaji' : 'Terjemahan') + ' gagal: ' + esc(lyTrS.err) + '. Klik tombol Aa untuk ganti mode atau coba lagi.</div>' : '';
+  return '<div class="cxlw">' + b + foot + trErr + lyTools() + '</div>';
 }
 let musLast = null, musLogged = '', musRemarkAt = 0, micPaused = false;
 let evView = S.nxt.view;   // v244: rentang awal kartu agenda bisa diatur   // rentang agenda: h = hari ini, 7, 30
@@ -596,6 +632,10 @@ function musPreset(n) {   // true bila nama preset dikenal
   Object.assign(S.mus, p); if (S.mus.hist) musLogged = ''; else S.mus.log = [];
   touch(); save(); return true;
 }
+// v249: pembantu perintah /lagu tambahan.
+const songLabel = () => (media && media.t ? media.t + (media.a ? ' — ' + media.a : '') : '');
+const favIdx = () => S.mus.fav.findIndex((x) => media && x.t.toLowerCase() === media.t.toLowerCase() && x.a.toLowerCase() === (media.a || '').toLowerCase());
+const lyPlain = () => ly.lines.map((x) => x.s).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 const musKey = (k) => { try { api().localCmd({ type: 'media', key: k }); } catch { /* abaikan */ } };
 // by: KangJiho: tombol di panel Lagu. Tombol terkirim lewat pekerja PowerShell yang sudah panas, ikon jeda / putar diubah langsung (optimis),
 // lalu status asli disamakan ~0,7 detik kemudian supaya tampilan tidak nyangkut salah kalau tombolnya ternyata tidak berefek.
@@ -902,6 +942,7 @@ function tick(force) {
     railBg();
   }
   if ((popW === 'music' && pop.classList.contains('open')) || lyChipWant()) lyEnsure();
+  lyTrEnsure();
   lyChipSync();
   if (popW && pop.classList.contains('open') && !pop.contains(document.activeElement) && !popBusy) renderPop(false);
 }
@@ -1174,7 +1215,7 @@ function vMusic() {
   h += media ? '<div class="cxm"><b>' + esc(media.t || 'Tanpa judul') + '</b><span>' + esc(media.a || '') + '</span>' + (M.player && media.p ? '<span style="display:block">via ' + esc(media.p) + '</span>' : '') + '</div>' : '<div class="cxe">' + (probeErr ? esc(probeErr) : (mediaSeen ? 'Tidak ada lagu yang sedang diputar.' : 'Membaca sesi media Windows…')) + '</div>';
   h += lyHtml();
   h += '<div class="cxc"><button class="cxbtn" data-act="mk" data-k="prev" title="Sebelumnya">⏮</button><button class="cxbtn" data-act="mk" data-k="playpause" title="Putar / jeda">' + (pl ? '⏸' : '▶') + '</button><button class="cxbtn" data-act="mk" data-k="next" title="Berikutnya">⏭</button>' + (media ? '<button class="cxbtn" data-act="mcopy" title="Salin judul dan artis">📋</button>' : '') + '</div>' +
-    '<div class="cxs">Judul dan artis dibaca dari kontrol media Windows (Spotify, YouTube di browser, dll.). Tombol memakai tombol media sistem.' + (S.mus.lyrics ? ' Lirik dicari di lrclib.net (judul + artis dikirim) ' + (S.mus.lyChip ? 'selama lagu diputar (Lirik di chip nyala).' : 'saat kartu ini dibuka.') : '') + '</div>';
+    '<div class="cxs">Judul dan artis dibaca dari kontrol media Windows (Spotify, YouTube di browser, dll.). Tombol memakai tombol media sistem.' + (S.mus.lyrics ? ' Lirik dicari di lrclib.net (judul + artis dikirim) ' + (S.mus.lyChip ? 'selama lagu diputar (Lirik di chip nyala).' : 'saat kartu ini dibuka.') + (S.mus.lyTr !== 'mati' ? ' Teks lirik ikut dikirim ke 9Router lokal untuk ' + (S.mus.lyTr === 'romaji' ? 'romaji.' : 'terjemahan.') : '') : '') + '</div>';
   return h + cfgPanel('music') + hideBtn('music', 'lagu');
 }
 function vApp() {
@@ -1400,6 +1441,7 @@ async function popAct(act, el) {
     else if (act === 'lyclr') { lySetPick(null); lyRefetch(); }
     else if (act === 'lysug') { const g = lySuggest(); if (g) lySetOff(g.ms); }
     else if (act === 'lysx') lySugSkip.add(songKey());
+    else if (act === 'lytr') { const order = ['mati', 'romaji', 'indo']; lySetTr(order[(order.indexOf(S.mus.lyTr) + 1) % 3]); }
     else if (act === 'lyoff') { const v = Number(el.dataset.v); if (v === 500 || v === -500) lySetOff(curOff() + v); }
     else if (act === 'appreset') { S.appTime = { day: dayKey(), cats: {} }; touch(); save(); }
     else if (act === 'appoff') { S.appTrack = false; touch(); save(); applyProbe(); closePop(); tick(true); return; }
@@ -1537,7 +1579,7 @@ function nlSettings(lo) {
   const uniq = Array.from(new Set(out));
   return uniq.length ? (uniq.length === 1 ? { slash: uniq[0] } : { slashes: uniq }) : null;
 }
-// v248: perintah ngobrol seputar lirik dan lagu. Dipanggil dari nl() SEBELUM gerbang kata kerja karena kalimatnya tidak selalu diawali kata kerja ("lirik telat", "lagu apa ini").
+// v248 (v249: ditambah favorit, salin, baris lirik, info, segarkan, saran, status, bantuan; catatan: NL_TRAIL membuang "sekarang" dan "ya" di akhir kalimat sebelum aturan ini dicek): perintah ngobrol seputar lirik dan lagu. Dipanggil dari nl() SEBELUM gerbang kata kerja karena kalimatnya tidak selalu diawali kata kerja ("lirik telat", "lagu apa ini").
 // Sengaja ketat (diawali/diakhiri tepat). Mengembalikan {slash} | {slashes} | null.
 function nlLirik(lo) {
   let m;
@@ -1557,6 +1599,19 @@ function nlLirik(lo) {
     return { slash: '/lagu lirik geser ' + (/^(telat|ketinggalan|lambat|lama)$/.test(m[1]) ? '+' : '-') + '0,5' };
   }
   if (/^(?:(?:ini|itu)\s+)?(?:lagu|musik)\s+(?:apa|siapa)(?:\s+(?:ini|itu|ya|sih))?$/.test(lo) || /^(?:lagu|musik)\s+(?:yang\s+)?(?:lagi|sedang)\s+(?:diputar|main|diputer)\s+(?:apa|siapa)(?:\s+(?:ya|sih))?$/.test(lo) || /^(?:judul|nama)\s+lagu(?:\s?nya)?\s+(?:ini\s+)?(?:apa|siapa)$/.test(lo)) return { slash: '/lagu info' };
+  if (/^(?:(?:tampilkan|ubah|ganti|pakai|jadikan|buat)\s+)?lirik(?:\s?nya)?\s+(?:jadi\s+|ke\s+|pakai\s+|dalam\s+)?romaji$/.test(lo) || /^romaji\s+lirik(?:\s?nya)?$/.test(lo) || /^lirik\s+(?:jepang|jp)(?:\s?nya)?\s+(?:(?:nggak|gak|tidak|ga|belum)\s+)?(?:bisa\s+)?(?:kebaca|dibaca|terbaca|ngerti|dimengerti)$/.test(lo)) return { slash: '/lagu lirik romaji' };
+  if (/^(?:(?:tampilkan|ubah|ganti|pakai)\s+)?(?:terjemah(?:kan|an)?|artikan)\s+lirik(?:\s?nya)?(?:\s+(?:ke|jadi|dalam)\s+(?:bahasa\s+)?indonesia)?$/.test(lo) || /^(?:tampilkan\s+)?lirik(?:\s?nya)?\s+(?:dalam\s+|pakai\s+|ke\s+)?(?:bahasa\s+)?indonesia$/.test(lo)) return { slash: '/lagu lirik indo' };
+  if (/^(?:(?:tampilkan|kembalikan|pakai)\s+)?lirik(?:\s?nya)?\s+(?:yang\s+|ke\s+)?asli$/.test(lo) || /^kembalikan\s+lirik(?:\s?nya)?\s+(?:ke\s+)?asli$/.test(lo) || /^(?:matikan|hilangkan|nonaktifkan)\s+(?:terjemahan|terjemah|romaji)\s+lirik(?:\s?nya)?$/.test(lo)) return { slash: '/lagu lirik asli' };
+  if (/^(?:simpan|favoritkan|tambahkan|masukkan|tambah)\s+(?:lagu\s+(?:ini|itu)|(?:ini|itu))\s*(?:ke\s+)?(?:favorit|favorite|fav)?$/.test(lo) && /(lagu|favorit|fav)/.test(lo)) return { slash: '/lagu simpan' };
+  if (/^(?:tampilkan|lihat|buka|munculkan)\s+(?:daftar\s+)?(?:lagu\s+)?favorit(?:\s?(?:ku|saya|aku))?$/.test(lo) || /^lagu\s+favorit(?:\s?(?:ku|saya|aku))?$/.test(lo)) return { slash: '/lagu favorit' };
+  if (/^salin\s+(?:judul\s+)?lagu(?:\s?nya)?(?:\s+(?:ini|itu))?$/.test(lo) || /^salin\s+judul(?:\s?nya)?$/.test(lo)) return { slash: '/lagu salin' };
+  if (/^salin\s+lirik(?:\s?nya)?(?:\s+(?:lagu\s+)?(?:ini|itu))?$/.test(lo)) return { slash: '/lagu lirik salin' };
+  if (/^(?:baris\s+lirik|lirik\s+baris)(?:\s+(?:yang\s+)?(?:barusan|saat ini|ini))?(?:\s+(?:apa|sih))?$/.test(lo) || /^lirik\s+(?:yang\s+)?(?:lagi|sedang)\s+(?:dinyanyikan|dinyanyiin)(?:\s+apa)?$/.test(lo)) return { slash: '/lagu lirik baris' };
+  if (/^(?:lirik\s+(?:dari\s+)?mana|sumber\s+lirik(?:nya)?|lirik\s+(?:ini\s+)?(?:dari\s+)?(?:mana|siapa))$/.test(lo)) return { slash: '/lagu lirik info' };
+  if (/^(?:(?:cari|ambil)\s+(?:ulang\s+)?lirik(?:\s?nya)?\s+(?:lagi|ulang)|segarkan\s+lirik(?:\s?nya)?|muat\s+ulang\s+lirik(?:\s?nya)?)$/.test(lo)) return { slash: '/lagu lirik segarkan' };
+  if (/^(?:pakai|terapkan|ikuti)\s+saran\s+(?:geseran|geser)(?:\s+lirik)?$/.test(lo)) return { slash: '/lagu lirik saran' };
+  if (/^(?:status|ringkasan|cek)\s+(?:kartu\s+)?(?:lagu|musik|lirik)(?:\s?nya)?$/.test(lo)) return { slash: '/lagu status' };
+  if (/^(?:bantuan|perintah|daftar\s+perintah)\s+(?:lagu|musik|lirik)$/.test(lo)) return { slash: '/lagu bantuan' };
   if (/^putar\s+ulang(?:\s+lagu(?:\s?nya)?(?:\s+ini)?)?(?:\s+dari\s+(?:awal|nol))?$/.test(lo) || /^(?:mulai\s+ulang|ulang|ulangi)\s+lagu(?:\s?nya)?(?:\s+ini)?(?:\s+dari\s+(?:awal|nol))?$/.test(lo) || /^(?:putar|mulai)\s+lagu(?:\s?nya)?(?:\s+ini)?\s+dari\s+(?:awal|nol)$/.test(lo)) return { slash: '/lagu ulang' };
   return null;
 }
@@ -1695,16 +1750,38 @@ function cmd(name, arg) {
       refreshWx(true, arg).then((r) => note(r.ok ? 'Cuaca ' + S.place + ' siap.' : 'Cuaca: ' + (r.error || 'gagal'), r.ok ? 'happy' : 'worried')); return true;
     }
     case 'lagu': case 'musik': {
+      const needSong = (msg) => { if (!S.media || !S.w.music) { note('Pembaca lagu mati. Nyalakan dengan /lagu nyala.', 'neutral'); return false; } if (!media || !media.t) { note(msg || 'Tidak ada lagu yang sedang terbaca.', 'neutral'); return false; } return true; };
+      const lyNeed = () => {   // v249: pastikan lirik sudah ada sebelum dipakai perintah /lagu lirik baris|salin
+        if (!S.mus.lyrics) { note('Lirik mati. Nyalakan dengan /lagu lirik nyala.', 'neutral'); return false; }
+        if (ly.st === 'ok') return true;
+        if (ly.st === 'load') note('Lirik masih dicari, coba lagi sebentar.', 'neutral');
+        else if (ly.st === 'idle') { lyEnsure(); note('Mencari lirik (judul dan artis dikirim ke lrclib.net). Ulangi perintahnya sebentar lagi.', 'neutral'); }
+        else note(ly.st === 'none' ? 'Lirik lagu ini tidak ketemu. Coba /lagu lirik cari Artis - Judul.' : 'Lirik gagal dimuat (' + (ly.err || 'jaringan') + '). Coba /lagu lirik segarkan.', 'confused');
+        return false;
+      }
       const v = onoff(w1);
       if (v !== undefined) { S.media = v; S.w.music = v; touch(); save(); applyProbe(); tick(true); note('Pembaca lagu ' + (v ? 'nyala.' : 'mati.'), 'neutral'); return true; }
       if (w1 === 'riwayat') {
         if (/^(hapus|bersih|clear)$/.test(rest[0] || '')) { S.mus.log = []; touch(); save(); note('Riwayat lagu dihapus.', 'neutral'); return true; }
         if (!S.mus.hist) { report(['Riwayat lagu mati. Nyalakan dengan /lagu atur riwayat nyala']); return true; }
+        if (rest[0] === 'cari') {   // v249
+          const q = restRaw.replace(/^riwayat\s+cari\s*/i, '').toLowerCase().trim();
+          if (!q) { report(['Format: /lagu riwayat cari <kata>']); return true; }
+          const hit = S.mus.log.map((x, i) => ({ x, i })).filter(({ x }) => (x.t + ' ' + x.a).toLowerCase().includes(q));
+          report(hit.length ? ['Riwayat yang cocok dengan \"' + q + '\":'].concat(hit.map(({ x, i }) => (i + 1) + '. ' + hhmm(x.at) + '  ' + x.t + (x.a ? ' — ' + x.a : ''))) : ['Tidak ada lagu di riwayat yang cocok dengan \"' + q + '\".']); return true;
+        }
+        if (rest[0] === 'salin') {   // v249
+          if (!S.mus.log.length) { note('Riwayat lagu masih kosong.', 'neutral'); return true; }
+          copyText(S.mus.log.map((x, i) => (i + 1) + '. ' + x.t + (x.a ? ' — ' + x.a : '')).join('\n')).then((ok) => note(ok ? 'Riwayat lagu disalin.' : 'Gagal menyalin ke clipboard.', ok ? 'happy' : 'worried')); return true;
+        }
         report(S.mus.log.length ? ['Riwayat lagu (' + S.mus.log.length + ' terakhir):'].concat(S.mus.log.map((x, i) => (i + 1) + '. ' + hhmm(x.at) + '  ' + x.t + (x.a ? ' — ' + x.a : ''))) : ['Riwayat lagu masih kosong.']);
         return true;
       }
       if (w1 === 'atur' || w1 === 'set') {
         const MAP = { gulir: 'scroll', artis: 'artist', kosong: 'hideEmpty', jeda: 'hidePaused', pemutar: 'player', komentar: 'remark', riwayat: 'hist', mic: 'micPause', lirik: 'lyrics', lirikchip: 'lyChip' }, k = MAP[rest[0]], M = S.mus;
+        if (rest[0] === 'reset') {   // v249: kembalikan opsi tampilan ke bawaan (geseran, pilihan lirik, riwayat, favorit tidak disentuh)
+          Object.assign(S.mus, { scroll: true, spd: 'normal', artist: true, hideEmpty: false, hidePaused: false, player: true, remark: false, hist: false, micPause: false, lyrics: true, lyChip: false, lyTr: 'mati' }); lyTrReset(); S.mus.log = []; musLogged = ''; lyChipSeen = ''; touch(); save(); tick(true); note('Pengaturan lagu dikembalikan ke bawaan (geseran, pilihan lirik, dan favorit tidak diubah).', 'neutral'); return true;
+        }
         if (rest[0] === 'preset') {
           if (musPreset(rest[1])) { tick(true); note('Preset lagu "' + rest[1] + '" diterapkan.', 'happy'); } else report(['Format: /lagu atur preset ringkas|lengkap|senyap']);
         } else if (rest[0] === 'kecepatan') {
@@ -1712,7 +1789,7 @@ function cmd(name, arg) {
         } else if (!k) {
           const on = (x) => (x ? 'nyala' : 'mati');
           report(['Pengaturan lagu:', '• gulir judul: ' + on(M.scroll) + ' | artis di chip: ' + on(M.artist) + ' | nama pemutar: ' + on(M.player), '• sembunyi bila kosong: ' + on(M.hideEmpty) + ' | sembunyi bila dijeda: ' + on(M.hidePaused), '• kecepatan gulir: ' + M.spd + ' | komentar lagu baru: ' + on(M.remark) + ' | riwayat: ' + on(M.hist) + ' | jeda saat mic: ' + on(M.micPause) + ' | lirik: ' + on(M.lyrics) + ' | lirik di chip: ' + on(M.lyChip) + (curOff() ? ' (geseran lagu ini ' + fmtOff(curOff()) + ')' : ''),
-            'Ubah: /lagu atur <gulir|artis|pemutar|kosong|jeda|komentar|riwayat|mic|lirik|lirikchip> [nyala|mati]   /lagu atur kecepatan lambat|normal|cepat   /lagu atur preset ringkas|lengkap|senyap   /lagu riwayat [hapus]']);
+            'Ubah: /lagu atur <gulir|artis|pemutar|kosong|jeda|komentar|riwayat|mic|lirik|lirikchip> [nyala|mati]   /lagu atur kecepatan lambat|normal|cepat   /lagu atur preset ringkas|lengkap|senyap   /lagu atur reset   /lagu riwayat [hapus]   Semua perintah: /lagu bantuan']);
         } else {
           const v = onoff(rest[1]); M[k] = v === undefined ? !M[k] : v;
           if (k === 'hist') { if (!M.hist) M.log = []; else musLogged = ''; }
@@ -1761,9 +1838,108 @@ function cmd(name, arg) {
           if (rest[1] === 'semua') { S.mus.lyPick = {}; touch(); save(); lyRefetch(); note('Semua pilihan lirik per lagu dihapus.', 'neutral'); return true; }
           lySetPick(null); lyRefetch(); note('Lirik lagu ini kembali otomatis.', 'neutral'); return true;
         }
-        report(['/lagu lirik geser +0,5 | -1 | 0   geser lirik lagu ini (per lagu)', '/lagu lirik reset   hapus semua geseran', '/lagu lirik lain   coba versi lirik berikutnya', '/lagu lirik cari Artis - Judul   cari manual', '/lagu lirik otomatis [semua]   lupakan pilihan manual']); return true;
+        if (/^(terjemah|terjemahan|romaji|indo|indonesia|asli)$/.test(rest[0] || '')) {   // v249: tampilan lirik asli / romaji / terjemah Indonesia
+          const a = rest[0] === 'terjemah' || rest[0] === 'terjemahan' ? (rest[1] || '') : rest[0];
+          const m = /^(romaji|latin)$/.test(a) ? 'romaji' : /^(indo|indonesia|id)$/.test(a) ? 'indo' : /^(asli|mati|off|jepang|jp)$/.test(a) ? 'mati' : '';
+          if (!m) { report(['Tampilan lirik sekarang: ' + TR_LABEL[S.mus.lyTr] + (S.mus.lyTr !== 'mati' ? ' (' + (lyTrS.st === 'ok' ? 'siap' : lyTrS.st === 'load' ? 'sedang diproses' : lyTrS.st === 'na' ? 'lirik ini sudah huruf Latin' : lyTrS.st === 'err' ? 'gagal: ' + lyTrS.err : 'menunggu lirik') + ')' : ''),
+            'Ubah: /lagu lirik romaji  |  /lagu lirik indo  |  /lagu lirik asli', 'Hanya untuk lirik berhuruf Jepang / Korea / Tionghoa. Teks lirik (bukan judul atau artis) dikirim ke 9Router lokal lalu ke penyedia model; butuh IRIS_LYRIC_MODEL di .env.']); return true; }
+          lySetTr(m);
+          note(m === 'mati' ? 'Lirik kembali ke teks asli.' : 'Lirik ditampilkan sebagai ' + (m === 'romaji' ? 'romaji' : 'terjemah Indonesia') + ' (teks lirik dikirim ke 9Router lokal untuk diproses). Arahkan kursor ke baris untuk melihat teks asli.', 'neutral'); return true;
+        }
+        if (rest[0] === 'nyala' || rest[0] === 'mati') {   // v249: pintasan /lagu atur lirik
+          S.mus.lyrics = rest[0] === 'nyala'; if (!S.mus.lyrics) lyReset(''); lyChipSeen = ''; touch(); save(); tick(true); note('Lirik ' + (S.mus.lyrics ? 'nyala.' : 'mati.'), 'neutral'); return true;
+        }
+        if (rest[0] === 'normal') { if (!needSong('Tidak ada lagu yang terbaca.')) return true; lySetOff(0); tick(true); note('Geseran lirik lagu ini dikembalikan ke normal.', 'neutral'); return true; }
+        if (rest[0] === 'cepat' || rest[0] === 'lambat') {   // v249: pintasan geser (cepat = +, lambat = -)
+          if (!needSong('Tidak ada lagu yang terbaca, jadi tidak ada lirik untuk digeser.')) return true;
+          const n = Math.round(parseFloat(String(rest[1] || '0,5').replace(',', '.')) * 10) * 100;
+          if (!(n > 0)) { report(['Format: /lagu lirik cepat [detik]  atau  /lagu lirik lambat [detik]   (bawaan 0,5)']); return true; }
+          const want = curOff() + (rest[0] === 'lambat' ? -n : n);
+          if (Math.abs(want) > LY_MAX) { note('Geseran lirik maksimal ' + LY_MAX / 1000 + ' detik.', 'confused'); return true; }
+          lySetOff(want); tick(true); note('Geseran lirik lagu ini: ' + (curOff() ? fmtOff(curOff()) : 'normal (0)') + '.', 'neutral'); return true;
+        }
+        if (rest[0] === 'saran') {   // v249: terapkan saran geseran yang tampil di kartu
+          const sg = lySuggest(); if (!sg) { note('Tidak ada saran geseran untuk lagu ini.', 'neutral'); return true; }
+          lySetOff(sg.ms); tick(true); note('Geseran saran diterapkan: ' + fmtOff(curOff()) + '.', 'neutral'); return true;
+        }
+        if (rest[0] === 'segarkan' || rest[0] === 'ulang') { if (!needSong()) return true; lyForce = true; lyRefetch(); note('Mencari lirik ulang…', 'neutral'); return true; }
+        if (rest[0] === 'baris') {   // v249: baris yang sedang dinyanyikan dan berikutnya
+          if (!needSong()) return true;
+          if (!lyNeed()) return true;
+          if (!lySync()) { note('Lirik lagu ini tanpa waktu, jadi baris sekarang tidak diketahui. Lihat di kartu /lagu.', 'neutral'); return true; }
+          const i = lyIdx(curPos()), L = ly.lines;
+          const at = (k) => (L[k] && L[k].s ? lyTrAt(k) || L[k].s : ''), cur = at(i);
+          report(['♪ ' + (cur || '(belum mulai / jeda instrumen)') + (cur && lyTrAt(i) ? '   [asli: ' + L[i].s + ']' : ''), '   berikutnya: ' + (at(i + 1) || at(i + 2) || '-')]); return true;
+        }
+        if (rest[0] === 'salin') {   // v249: salin seluruh lirik (tanpa waktu) ke clipboard, tidak ditampilkan di chat
+          if (!needSong()) return true;
+          if (!lyNeed()) return true;
+          if (!ly.lines.length) { note('Lagu ini instrumental atau tanpa teks lirik.', 'neutral'); return true; }
+          copyText(songLabel() + '\n\n' + lyPlain()).then((ok) => note(ok ? 'Lirik disalin ke clipboard.' : 'Gagal menyalin ke clipboard.', ok ? 'happy' : 'worried')); return true;
+        }
+        if (rest[0] === 'info') {   // v249: lirik yang dipakai sekarang
+          if (!needSong()) return true;
+          const pk = curPick();
+          report(['Lirik: ' + (ly.st === 'ok' ? 'LRCLIB' + (ly.meta && ly.meta.n ? ' · ' + (ly.meta.a ? ly.meta.a + ' — ' : '') + ly.meta.n : '') + (ly.synced ? ' (berwaktu)' : ' (tanpa waktu)') + (ly.instr ? ' (instrumental)' : '') + (ly.alt && ly.alt.n > 1 ? ' · versi ' + (ly.alt.i + 1) + '/' + ly.alt.n : '') : ly.st === 'none' ? 'tidak ketemu' : ly.st === 'err' ? 'galat ' + ly.err : 'belum dicari'),
+            'Tampilan: ' + TR_LABEL[S.mus.lyTr] + ' | Geseran: ' + (curOff() ? fmtOff(curOff()) : 'normal') + ' | pilihan manual: ' + (pk ? (pk.s ? '\"' + pk.s + '\"' : '') + (pk.k ? ' versi ' + (pk.k + 1) : '') : 'otomatis')]); return true;
+        }
+        if (rest[0] === 'daftar') {   // v249: lagu yang punya geseran atau pilihan manual
+          const ks = Array.from(new Set(Object.keys(S.mus.lyMap).concat(Object.keys(S.mus.lyPick))));
+          report(ks.length ? ['Lagu dengan geseran / pilihan lirik (' + ks.length + '):'].concat(ks.map((k, i) => (i + 1) + '. ' + k.replace('\u0001', ' — ') + (S.mus.lyMap[k] ? '  [' + fmtOff(S.mus.lyMap[k]) + ']' : '') + (S.mus.lyPick[k] ? '  [manual]' : '')), ['Hapus semua: /lagu lirik reset (geseran) dan /lagu lirik otomatis semua (pilihan manual)']) : ['Belum ada geseran atau pilihan lirik yang tersimpan.']); return true;
+        }
+        report(['/lagu lirik romaji | indo | asli   tampilan lirik Jepang yang bisa dibaca', '/lagu lirik baris | salin | info | segarkan | daftar | saran   /lagu lirik nyala|mati   /lagu lirik cepat|lambat [detik]   /lagu lirik normal', '/lagu lirik geser +0,5 | -1 | 0   geser lirik lagu ini (per lagu)', '/lagu lirik reset   hapus semua geseran', '/lagu lirik lain   coba versi lirik berikutnya', '/lagu lirik cari Artis - Judul   cari manual', '/lagu lirik otomatis [semua]   lupakan pilihan manual']); return true;
       }
-      const K = { play: 'playpause', jeda: 'playpause', pause: 'playpause', next: 'next', lanjut: 'next', prev: 'prev', balik: 'prev' };
+      if (w1 === 'bantuan' || w1 === 'help' || w1 === '?') {   // v249
+        report(['Perintah /lagu:',
+          '• kartu & pembaca: /lagu  |  /lagu nyala|mati  |  /lagu status  |  /lagu info  |  /lagu salin',
+          '• tombol media: /lagu play|jeda  |  /lagu next|lewati  |  /lagu prev|sebelumnya  |  /lagu ulang  |  /lagu volume naik|turun [1-10]  |  /lagu bisu',
+          '• riwayat: /lagu riwayat [hapus|cari <kata>|salin]',
+          '• favorit: /lagu simpan  |  /lagu favorit [hapus <no|semua>|salin]',
+          '• lirik: /lagu lirik [romaji|indo|asli|baris|salin|info|segarkan|daftar|saran|nyala|mati|normal|cepat [n]|lambat [n]|geser +n|-n|0|reset|lain|cari Artis - Judul|otomatis [semua]]',
+          '• pengaturan: /lagu atur [<opsi> nyala|mati | kecepatan | preset | reset]']);
+        return true;
+      }
+      if (w1 === 'status') {   // v249: ringkasan satu layar
+        const on = (x) => (x ? 'nyala' : 'mati');
+        report(['Status lagu:', '• pembaca: ' + on(S.media && S.w.music) + ' | lagu: ' + (songLabel() || (mediaSeen ? 'tidak ada' : 'belum terbaca')) + (media && media.t ? ' (' + (mediaPlaying() ? 'diputar' : 'dijeda') + (media.p ? ' di ' + media.p : '') + ')' : ''),
+          '• lirik: ' + on(S.mus.lyrics) + ' | di chip: ' + on(S.mus.lyChip) + ' | sumber: ' + (ly.st === 'ok' ? 'LRCLIB' + (ly.synced ? ' (berwaktu)' : ' (tanpa waktu)') : ly.st === 'none' ? 'tidak ketemu' : ly.st === 'err' ? 'galat ' + ly.err : 'belum dicari'),
+          '• geseran lagu ini: ' + (curOff() ? fmtOff(curOff()) : 'normal') + ' | geseran tersimpan: ' + Object.keys(S.mus.lyMap).length + ' lagu | pilihan lirik manual: ' + Object.keys(S.mus.lyPick).length + ' lagu',
+          '• favorit: ' + S.mus.fav.length + ' | riwayat: ' + (S.mus.hist ? S.mus.log.length + ' lagu' : 'mati')]);
+        return true;
+      }
+      if (w1 === 'salin' || w1 === 'copy') {   // v249: salin judul lagu
+        if (!needSong()) return true;
+        copyText(songLabel()).then((ok) => note(ok ? 'Judul lagu disalin.' : 'Gagal menyalin ke clipboard.', ok ? 'happy' : 'worried')); return true;
+      }
+      if (w1 === 'simpan' || w1 === 'favorit' || w1 === 'fav') {   // v249: lagu favorit (lokal, maks 30)
+        const sub = rest[0] || '';
+        if (w1 === 'simpan' || sub === 'tambah' || sub === 'simpan') {
+          if (!needSong()) return true;
+          if (favIdx() >= 0) { note('Lagu ini sudah ada di favorit.', 'neutral'); return true; }
+          if (S.mus.fav.length >= 30) { note('Favorit penuh (maks 30). Hapus dulu dengan /lagu favorit hapus <no>.', 'confused'); return true; }
+          S.mus.fav.unshift({ t: cl(media.t, 120), a: cl(media.a, 120), at: Date.now() }); touch(); save(); note('Disimpan ke favorit: ' + cl(songLabel(), 60), 'happy'); return true;
+        }
+        if (sub === 'hapus') {
+          if (rest[1] === 'semua') { S.mus.fav = []; touch(); save(); note('Semua favorit dihapus.', 'neutral'); return true; }
+          const nums = Array.from(new Set(rest.slice(1).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= S.mus.fav.length)));
+          if (!nums.length) { report(['Format: /lagu favorit hapus <nomor ...> atau /lagu favorit hapus semua', S.mus.fav.length ? 'Lihat nomor: /lagu favorit' : 'Favorit masih kosong.']); return true; }
+          S.mus.fav = S.mus.fav.filter((_, i) => !nums.includes(i + 1)); touch(); save(); note(nums.length + ' favorit dihapus.', 'neutral'); return true;
+        }
+        if (sub === 'salin') {
+          if (!S.mus.fav.length) { note('Favorit masih kosong.', 'neutral'); return true; }
+          copyText(S.mus.fav.map((x, i) => (i + 1) + '. ' + x.t + (x.a ? ' — ' + x.a : '')).join('\n')).then((ok) => note(ok ? 'Daftar favorit disalin.' : 'Gagal menyalin ke clipboard.', ok ? 'happy' : 'worried')); return true;
+        }
+        report(S.mus.fav.length ? ['Lagu favorit (' + S.mus.fav.length + '):'].concat(S.mus.fav.map((x, i) => (i + 1) + '. ' + x.t + (x.a ? ' — ' + x.a : '')), ['Tambah: /lagu simpan  |  Hapus: /lagu favorit hapus <no|semua>  |  Salin: /lagu favorit salin']) : ['Favorit masih kosong. Simpan lagu yang sedang diputar dengan /lagu simpan.']);
+        return true;
+      }
+      if (w1 === 'volume' || w1 === 'vol' || w1 === 'bisu' || w1 === 'mute') {   // v249: volume sistem lewat tombol media (sama dengan ucapan "volume naik")
+        if (w1 === 'bisu' || w1 === 'mute') { musKey('mute'); note('Suara komputer dibisukan / dinyalakan (tombol mute).', 'neutral'); return true; }
+        const dir = /^(naik|up|\+|keras|besar)$/.test(rest[0] || '') ? 'volup' : /^(turun|down|-|pelan|kecil)$/.test(rest[0] || '') ? 'voldown' : '', n = Math.max(1, Math.min(10, parseInt(rest[1], 10) || 2));
+        if (!dir) { report(['Format: /lagu volume naik|turun [1-10]   (tiap angka = satu langkah volume sistem, bawaan 2)', '/lagu bisu = mute atau nyalakan suara komputer']); return true; }
+        try { api().localCmd({ type: 'media', key: dir, count: n }); } catch { /* abaikan */ }
+        note('Volume ' + (dir === 'volup' ? 'dinaikkan' : 'diturunkan') + ' ' + n + ' langkah.', 'neutral'); return true;
+      }
+      const K = { play: 'playpause', jeda: 'playpause', pause: 'playpause', putar: 'playpause', main: 'playpause', resume: 'playpause', lanjutkan: 'playpause', toggle: 'playpause', next: 'next', lanjut: 'next', berikut: 'next', berikutnya: 'next', selanjutnya: 'next', skip: 'next', lewati: 'next', prev: 'prev', balik: 'prev', sebelumnya: 'prev', kembali: 'prev' };
       if (K[w1]) { try { api().localCmd({ type: 'media', key: K[w1] }); } catch { /* abaikan */ } return true; }
       if (!S.media) { S.media = true; S.w.music = true; touch(); save(); applyProbe(); }
       S.rail = true; tick(true); railPlace(); setTimeout(() => openPop('music'), 60); return true;

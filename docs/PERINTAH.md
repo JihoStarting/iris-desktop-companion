@@ -160,9 +160,48 @@ Batas: baris, sel, dan ukuran hasil dibatasi (lihat `IRIS_CONV_*` di [Konfiguras
 | `/aura [nyala\|mati]` | Partikel dan cahaya tepi di sekitar karakter |
 | `/cadangan` dan `/pulihkan` (v216, belum dites di overlay) | Simpan semua data lokal overlay (kunci `iris.*` di localStorage: tugas, agenda, catatan, kartu belajar, pengaturan) ke satu berkas JSON di Downloads, dan pulihkan dari berkas itu. Murni lokal; pulihkan menimpa kunci yang ada di berkas, meminta konfirmasi dulu, lalu memuat ulang overlay. Berkas hanya diterima bila berupa objek JSON, maksimal 20 MB |
 | `/catatcari [catatan\|tugas\|agenda\|kartu] <kata>` (v217, belum dites di overlay) | Cari di semua data lokal: catatan `/catat`, tugas dan agenda widget, kartu belajar `/kartu`. Beberapa kata = semuanya harus ada; huruf besar-kecil dan aksen diabaikan; `"frasa utuh"` dalam tanda kutip. Bukan `/cari` karena nama itu dipakai Google di panel `/chrome` |
-| `/widget`, `/cuaca`, `/agenda`, `/tugas`, `/lagu` (v134, v168) | Widget Konteks HUD (lihat [Konteks dan widget HUD](PANDUAN.md#konteks-dan-widget-hud)); `/widget nyala` atau `semua` menyalakan semuanya lagi Kartu Lagu menampilkan lirik (v247, LRCLIB): `/lagu atur lirik [nyala\|mati]`; judul dan artis dikirim ke lrclib.net hanya saat kartu dibuka. **v248:** `/lagu atur lirikchip [nyala\|mati]` (lirik di chip lagu, bawaan mati; judul dan artis dikirim selama lagu diputar, juga saat kartu tertutup), `/lagu lirik geser +0,5\|-1\|0` (geseran lirik **per lagu**, `+` = lebih cepat; tanpa tanda = nilai pasti), `/lagu lirik reset` (hapus semua geseran), `/lagu info` (judul lagu sekarang), `/lagu ulang` (mulai dari awal lewat tombol sebelumnya), **v248d:** `/lagu lirik cari Artis - Judul` (cari manual), `/lagu lirik lain` (versi lirik berikutnya; juga "lirik salah"), `/lagu lirik otomatis [semua]` (lupakan pilihan manual); geseran maksimal 30 dtk. Bahasa ngobrol: "geser lirik lebih cepat", "lirik telat", "lirik kecepetan", "reset geseran lirik", "tampilkan lirik di chip", "lagu apa ini?", "putar ulang dari awal". |
+| `/widget`, `/cuaca`, `/agenda`, `/tugas`, `/lagu` (v134, v168) | Widget Konteks HUD (lihat [Konteks dan widget HUD](PANDUAN.md#konteks-dan-widget-hud)); `/widget nyala` atau `semua` menyalakan semuanya lagi Kartu Lagu menampilkan lirik (v247, LRCLIB): `/lagu atur lirik [nyala\|mati]`; judul dan artis dikirim ke lrclib.net hanya saat kartu dibuka. **v248:** `/lagu atur lirikchip [nyala\|mati]` (lirik di chip lagu, bawaan mati; judul dan artis dikirim selama lagu diputar, juga saat kartu tertutup), `/lagu lirik geser +0,5\|-1\|0` (geseran lirik **per lagu**, `+` = lebih cepat; tanpa tanda = nilai pasti), `/lagu lirik reset` (hapus semua geseran), `/lagu info` (judul lagu sekarang), `/lagu ulang` (mulai dari awal lewat tombol sebelumnya), **v248d:** `/lagu lirik cari Artis - Judul` (cari manual), `/lagu lirik lain` (versi lirik berikutnya; juga "lirik salah"), `/lagu lirik otomatis [semua]` (lupakan pilihan manual); geseran maksimal 30 dtk. Bahasa ngobrol: "geser lirik lebih cepat", "lirik telat", "lirik kecepetan", "reset geseran lirik", "tampilkan lirik di chip", "lagu apa ini?", "putar ulang dari awal". **v249:** perintah `/lagu` bertambah banyak, lihat [Perintah `/lagu` lengkap](#perintah-lagu-lengkap-v249) di bawah. |
 | `/ulang`, `/salin`, `/bersih`, `/volume [nilai\|+n\|-n]`, `/pengaturan`, `/muatulang` (v168) | Kirim ulang pesan chat terakhir, salin balasan Iris terakhir, kosongkan panel chat (riwayat server dan memori tidak tersentuh), atur volume, buka Pengaturan, dan muat ulang tampilan overlay (server tidak ikut). Alias `/suara` untuk `/vagen` dipindah ke `/volume`, dan `/rekap` digabung ke `/pagi` |
 | `/help` | Daftar perintah di aplikasi |
+
+### Perintah `/lagu` lengkap (v249)
+
+Semua murni lokal di overlay (`ctx.js`). Satu-satunya yang menghubungi jaringan tetap pencarian lirik ke lrclib.net (judul dan artis). Ketik `/lagu bantuan` untuk daftar ini di aplikasi.
+
+| Kelompok | Perintah | Fungsi |
+|---|---|---|
+| Kartu dan pembaca | `/lagu`, `/lagu nyala\|mati` | Buka kartu Lagu; nyalakan atau matikan pembaca lagu |
+| | `/lagu status` | Ringkasan satu layar: pembaca, lagu, sumber lirik, geseran, jumlah favorit dan riwayat |
+| | `/lagu info` | Judul, artis, status putar, dan pemutar |
+| | `/lagu salin` | Salin `Judul — Artis` ke clipboard |
+| | `/lagu bantuan` (alias `help`, `?`) | Daftar semua perintah lagu |
+| Tombol media | `/lagu play\|jeda\|pause\|putar\|main\|resume\|lanjutkan\|toggle` | Putar atau jeda |
+| | `/lagu next\|lanjut\|berikut\|berikutnya\|selanjutnya\|skip\|lewati` | Lagu berikutnya |
+| | `/lagu prev\|balik\|sebelumnya\|kembali` | Lagu sebelumnya |
+| | `/lagu ulang` | Mulai lagu dari awal (v248) |
+| | `/lagu volume naik\|turun [1-10]`, `/lagu bisu` | Volume sistem (bawaan 2 langkah) dan mute, lewat tombol media yang sama dengan ucapan "volume naik" |
+| Riwayat | `/lagu riwayat [hapus]` | Lihat atau hapus riwayat |
+| | `/lagu riwayat cari <kata>` | Cari di riwayat (judul dan artis) |
+| | `/lagu riwayat salin` | Salin seluruh riwayat |
+| Favorit | `/lagu simpan` | Simpan lagu yang sedang diputar (maks 30, lokal di `iris.ctx`) |
+| | `/lagu favorit` | Lihat daftar favorit bernomor |
+| | `/lagu favorit hapus <nomor ...\|semua>` | Hapus menurut nomor atau semuanya |
+| | `/lagu favorit salin` | Salin daftar favorit |
+| Lirik | `/lagu lirik baris` | Baris yang sedang dinyanyikan dan baris berikutnya (butuh lirik berwaktu) |
+| | `/lagu lirik salin` | Salin seluruh lirik (tanpa waktu) ke clipboard; tidak ditampilkan di chat |
+| | `/lagu lirik info` | Lirik LRCLIB yang dipakai, berwaktu atau tidak, versi ke-i dari n, geseran, pilihan manual |
+| | `/lagu lirik romaji\|indo\|asli` | Lirik berhuruf Jepang / Korea / Tionghoa tampil sebagai romaji atau terjemah Indonesia (`asli` = kembali). Tombol **Aa** di kartu Lagu berganti Asli, Romaji, Indonesia; arahkan kursor ke baris untuk melihat teks asli. Dibuat model lewat 9Router **lokal**: yang dikirim hanya teks lirik (bukan judul atau artis), butuh `IRIS_LYRIC_MODEL` (atau `IRIS_INTENT_MODEL`) di `.env`, bawaan mati |
+| | `/lagu lirik nyala\|mati` | Pintasan `/lagu atur lirik` |
+| | `/lagu lirik cepat [dtk]`, `/lagu lirik lambat [dtk]` | Geser lirik lagu ini + atau − (bawaan 0,5 dtk; ditambahkan ke geseran yang ada) |
+| | `/lagu lirik normal` | Hapus geseran lagu ini saja (sama dengan `geser 0`) |
+| | `/lagu lirik saran` | Terapkan saran geseran dari kartu (video lebih panjang dari rilisan lirik) |
+| | `/lagu lirik segarkan` | Cari ulang lirik lagu ini (melewati cache) |
+| | `/lagu lirik daftar` | Lagu yang punya geseran atau pilihan lirik manual |
+| | `/lagu lirik geser`, `reset`, `lain`, `cari`, `otomatis` | Seperti v248 |
+| Pengaturan | `/lagu atur reset` | Kembalikan opsi tampilan ke bawaan (geseran, pilihan lirik, dan favorit tidak disentuh) |
+| | `/lagu atur ...` | Seperti sebelumnya |
+
+Bahasa ngobrol (tanpa `/`) yang baru: "simpan lagu ini ke favorit", "tampilkan lagu favorit", "salin judul lagu", "salin lirik", "baris lirik sekarang", "lirik dari mana", "segarkan lirik", "pakai saran geseran", "status lagu", "bantuan lagu", "lirik romaji", "terjemahkan lirik", "lirik jepang nggak bisa dibaca", "lirik asli". Perintah `baris`, `salin`, dan `info` memicu pencarian lirik bila belum dimuat (judul dan artis dikirim ke lrclib.net saat itu).
 
 ---
 

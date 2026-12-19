@@ -9,6 +9,7 @@
 //                    media yang sedang diputar (Windows media session, tiap 1 detik). Dua-duanya opt-in dari overlay; dua-duanya mati = proses dimatikan.
 //                    Judul jendela dan isi jendela TIDAK dibaca.
 //  2b. ctx-lyrics   : lirik lagu dari LRCLIB (lrclib.net). Judul + artis dikirim ke sana, hanya saat kartu Lagu dibuka (atau selama lagu diputar bila Lirik di chip nyala) dan pengaturan Lirik nyala.
+//  2c. ctx-lyrics-tr: romaji atau terjemah Indonesia untuk lirik (v249, opt-in, lewat 9Router lokal; hanya teks lirik yang dikirim).
 //  3. ctx-pick-ics : pilih file kalender .ics lewat dialog, dibaca di sini (tanpa jaringan). ctx-ics membaca ulang file yang SAMA (path tidak datang dari renderer).
 'use strict';
 const fs = require('fs');
@@ -230,6 +231,59 @@ module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE
     }
     return out;
   }
+  // ---------- 2c. lirik romaji / terjemah (v249) ----------
+  // Opt-in dari overlay (/lagu lirik romaji|indo). Teks lirik (BUKAN judul / artis) dikirim ke 9Router yang berjalan di komputer ini
+  // (NINEROUTER_URL, bawaan http://127.0.0.1:20128; hanya loopback kecuali IRIS_INTENT_ALLOW_REMOTE=1) dan dari sana ke penyedia model yang kamu pilih.
+  // Model: IRIS_LYRIC_MODEL, cadangan IRIS_INTENT_MODEL / NINEROUTER_MODEL. Hasil disimpan di memori saja (maks 30 lagu), tidak ke disk.
+  const trCache = new Map();
+  const trParse = (txt, n) => {
+    let t = String(txt || '').replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim();
+    const a = t.indexOf('['), b = t.lastIndexOf(']');
+    if (a < 0 || b <= a) throw new Error('balasan model bukan daftar');
+    const arr = JSON.parse(t.slice(a, b + 1));
+    if (!Array.isArray(arr)) throw new Error('balasan model bukan daftar');
+    const out = arr.slice(0, n).map((x) => clean(x, 240));
+    while (out.length < n) out.push('');
+    return out;
+  };
+  ipcMain.handle('ctx-lyrics-tr', async (e, q) => {
+    if (!fromOverlay(e)) return { ok: false, error: 'ditolak' };
+    try {
+      q = q && typeof q === 'object' ? q : {};
+      const mode = q.mode === 'indo' ? 'indo' : 'romaji';
+      const src = (Array.isArray(q.lines) ? q.lines : []).slice(0, 200).map((x) => clean(x, 200));
+      if (!src.some(Boolean)) return { ok: true, lines: src };
+      const ck = mode + '|' + src.join('\n');
+      if (trCache.has(ck)) return { ok: true, lines: trCache.get(ck), cached: true };
+      const model = process.env.IRIS_LYRIC_MODEL || process.env.IRIS_INTENT_MODEL || process.env.NINEROUTER_MODEL || '';
+      if (!model) return { ok: false, error: 'model belum diatur (isi IRIS_LYRIC_MODEL di .env)' };
+      const base = String(process.env.NINEROUTER_URL || 'http://127.0.0.1:20128').replace(/\/+$/, '').replace(/\/v1$/, '');
+      const url = new URL(base + '/v1/chat/completions');
+      if (!/^(127\.0\.0\.1|localhost|\[::1\])$/.test(url.hostname) && process.env.IRIS_INTENT_ALLOW_REMOTE !== '1') return { ok: false, error: '9Router bukan alamat lokal' };
+      const sys = 'You process song lyrics line by line. The user sends a JSON array of N strings. Reply with ONLY a JSON array of exactly N strings, same order, one output per input line, no commentary and no code fences. An empty input line gives an empty string. ' +
+        (mode === 'romaji' ? 'Write each line in Hepburn romaji (lowercase, words separated by spaces), reading kanji by context. Keep text that is not Japanese unchanged.'
+          : 'Translate each line into natural, concise Indonesian that keeps the poetic meaning. Keep proper names.');
+      const call = async (chunk) => {
+        const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 60000);
+        try {
+          const headers = { 'Content-Type': 'application/json' };
+          if (process.env.NINEROUTER_API_KEY) headers.Authorization = 'Bearer ' + process.env.NINEROUTER_API_KEY;
+          const r = await net.fetch(url.toString(), { method: 'POST', signal: ctl.signal, headers, body: JSON.stringify({ model, temperature: 0.2, max_tokens: 4000, messages: [{ role: 'system', content: sys }, { role: 'user', content: JSON.stringify(chunk) }] }) });
+          if (!r.ok) throw new Error('9Router HTTP ' + r.status);
+          const d = await r.json();
+          return trParse(d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content, chunk.length);
+        } finally { clearTimeout(tm); }
+      };
+      const chunks = []; for (let i = 0; i < src.length; i += 30) chunks.push(src.slice(i, i + 30));
+      const res = [];
+      for (let i = 0; i < chunks.length; i += 3) res.push(...await Promise.all(chunks.slice(i, i + 3).map(call)));   // maks 3 permintaan sekaligus
+      const lines = [].concat(...res).slice(0, src.length);
+      if (trCache.size >= 30) trCache.delete(trCache.keys().next().value);
+      trCache.set(ck, lines);
+      return { ok: true, lines };
+    } catch (err) { return { ok: false, error: clean(err && err.name === 'AbortError' ? 'waktu habis' : (err && err.message) || 'gagal', 80) }; }
+  });
+
   ipcMain.handle('ctx-lyrics', async (e, q) => {
     if (!fromOverlay(e)) return { ok: false, error: 'ditolak' };
     try {
