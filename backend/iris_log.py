@@ -74,7 +74,7 @@ class _ConsoleHandler(logging.StreamHandler):
         try:
             if stream is not None and not getattr(stream, "closed", False):
                 stream.flush()
-        except Exception:   # pragma: no cover
+        except Exception:   # pragma: no cover   # noqa: S110 - pencatat tidak boleh mencatat galatnya sendiri
             pass
 
     def emit(self, record: logging.LogRecord) -> None:
@@ -179,7 +179,7 @@ def _detach_file() -> None:
         _logger.removeHandler(_file_handler)
         try:
             _file_handler.close()
-        except Exception:   # pragma: no cover
+        except Exception:   # pragma: no cover   # noqa: S110 - pencatat tidak boleh mencatat galatnya sendiri
             pass
         _file_handler = None
 

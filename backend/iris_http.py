@@ -117,7 +117,7 @@ async def request_with_retry(
         if on_retry is not None:
             try:
                 on_retry(attempt + 1, why)
-            except Exception:   # pragma: no cover - pencatat tidak boleh menggagalkan permintaan
+            except Exception:   # pragma: no cover - pencatat tidak boleh menggagalkan permintaan   # noqa: S110
                 pass
         await sleep(wait)
     raise RuntimeError("unreachable")   # pragma: no cover

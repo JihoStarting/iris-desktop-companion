@@ -355,7 +355,7 @@ def straighten_page(im: Image.Image):
             white = 255 if arr.ndim == 2 else (255, 255, 255)
             out = cv2.warpAffine(arr, M, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=white)
             return Image.fromarray(out), "skew"
-    except Exception:   # noqa: BLE001
+    except Exception:   # noqa: BLE001, S110 - pelurusan miring opsional; lanjut dengan gambar apa adanya
         pass
     return im, ""
 
@@ -595,14 +595,14 @@ def prepare_page(blob: bytes, label: str = "", mode: str = "asli", straighten: b
         orient = 1
         try:
             orient = int(im.getexif().get(0x0112, 1))
-        except Exception:   # noqa: BLE001
+        except Exception:   # noqa: BLE001, S110 - EXIF rusak: pakai orientasi 1
             pass
         im.load()
         src_mode = im.mode   # mode ASLI berkas (sebelum dikonversi): JPEG CMYK tidak boleh ditanam mentah sebagai DeviceRGB
     except DocError:
         raise
     except Exception as e:   # noqa: BLE001
-        raise DocError("bad_image", "%s: bukan gambar yang bisa dibaca (%s)" % (label or "gambar", type(e).__name__))
+        raise DocError("bad_image", "%s: bukan gambar yang bisa dibaca (%s)" % (label or "gambar", type(e).__name__)) from e
     im = ImageOps.exif_transpose(im)
     if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
         rgba = im.convert("RGBA")
@@ -888,8 +888,8 @@ def append_to_docx(docx_bytes: bytes, pages, page_break: bool = True) -> bytes:
     try:
         import docx   # type: ignore
         from docx.shared import Cm
-    except ImportError:
-        raise DocError("need_docx", "Menambah ke .docx yang sudah ada butuh python-docx. Jalankan: pip install python-docx")
+    except ImportError as err:
+        raise DocError("need_docx", "Menambah ke .docx yang sudah ada butuh python-docx. Jalankan: pip install python-docx") from err
     try:
         if len(docx_bytes) > MAX_BYTES:
             raise DocError("too_big", "File .docx terlalu besar.")
@@ -897,7 +897,7 @@ def append_to_docx(docx_bytes: bytes, pages, page_break: bool = True) -> bytes:
     except DocError:
         raise
     except Exception as e:   # noqa: BLE001
-        raise DocError("bad_docx", "File .docx tidak bisa dibuka (%s). Pastikan formatnya .docx, bukan .doc lama." % type(e).__name__)
+        raise DocError("bad_docx", "File .docx tidak bisa dibuka (%s). Pastikan formatnya .docx, bukan .doc lama." % type(e).__name__) from e
     try:
         sec = d.sections[-1]
         avail_w = (sec.page_width - sec.left_margin - sec.right_margin) / 360000.0
@@ -1222,8 +1222,8 @@ def make_letter_docx(jenis: str, f: dict) -> bytes:
 def _need_reportlab():
     try:
         import reportlab  # type: ignore  # noqa: F401
-    except ImportError:
-        raise DocError("need_reportlab", "Surat PDF butuh reportlab. Jalankan: pip install reportlab (atau pakai /surat tanpa kata pdf untuk Word).")
+    except ImportError as err:
+        raise DocError("need_reportlab", "Surat PDF butuh reportlab. Jalankan: pip install reportlab (atau pakai /surat tanpa kata pdf untuk Word).") from err
 
 
 def _pdf_txt(v: str) -> str:
@@ -1340,8 +1340,8 @@ def merge_pdfs(blobs) -> tuple[bytes, int]:
     """blobs = [(label, bytes)]. Mengembalikan (pdf, jumlah halaman). Butuh pypdf. PDF berkata sandi ditolak (tidak ditebak / dibuka)."""
     try:
         from pypdf import PdfReader, PdfWriter   # type: ignore
-    except ImportError:
-        raise DocError("need_pypdf", "Gabung PDF butuh pypdf. Jalankan: pip install pypdf")
+    except ImportError as err:
+        raise DocError("need_pypdf", "Gabung PDF butuh pypdf. Jalankan: pip install pypdf") from err
     if len(blobs) < 2:
         raise DocError("few", "Gabung PDF butuh minimal 2 berkas PDF.")
     w, n = PdfWriter(), 0
@@ -1358,10 +1358,10 @@ def merge_pdfs(blobs) -> tuple[bytes, int]:
         except DocError:
             raise
         except Exception as e:   # noqa: BLE001
-            raise DocError("bad_pdf", "%s: PDF tidak bisa dibaca (%s)." % (label, type(e).__name__))
+            raise DocError("bad_pdf", "%s: PDF tidak bisa dibaca (%s)." % (label, type(e).__name__)) from e
     try:
         w.add_metadata({"/Author": AUTHOR, "/Creator": "Iris (" + CREDIT + ")"})
-    except Exception:   # noqa: BLE001
+    except Exception:   # noqa: BLE001, S110 - metadata hanya hiasan
         pass
     out = io.BytesIO()
     w.write(out)
@@ -1509,8 +1509,8 @@ except Exception:   # noqa: BLE001
 def _need_pypdf():
     try:
         from pypdf import PdfReader, PdfWriter   # type: ignore
-    except ImportError:
-        raise DocError("need_pypdf", "Alat PDF butuh pypdf. Jalankan: pip install pypdf")
+    except ImportError as err:
+        raise DocError("need_pypdf", "Alat PDF butuh pypdf. Jalankan: pip install pypdf") from err
     return PdfReader, PdfWriter
 
 
@@ -1524,7 +1524,7 @@ def _open_pdf(blob: bytes, label: str = ""):
     except DocError:
         raise
     except Exception as e:   # noqa: BLE001
-        raise DocError("bad_pdf", "%s: PDF tidak bisa dibaca (%s)." % (label or "PDF", type(e).__name__))
+        raise DocError("bad_pdf", "%s: PDF tidak bisa dibaca (%s)." % (label or "PDF", type(e).__name__)) from e
     if n < 1:
         raise DocError("bad_pdf", "%s: PDF tidak punya halaman." % (label or "PDF"))
     return r, n
@@ -1647,7 +1647,7 @@ def pdf_compress(blob: bytes, level: str = "sedang", label: str = "") -> Result:
                     if obj is not None and int(obj.get("/Width", 0)) * int(obj.get("/Height", 0)) > MAX_PIXELS:
                         skipped += 1
                         continue
-                except Exception:   # noqa: BLE001
+                except Exception:   # noqa: BLE001, S110 - cek ukuran sebelum dekode gagal; ukuran dicek lagi setelah dekode di bawah
                     pass
                 pil = img.image
                 if pil is None or pil.width * pil.height > MAX_PIXELS:
@@ -1667,14 +1667,14 @@ def pdf_compress(blob: bytes, level: str = "sedang", label: str = "") -> Result:
                 skipped += 1
         try:
             pg.compress_content_streams()
-        except Exception:   # noqa: BLE001
+        except Exception:   # noqa: BLE001, S110 - kompresi aliran opsional
             pass
     try:
         try:
             w.compress_identical_objects(remove_identicals=True, remove_unreferenced=True)   # pypdf baru
         except TypeError:
             w.compress_identical_objects(remove_identicals=True, remove_orphans=True)        # pypdf lama (< 6.x) belum punya remove_unreferenced
-    except Exception:   # noqa: BLE001
+    except Exception:   # noqa: BLE001, S110 - optimasi opsional
         pass
     out = io.BytesIO()
     w.write(out)
@@ -1733,7 +1733,7 @@ def pdf_to_images(blob: bytes, spec="", dpi: int = 150, fmt: str = "jpg", label:
         except DocError:
             raise
         except Exception as e:   # noqa: BLE001
-            raise DocError("render_fail", "Gagal merender PDF (%s)." % type(e).__name__)
+            raise DocError("render_fail", "Gagal merender PDF (%s)." % type(e).__name__) from e
         info.append("Dirender pada %d dpi." % dpi)
     else:
         for i in idx:
@@ -2053,11 +2053,11 @@ def _kill_tree(p) -> None:
         else:
             import signal
             os.killpg(os.getpgid(p.pid), signal.SIGKILL)
-    except Exception:   # noqa: BLE001
+    except Exception:   # noqa: BLE001, S110 - pembersihan proses; dilanjutkan p.kill()
         pass
     try:
         p.kill()
-    except Exception:   # noqa: BLE001
+    except Exception:   # noqa: BLE001, S110 - pembersihan proses
         pass
 
 
@@ -2070,7 +2070,7 @@ def _run_killtree(cmd: list, timeout: float):
         _kill_tree(p)
         try:
             p.communicate(timeout=10)
-        except Exception:   # noqa: BLE001
+        except Exception:   # noqa: BLE001, S110 - pembersihan setelah timeout
             pass
         raise
     return subprocess.CompletedProcess(cmd, p.returncode, out, err)
@@ -2095,10 +2095,10 @@ def lo_convert(blob: bytes, src_ext: str, to: str, label: str = "") -> list:
         cmd = [exe, "--headless", "--norestore", "--nolockcheck", "--nodefault", "-env:UserInstallation=" + prof_url, "--convert-to", flt, "--outdir", outd, src]
         try:
             p = _run_killtree(cmd, LO_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            raise DocError("lo_timeout", "%s: LibreOffice terlalu lama (lebih dari %d detik)." % (label or "Berkas", LO_TIMEOUT))
+        except subprocess.TimeoutExpired as err:
+            raise DocError("lo_timeout", "%s: LibreOffice terlalu lama (lebih dari %d detik)." % (label or "Berkas", LO_TIMEOUT)) from err
         except OSError as e:
-            raise DocError("lo_fail", "LibreOffice tidak bisa dijalankan (%s)." % type(e).__name__)
+            raise DocError("lo_fail", "LibreOffice tidak bisa dijalankan (%s)." % type(e).__name__) from e
         outs = []
         for n in sorted(os.listdir(outd)):
             fp = os.path.join(outd, n)
@@ -2122,8 +2122,8 @@ def _zip_guard(blob: bytes, label: str) -> None:
             total = sum(i.file_size for i in z.infolist())
             if total > MAX_UNZIPPED:
                 raise DocError("too_big", "%s: isinya setelah dibuka %d MB, terlalu besar." % (label or "Berkas", total >> 20))
-    except zipfile.BadZipFile:
-        raise DocError("bad_file", "%s: bukan berkas Office yang valid (rusak atau bukan jenis yang disebut ekstensinya)." % (label or "Berkas"))
+    except zipfile.BadZipFile as err:
+        raise DocError("bad_file", "%s: bukan berkas Office yang valid (rusak atau bukan jenis yang disebut ekstensinya)." % (label or "Berkas")) from err
 
 
 _CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
@@ -2172,12 +2172,12 @@ def docx_blocks(blob: bytes, label: str = ""):
         import docx  # type: ignore
         from docx.table import Table  # type: ignore
         from docx.text.paragraph import Paragraph  # type: ignore
-    except ImportError:
-        raise DocError("need_docx", "Membaca .docx butuh python-docx. Jalankan: pip install python-docx")
+    except ImportError as err:
+        raise DocError("need_docx", "Membaca .docx butuh python-docx. Jalankan: pip install python-docx") from err
     try:
         d = docx.Document(io.BytesIO(blob))
     except Exception as e:   # noqa: BLE001
-        raise DocError("bad_file", "%s: .docx tidak bisa dibaca (%s)." % (label or "Berkas", type(e).__name__))
+        raise DocError("bad_file", "%s: .docx tidak bisa dibaca (%s)." % (label or "Berkas", type(e).__name__)) from e
     out, chars = [], 0
     for ch in d.element.body.iterchildren():
         tag = ch.tag.rsplit("}", 1)[-1]
@@ -2221,8 +2221,8 @@ def pdf_text_pages(blob: bytes, label: str = ""):
     """PDF -> [teks per halaman]. PDF hasil pindai (tanpa lapisan teks) dilaporkan dengan petunjuk /ocr."""
     try:
         from pypdf import PdfReader  # type: ignore
-    except ImportError:
-        raise DocError("need_pypdf", "Membaca PDF butuh pypdf. Jalankan: pip install pypdf")
+    except ImportError as err:
+        raise DocError("need_pypdf", "Membaca PDF butuh pypdf. Jalankan: pip install pypdf") from err
     try:
         r = PdfReader(io.BytesIO(blob))
         if r.is_encrypted:
@@ -2238,7 +2238,7 @@ def pdf_text_pages(blob: bytes, label: str = ""):
     except DocError:
         raise
     except Exception as e:   # noqa: BLE001
-        raise DocError("bad_pdf", "%s: PDF tidak bisa dibaca (%s)." % (label or "PDF", type(e).__name__))
+        raise DocError("bad_pdf", "%s: PDF tidak bisa dibaca (%s)." % (label or "PDF", type(e).__name__)) from e
     if not pages:
         raise DocError("bad_pdf", "%s: PDF tidak punya halaman." % (label or "PDF"))
     if not any(pages):
@@ -2255,12 +2255,12 @@ def read_sheets(blob: bytes, ext: str, label: str = "") -> list:
         _zip_guard(blob, label)
         try:
             import openpyxl  # type: ignore
-        except ImportError:
-            raise DocError("need_openpyxl", "Membaca .xlsx butuh openpyxl. Jalankan: pip install openpyxl")
+        except ImportError as err:
+            raise DocError("need_openpyxl", "Membaca .xlsx butuh openpyxl. Jalankan: pip install openpyxl") from err
         try:
             wb = openpyxl.load_workbook(io.BytesIO(blob), read_only=True, data_only=True)
         except Exception as e:   # noqa: BLE001
-            raise DocError("bad_file", "%s: .xlsx tidak bisa dibaca (%s)." % (label or "Berkas", type(e).__name__))
+            raise DocError("bad_file", "%s: .xlsx tidak bisa dibaca (%s)." % (label or "Berkas", type(e).__name__)) from e
         sheets, cells = [], 0
         try:
             for ws in wb.worksheets:
@@ -2300,7 +2300,7 @@ def read_sheets(blob: bytes, ext: str, label: str = "") -> list:
                         rows.append([_xls_cell(sh.cell(ri, ci), wb.datemode, xlrd) for ci in range(sh.ncols)])
                     sheets.append((_clean(sh.name) or "Lembar", rows))
                 return sheets
-            except Exception:   # noqa: BLE001
+            except Exception:   # noqa: BLE001, S110
                 pass   # jatuh ke LibreOffice
         if find_soffice():
             outs = lo_convert(blob, ".xls", "xlsx", label)
@@ -2344,7 +2344,7 @@ def _read_csv(blob: bytes) -> list:
             if len(rows) > MAX_ROWS or cells > MAX_CELLS:
                 raise DocError("too_big", "CSV terlalu besar (maks %d baris / %d sel)." % (MAX_ROWS, MAX_CELLS))
     except csv.Error as e:
-        raise DocError("bad_file", "CSV tidak bisa dibaca (%s)." % e)
+        raise DocError("bad_file", "CSV tidak bisa dibaca (%s)." % e) from e
     while rows and not any(rows[-1]):
         rows.pop()
     return rows
@@ -2393,8 +2393,8 @@ def _font_names():
 def _need_reportlab_conv():
     try:
         import reportlab  # type: ignore  # noqa: F401
-    except ImportError:
-        raise DocError("need_reportlab", "Membuat PDF butuh reportlab. Jalankan: pip install reportlab (atau pasang LibreOffice).")
+    except ImportError as err:
+        raise DocError("need_reportlab", "Membuat PDF butuh reportlab. Jalankan: pip install reportlab (atau pasang LibreOffice).") from err
 
 
 def _pt(s, unicode_ok: bool) -> str:
@@ -2548,8 +2548,8 @@ def make_xlsx(sheets, convert_numbers: bool = True) -> bytes:
     try:
         import openpyxl  # type: ignore
         from openpyxl.utils import get_column_letter  # type: ignore
-    except ImportError:
-        raise DocError("need_openpyxl", "Membuat .xlsx butuh openpyxl. Jalankan: pip install openpyxl")
+    except ImportError as err:
+        raise DocError("need_openpyxl", "Membuat .xlsx butuh openpyxl. Jalankan: pip install openpyxl") from err
     wb = openpyxl.Workbook(write_only=False)
     wb.remove(wb.active)
     used = set()

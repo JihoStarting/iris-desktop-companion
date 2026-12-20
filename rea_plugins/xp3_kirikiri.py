@@ -78,7 +78,7 @@ def _baca_indeks(d, off):
         try:
             hasil = do.decompress(bytes(d[off + 17: off + 17 + kemas]), asli)
         except zlib.error as e:
-            raise ValueError("indeks XP3 bukan zlib yang sah: %s" % e)
+            raise ValueError("indeks XP3 bukan zlib yang sah: %s" % e) from e
         if not do.eof or len(hasil) != asli:
             raise ValueError("ukuran indeks setelah dekompresi tidak cocok")
         return hasil
@@ -168,7 +168,7 @@ def _isi(d, e):
             try:
                 mentah = do.decompress(mentah, asli)
             except zlib.error as ex:
-                raise ValueError("segmen zlib rusak: %s" % ex)
+                raise ValueError("segmen zlib rusak: %s" % ex) from ex
             if not do.eof or len(mentah) != asli:
                 raise ValueError("ukuran segmen setelah dekompresi tidak cocok")
         bagian.append(mentah)
