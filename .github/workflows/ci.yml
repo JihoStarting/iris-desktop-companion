@@ -23,6 +23,18 @@ jobs:
       - run: python -m compileall -q backend
       - run: ruff check
       - run: python -m pytest tests -q
+      - run: python tests/test_sandbox.py
+        env:
+          PYTHONPATH: backend
+      - run: python tests/test_web_injection.py
+        env:
+          PYTHONPATH: backend
+      - run: python tests/test_sandbox.py
+        env:
+          PYTHONPATH: backend
+      - run: python tests/test_web_injection.py
+        env:
+          PYTHONPATH: backend
 
   javascript:
     runs-on: ubuntu-latest
