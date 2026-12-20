@@ -213,11 +213,26 @@ Variabel di bawah sudah dibaca kode tetapi sebelumnya belum tertulis di sini. Ni
 | `IRIS_SUGGEST_NOTIFY` | `0` = usulan tidak disapakan oleh Iris | `1` |
 | `IRIS_SUGGEST_MIN_MSGS` | Pesan baru minimal sejak usulan terakhir sebelum diusulkan lagi (minimal 2) | `8` |
 | `IRIS_HEALTH_SEC` | Jeda server mendorong status layanan ke overlay (detik, minimal 15) | `45` |
+| `IRIS_LOG_FILE` | Berkas log berotasi; `off` mematikan berkas (konsol tetap) | `storage/logs/iris-server-app.log` |
+| `IRIS_LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, atau `ERROR` | `INFO` |
+| `IRIS_LOG_MAX_MB`, `IRIS_LOG_BACKUPS` | Ukuran satu berkas log sebelum dirotasi; jumlah berkas lama | `5`, `3` |
+| `IRIS_HTTP_RETRIES` | Jumlah ulangan untuk permintaan HTTP yang aman diulang | `2` |
+| `IRIS_HTTP_BACKOFF`, `IRIS_HTTP_MAX_BACKOFF` | Jeda awal dan batas jeda antar ulangan (detik) | `0.4`, `4` |
 | `IRIS_SVC_OFF_TTL` | Berapa detik status "sengaja dimatikan" dari peluncur dipercaya sebelum kedaluwarsa | `600` |
 | `IRIS_BRIDGE_TOKEN` | Token untuk jembatan baca-saja `iris_web.py` | `COMPANION_TOKEN` |
 | `IRIS_SHOT_DIR` | Satu-satunya folder tujuan simpan screenshot `iris_web.py` (tujuan di luarnya ditolak) | folder kerja |
 
 Cara membuat token ada di bagian [Instalasi](../README.md#instalasi).
+
+**Berkas, transkrip, dan lirik (dicatat 20 Desember 2026)**
+
+| Variabel | Fungsi | Bawaan |
+|---|---|---|
+| `IRIS_ALLOW_UNC` | `1` mengizinkan lampiran dari path jaringan UNC (`\\server\share`, `//server/share`). Bawaannya ditolak karena Windows akan menghubungi server itu dan mengirim hash NTLM akun penggunanya hanya untuk memeriksa apakah berkasnya ada (v249c). Nyalakan hanya bila berkasmu memang di NAS tepercaya | tidak diatur (ditolak) |
+| `IRIS_TRANSKRIP_MAX_MIN` | Panjang maksimum audio / video untuk `/transkrip` (menit); yang lebih panjang dipotong | `180` |
+| `IRIS_TRANSKRIP_AKURAT` | Model faster-whisper untuk mode `akurat` (`small`, `medium`, `large-v3`); dimuat sementara lalu dilepas | `small` |
+| `IRIS_LYRIC_MODEL` | Model untuk romaji / terjemah lirik (`/lagu lirik romaji\|indo`). Cadangan: `IRIS_INTENT_MODEL`, lalu `NINEROUTER_MODEL`; tanpa model satupun fiturnya menampilkan galat yang jelas | kosong |
+
 
 ---
 

@@ -199,6 +199,21 @@ module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE
     add(T, '');
     return out.slice(0, 4);
   }
+  // v249b: video YouTube berisi banyak lagu (album penuh, greatest hits, playlist, nonstop) tidak punya satu berkas lirik; dikenali dari judul atau panjang video, artisnya diambil dari judul.
+  const COMP_RE = /full\s*album|greatest\s*hits|best\s*(?:songs|of|hits|collection)|top\s*\d+|play\s*list|compilation|non[\s-]?stop|megamix|\bmix\b|\bcollection\b|album\s*completo|kompilasi|歌まとめ|メドレー|作業用|ベスト|ヒットソング/i;
+  function compInfo(title, dur, web) {
+    const T = String(title || '');
+    if (!(COMP_RE.test(T) || (web && dur > 1500))) return null;
+    let a = '', m;
+    const seg = T.split(/\s+[-–—|｜]\s+/);
+    for (const s of seg) {   // "The Best Songs Of M2M" -> M2M
+      if ((m = s.match(/\b(?:songs?|hits?|music|tracks?|playlist|album)\s+(?:of|by|from)\s+(.+)$/i))) { a = m[1]; break; }
+    }
+    if (!a && (m = seg[0].match(/^(.+?)\s+(?:greatest|best|full|top|playlist|collection|mix|non[\s-]?stop)\b/i))) a = m[1];
+    if (!a && (m = T.match(/^(?:best\s+of|the\s+best\s+of)\s+(.+?)(?:\s+[-–—|｜(\[]|$)/i))) a = m[1];
+    a = cleanArtist(a.replace(/\b(?:19|20)\d{2}\b/g, '').replace(/\b(?:full|album|official|greatest|hits|best|songs?)\b/gi, ''));
+    return { a };
+  }
   // v248d: lyRank mengembalikan DAFTAR hasil yang lolos (terbaik dulu, maks 8) supaya pengguna bisa memilih "versi lain"; tiap hasil membawa meta {n: judul, a: artis, d: durasi rilisan (detik)}.
   // loose = pencarian manual: artis tidak disaring dan selisih panjang tidak membatasi (hanya mengurutkan).
   async function lyRank(title, artist, dur, tol, full, loose, rawQ) {
@@ -306,7 +321,7 @@ module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE
         if (lyCache.size >= 40) lyCache.delete(lyCache.keys().next().value);
         lyCache.set(key, ranked);
       }
-      if (!ranked.length) return { ok: true, found: false };
+      if (!ranked.length) { const cp = manual ? null : compInfo(q.t, dur, web); return cp ? { ok: true, found: false, comp: cp } : { ok: true, found: false }; }
       const i = k % ranked.length;
       return Object.assign({}, ranked[i], { alt: { i, n: ranked.length } });
     } catch (err) { return { ok: false, error: err && err.name === 'AbortError' ? 'koneksi lambat' : clean(err && err.message, 60) || 'jaringan' }; }

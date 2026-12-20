@@ -1648,6 +1648,7 @@ let fpsPillOn = true, fpsPillTxt = '';   // bawaan menyala; /fps mati untuk menu
 try { fpsPillOn = localStorage.getItem('iris.fpspill') !== '0'; } catch { /* abaikan */ }
 function connBad() { return !!connState && CONN_KEYS.some(([k]) => connState[k] !== 'ok'); }
 function connRender() {
+  try { if (window.irisCtx && typeof window.irisCtx.connChanged === 'function') window.irisCtx.connChanged(); } catch { /* abaikan */ }   // v255: chip Iris di rel ikut berubah
   const el = gid('conn'); if (!el) return;
   const up = dot.classList.contains('on');
   dot.classList.toggle('warn', up && (connBad() || ramHigh));
@@ -1689,7 +1690,9 @@ function onHealth(m) {
   const prev = connState;
   serverCaps = Array.isArray(m.caps) ? m.caps.filter((s) => typeof s === 'string').slice(0, 20) : [];   // v129
   const hs = (v) => (v === 'ok' || v === 'warn' || v === 'down') ? v : 'warn';   // hanya tiga nilai ini yang boleh masuk ke class / innerHTML
-  connState = { voicevox: hs(m.voicevox), ninerouter: hs(m.ninerouter), hermes: hs(m.hermes), detail: (m.detail && typeof m.detail === 'object') ? m.detail : {} };
+  const mn = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 600000 ? Math.round(v) : null);   // v253: waktu respons (ms) dari server, hanya angka wajar
+  const mq = (m.ms && typeof m.ms === 'object') ? m.ms : {};
+  connState = { voicevox: hs(m.voicevox), ninerouter: hs(m.ninerouter), hermes: hs(m.hermes), detail: (m.detail && typeof m.detail === 'object') ? m.detail : {}, ms: { voicevox: mn(mq.voicevox), ninerouter: mn(mq.ninerouter), hermes: mn(mq.hermes) } };
   if ((voiceSleepOn || performance.now() < voiceSleepUntil) && connState.voicevox === 'down') {
     connState.voicevox = 'ok';
     connState.detail.voicevox = 'tidur (hemat RAM); menyala lagi saat ada input';
@@ -4229,8 +4232,9 @@ function tickTimer() {
   if (!timer) { pill.classList.remove('show'); return; }
   const left = timer.end - Date.now();
   tTxt.textContent = (timer.pomo === 'work' ? '🍅 ' : timer.pomo === 'break' ? '☕ ' : '⏱ ') + fmt(left);
-  pill.classList.add('show');
-  positionPill();
+  let inRail = false;   // v254: bila chip Timer di rel kartu (ctx.js) tampil, kapsul melayang disembunyikan agar tidak ada dua penghitung
+  try { inRail = !!(window.irisCtx && typeof window.irisCtx.timerInRail === 'function' && window.irisCtx.timerInRail()); } catch { /* abaikan */ }
+  if (inRail) pill.classList.remove('show'); else { pill.classList.add('show'); positionPill(); }
   if (left <= 0) finishTimer();
 }
 // v36d: kapsul timer menempel di sisi kiri karakter (setinggi kepala), bukan di pojok kiri atas jendela. Ikut berpindah tiap 0,5 dtk (chat dibuka, jendela memanjang, dll.)
@@ -4295,16 +4299,17 @@ function positionPill() {
   pill.style.left = left + 'px';
   pill.style.top = top + 'px';
 }
+function ctxTimerSync() { try { if (window.irisCtx && typeof window.irisCtx.timerChanged === 'function') window.irisCtx.timerChanged(); } catch { /* abaikan */ } }   // v254: beri tahu rel kartu bahwa timer mulai / berubah / selesai
 function startTimer(min, label, pomo) {
   const clipped = Number(min) > 240;   // batas 240 menit: beri tahu, jangan memotong diam-diam
   min = Math.max(0.05, Math.min(240, Number(min) || 0));
   if (!min) return;
   timer = { min, end: Date.now() + min * 60000, label: label || (Math.round(min * 10) / 10 + ' menit'), pomo: pomo || null };
-  closePops(); tickTimer();
+  closePops(); tickTimer(); ctxTimerSync();
   say(clipped ? 'Maksimal timer 240 menit, jadi dipasang 240 menit.' : 'Oke, timer ' + timer.label + ' mulai.', 'happy', clipped ? 4000 : 2500, 'うん、タイマー、スタート！');
 }
 function finishTimer() {
-  const t = timer; timer = null; pill.classList.remove('show');
+  const t = timer; timer = null; pill.classList.remove('show'); ctxTimerSync();
   peekReveal(); wakeUp(true); lastInteract = performance.now();
   moodAdd('timer', 2, 4); chime(); fx('✨', 4); actOr('tari_ceria', 'cheer');
   let msg, jp, next = false;
@@ -4316,7 +4321,7 @@ function finishTimer() {
   if (next) setTimeout(() => startTimer(5, 'Istirahat', 'break'), 1500);
 }
 setInterval(tickTimer, 500);
-gid('tX').addEventListener('click', () => { timer = null; tickTimer(); say('Timer dibatalkan.', 'neutral', 2000, 'タイマー、止めたよ。'); });
+gid('tX').addEventListener('click', () => { timer = null; tickTimer(); ctxTimerSync(); say('Timer dibatalkan.', 'neutral', 2000, 'タイマー、止めたよ。'); });
 timerPop.addEventListener('click', (e) => {
   e.stopPropagation();
   const b = e.target.closest('button'); if (!b) return;
@@ -5555,6 +5560,7 @@ function alamiCmd(arg) {
   openChat();
   logAdd('task', 'Ketikan biasa jadi perintah: ' + (SET.typedNL !== false ? 'NYALA' : 'MATI') + ' (/alami nyala|mati). Contoh:\n' +
     '• tambah tugas beli susu !14:30 #rumah / tandai tugas 2 selesai / lihat daftar tugas\n' +
+    '• tambah tugas buat web deadline besuk jam 9 / tugas laporan sebelum jumat jam 2 siang penting / belajar jepang tiap hari jam 7 malam\n' +
     '• tambah agenda besok jam 9 rapat DPL / lihat agenda\n' +
     '• tampilkan cpu dan ram di kartu sistem / ping sistem pakai google / perbarui sistem tiap 1 menit\n' +
     '• ubah chip tugas jadi persen / sembunyikan tugas yang sudah selesai / batasi kartu tugas 10 baris\n' +
@@ -6757,7 +6763,7 @@ const HELP = [
   '/pulihkan  muat berkas cadangan (.json) dari /cadangan: pilih berkas, lihat ringkasan, lalu konfirmasi; overlay dimuat ulang setelahnya',
   '/catat [<teks>|tambah <teks>|cari <kata>|hapus <nomor...>|hapus semua ya]  catatan singkat, disimpan lokal (maks 200, tidak dikirim ke server atau model); /catat saja = daftar',
   '/catatcari [catatan|tugas|agenda|kartu] <kata ...>  cari di semua data lokal sekaligus: catatan, tugas, agenda, dan kartu belajar (beberapa kata = semuanya harus ada; "frasa utuh" pakai tanda kutip; huruf besar-kecil dan aksen diabaikan; tidak ke server atau model)',
-  '/todo [<teks> [!14:30|!besok|tiap hari|tiap minggu|!!|#label]|daftar|selesai <no...>|buka <no...>|hapus <no...|selesai|semua>|bersih|pulihkan|edit <no> <teks>|tunda <no> [menit]|sub <no> <teks>|catatan <no> [teks]|label <nama>|salin]  satu daftar tugas (dulu /todo dan /tugas terpisah): tenggat, berulang, prioritas (!!), label (#kerja), subtugas, catatan; kartunya punya filter, seret untuk urutan manual, tombol tunda, dan pulihkan setelah hapus; Iris mengingatkan 5 menit sebelum dan saat tenggat (notifikasi Windows bila tidak bisa bicara); tanpa argumen = buka kartunya; daftar = tampil di chat (maks 60)',
+  '/todo [<teks> [!14:30|!besok|!lusa|!+N|tiap hari|tiap minggu|!!|#label]|daftar|selesai <no...>|buka <no...>|hapus <no...|selesai|semua>|bersih|pulihkan|edit <no> <teks>|tunda <no> [menit]|sub <no> <teks>|catatan <no> [teks]|label <nama>|salin]  satu daftar tugas (dulu /todo dan /tugas terpisah): tenggat, berulang, prioritas (!!), label (#kerja), subtugas, catatan; kartunya punya filter, seret untuk urutan manual, tombol tunda, dan pulihkan setelah hapus; Iris mengingatkan 5 menit sebelum dan saat tenggat (notifikasi Windows bila tidak bisa bicara); tanpa argumen = buka kartunya; daftar = tampil di chat (maks 60)',
   '/akun [daftar|tambah <nama> [link]|nama <nomor|nama> <baru>|link <nomor|semua> <url|baru>|hapus <nama>]  atur sepuluh akun mini-browser (tiap akun punya sesi login sendiri)',
   '/lokal [daftar|nyala|mati|<teks>]  perintah lokal tanpa LLM lewat suara (pause, volume, buka aplikasi daftar putih, aksi Iris); /lokal pause = uji tanpa mic',
   '/stt [id|ja|en|auto|bawaan|hening nyala|hening mati]  bahasa pengenalan suara untuk mic (juga /dengar) dan berhenti otomatis saat hening; tanpa argumen = lihat pilihan sekarang. Tombol mic: klik = toggle, tahan = tahan-untuk-bicara',
@@ -6839,11 +6845,18 @@ async function restoreCmd() {
   logAdd('task', '♻️ ' + r.name + ' (dibuat ' + whenTxt + '): ' + items.length + ' kunci data.\nPemulihan MENIMPA data yang sama di overlay ini, lalu overlay dimuat ulang.\n1. Pulihkan\n2. Batal');
   offerChoices([
     { key: ['ya', 'pulihkan', 'ok'], run: () => {
+      // v257: tulis semua kunci atau tidak sama sekali. Nilai lama dicatat dulu; bila ada yang gagal (penyimpanan penuh), semua kunci yang sempat tertulis dikembalikan.
+      const before = new Map(); for (const [k] of items) before.set(k, localStorage.getItem(k));
       try {
         for (const [k, v] of items) localStorage.setItem(k, v);
         // ctx.js menyimpan keadaannya sendiri saat beforeunload; tulis ulang setelahnya supaya data pulihan yang menang
         window.addEventListener('beforeunload', () => { try { for (const [k, v] of items) localStorage.setItem(k, v); } catch { /* abaikan */ } });
-      } catch (e) { addStamp(logAdd('err', 'Gagal menulis data (penyimpanan penuh?): ' + (e.message || e))); return; }
+      } catch (e) {
+        let undone = true;
+        for (const [k, old] of before) { try { if (old === null) localStorage.removeItem(k); else localStorage.setItem(k, old); } catch { undone = false; } }
+        addStamp(logAdd('err', 'Gagal menulis data (penyimpanan penuh?): ' + (e.message || e) + (undone ? '. Data lama dikembalikan, tidak ada yang berubah.' : '. Sebagian data lama mungkin tidak bisa dikembalikan; cek lewat /uji pc.')));
+        return;
+      }
       logAdd('task', 'Data dipulihkan. Memuat ulang…'); setTimeout(() => location.reload(), 900);
     } },
     { key: ['batal', 'tidak', 'no'], run: () => { logAdd('task', 'Pemulihan dibatalkan.'); } },
@@ -7179,7 +7192,7 @@ function slashCmd(text) {
     case 'ubah': case 'convert': docCmd('ubah', arg); return true;
     case 'konversi': case 'format': konversiCmd(arg); return true;
     case 'ocr': ocrCmd(arg); return true;   // v147
-    case 'transkrip': case 'transcribe': case 'stt': transkripCmd(arg); return true;   // /transkrip: audio / video jadi teks
+    case 'transkrip': case 'transcribe': transkripCmd(arg); return true;   // /transkrip: audio / video jadi teks (v257: alias 'stt' dilepas; /stt = bahasa mic, ditangani sttLangCmd di bawah)
     case 'notulen': case 'minutes': notulenCmd(arg); return true;   // v151
     case 'surat': case 'letter': suratCmd(arg); return true;   // v153
     case 'berkas': case 'file': case 'files': berkasCmd(arg); return true;   // v152
@@ -8928,6 +8941,11 @@ connect();
    main.js sudah mengizinkan /ctx.js (APP_ALLOW_FILES) dan memuat ctx-main.js. Gagal dimuat = overlay tetap jalan tanpa widget. */
 import('/ctx.js').then((m) => m.init({
   SET, gid, say, logAdd, logAuto, openChat, closePops, hudSoon, conn: () => connState,
+  // v254: timer untuk chip di rel kartu (ctx.js); tidak ada yang dikirim ke server
+  timer: () => (timer ? { left: Math.max(0, timer.end - Date.now()), label: timer.label, pomo: timer.pomo, min: timer.min } : null),
+  timerStart: (m, l, p) => startTimer(m, l, p),
+  timerAdd: (m) => { if (!timer) return; const add = Math.max(0, Number(m) || 0) * 60000; timer.end = Math.min(timer.end + add, Date.now() + 240 * 60000); timer.min = (timer.min || 0) + (Number(m) || 0); tickTimer(); ctxTimerSync(); },
+  timerCancel: () => { timer = null; tickTimer(); ctxTimerSync(); say('Timer dibatalkan.', 'neutral', 2000, 'タイマー、止めたよ。'); },
   state: () => ({ quiet, asleep, playing, muted, peeking, translating, rec: !!rec,
     typing: document.activeElement === input && !!input.value.trim(), chatOpen: logEl.classList.contains('open') }),
 })).catch((e) => console.warn('ctx.js gagal dimuat:', e));

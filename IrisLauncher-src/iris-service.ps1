@@ -68,7 +68,40 @@ function Test-IrisServerKill($Proc) {
 }
 
 # Semua pendengar di :8765 harus server.py proyek ini; kalau tidak, token TIDAK dikirim (proses lain bisa saja memegang port itu).
+function Test-PortDengar([int]$Port) {
+  try {
+    foreach ($e in [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()) { if ($e.Port -eq $Port) { return $true } }
+    return $false
+  } catch { return $true }
+}
+
+# v1.4.2: Get-Process jauh lebih cepat daripada Get-CimInstance Win32_Process; jatuh ke CIM bila jalur proses tak terbaca. Mengembalikan daftar PID.
+function Get-PidDariFolder([string]$NamaProses, [string]$Folder) {
+  $hasil = @(); $buta = $false
+  foreach ($pr in @(Get-Process -Name $NamaProses -ErrorAction SilentlyContinue)) {
+    $jalur = $null
+    try { $jalur = $pr.Path } catch { }
+    if (-not $jalur) { $buta = $true; continue }
+    if ($jalur.StartsWith($Folder, [System.StringComparison]::OrdinalIgnoreCase)) { $hasil += [int]$pr.Id }
+  }
+  if ($buta) {
+    $hasil = @(Get-CimInstance Win32_Process -Filter ("Name='" + $NamaProses + ".exe'") -ErrorAction SilentlyContinue |
+      Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($Folder, [System.StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [int]$_.ProcessId })
+  }
+  return $hasil
+}
+
+# v1.4.2: hasil pemeriksaan "server.py proyek ini yang mendengar di :8765" disimpan 10 detik (dipanggil berkali-kali saat mematikan WSL)
+$script:SrvDengarTs = [datetime]::MinValue
+$script:SrvDengarOk = $false
 function Test-IrisServerListening {
+  if (-not (Test-PortDengar 8765)) { return $false }   # tak ada pendengar -> tak perlu query CIM yang lambat
+  if ($script:SrvDengarOk -and (((Get-Date) - $script:SrvDengarTs).TotalSeconds -lt 10)) { return $true }
+  $r = Test-IrisServerListeningLambat
+  if ($r) { $script:SrvDengarOk = $true; $script:SrvDengarTs = Get-Date } else { $script:SrvDengarOk = $false }
+  return $r
+}
+function Test-IrisServerListeningLambat {
   $l = @(Get-NetTCPConnection -LocalPort 8765 -State Listen -ErrorAction SilentlyContinue)
   if ($l.Count -eq 0) { return $false }
   foreach ($c in $l) { if (-not (Test-IrisServer ([int]$c.OwningProcess))) { return $false } }
@@ -120,7 +153,7 @@ function Wait-Http([string]$Url, [int]$BatasDetik) {
   $t0 = Get-Date
   while (((Get-Date) - $t0).TotalSeconds -lt $BatasDetik) {
     if ((Get-HttpCode $Url) -gt 0) { return $true }
-    Start-Sleep -Milliseconds 500
+    Start-Sleep -Milliseconds 250
   }
   return $false
 }
@@ -130,8 +163,8 @@ function Wait-Http([string]$Url, [int]$BatasDetik) {
 function Wait-ProsesHilang([scriptblock]$Cari, [int]$BatasDetik = 10) {
   $t0 = Get-Date
   while (((Get-Date) - $t0).TotalSeconds -lt $BatasDetik) {
-    if (@(& $Cari).Count -eq 0) { Start-Sleep -Milliseconds 500; return $true }   # jeda singkat: handle dilepas sesudah proses hilang
-    Start-Sleep -Milliseconds 300
+    if (@(& $Cari).Count -eq 0) { Start-Sleep -Milliseconds 300; return $true }   # jeda singkat: handle dilepas sesudah proses hilang
+    Start-Sleep -Milliseconds 150
   }
   return (@(& $Cari).Count -eq 0)
 }
@@ -140,7 +173,7 @@ function Wait-Mati([string]$Url, [int]$BatasDetik) {
   $t0 = Get-Date
   while (((Get-Date) - $t0).TotalSeconds -lt $BatasDetik) {
     if ((Get-HttpCode $Url 1500) -eq 0) { return $true }
-    Start-Sleep -Seconds 1
+    Start-Sleep -Milliseconds 300
   }
   return $false
 }
@@ -316,12 +349,10 @@ if ($Nama -eq 'voicevox' -and $Proyek -and (Test-Path -LiteralPath (Join-Path $P
   $VvDir = Join-Path $Proyek 'vv-engine'
   $VvExe = Join-Path $VvDir 'run.exe'
   $VvUrl = 'http://127.0.0.1:50021/version'
-  $vvProses = @(Get-CimInstance Win32_Process -Filter "Name='run.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($VvDir + '\', [System.StringComparison]::OrdinalIgnoreCase) })
+  $vvProses = @(Get-PidDariFolder 'run' ($VvDir + '\'))
 
   if ($Aksi -eq 'nyala') {
-    Send-SvcState 'voicevox' 'on'
-    if ((Get-HttpCode $VvUrl) -gt 0) { Write-Host 'VOICEVOX sudah menjawab.'; exit 0 }
+    if ((Get-HttpCode $VvUrl) -gt 0) { Send-SvcState 'voicevox' 'on'; Write-Host 'VOICEVOX sudah menjawab.'; exit 0 }
     $gpu = -not $TanpaGPU
     $t0 = Get-Date
     $tVv = Get-Date
@@ -336,10 +367,10 @@ if ($Nama -eq 'voicevox' -and $Proyek -and (Test-Path -LiteralPath (Join-Path $P
     }
     Start-VvWin $gpu
     Write-Host ('Menyalakan VOICEVOX (Windows, GPU=' + $gpu + ')...')
+    Send-SvcState 'voicevox' 'on'   # v1.4.2: dikirim sesudah mesin dinyalakan, bukan sebelumnya (tidak menunda start)
     while (((Get-Date) - $t0).TotalSeconds -lt $TungguDetik) {
       if ((Get-HttpCode $VvUrl) -gt 0) { Write-Host 'VOICEVOX naik.'; exit 0 }
-      if ((((Get-Date) - $tVv).TotalSeconds -gt 5) -and (@(Get-CimInstance Win32_Process -Filter "Name='run.exe'" -ErrorAction SilentlyContinue |
-          Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($VvDir + '\', [System.StringComparison]::OrdinalIgnoreCase) }).Count -eq 0)) {
+      if ((((Get-Date) - $tVv).TotalSeconds -gt 5) -and (@(Get-PidDariFolder 'run' ($VvDir + '\')).Count -eq 0)) {
         if ($gpu) {
           Write-Host 'GPU gagal naik; mencoba tanpa GPU...'
           $gpu = $false
@@ -349,7 +380,7 @@ if ($Nama -eq 'voicevox' -and $Proyek -and (Test-Path -LiteralPath (Join-Path $P
           break
         }
       }
-      Start-Sleep -Seconds 2
+      Start-Sleep -Milliseconds 700
     }
     Write-Host 'VOICEVOX belum menjawab. Lihat iris-voicevox.err.log (port 50021 bentrok dengan unit voicevox di WSL?)'
     exit 1
@@ -358,8 +389,8 @@ if ($Nama -eq 'voicevox' -and $Proyek -and (Test-Path -LiteralPath (Join-Path $P
   # mati
   Send-SvcState 'voicevox' 'off'
   if ($vvProses.Count -gt 0) {
-    foreach ($p in $vvProses) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
-    $vvCari = { @(Get-CimInstance Win32_Process -Filter "Name='run.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($VvDir + '\', [System.StringComparison]::OrdinalIgnoreCase) }) }
+    Stop-Process -Id $vvProses -Force -ErrorAction SilentlyContinue
+    $vvCari = { @(Get-PidDariFolder 'run' ($VvDir + '\')) }
     if (-not (Wait-ProsesHilang $vvCari 10)) { Write-Host 'PERINGATAN: proses VOICEVOX belum hilang setelah 10 detik (berkas bisa masih terkunci).' }
     Write-Host 'VOICEVOX (Windows) dihentikan'
   }
@@ -378,11 +409,11 @@ if ($UnitWsl.ContainsKey($Nama)) {
   $u = $UnitWsl[$Nama]
   $svcKey = if ($Nama -eq 'router') { '9router' } else { $Nama }
   if ($Aksi -eq 'nyala') {
-    Send-SvcState $svcKey 'on'
-    if ((Get-HttpCode $u.Url) -gt 0) { Write-Host "$($u.Label) sudah menjawab."; exit 0 }
+    if ((Get-HttpCode $u.Url) -gt 0) { Send-SvcState $svcKey 'on'; Write-Host "$($u.Label) sudah menjawab."; exit 0 }
     if (-not (Start-Wsl @($u.Unit))) { exit 1 }
     Write-Host "Menyalakan $($u.Label)..."
     & $IrisWsl -d $Distro -- systemctl --user start --no-block $u.Unit 2>$null | Out-Null
+    Send-SvcState $svcKey 'on'   # v1.4.2: dikirim sesudah perintah start, bukan sebelumnya (tidak menunda start)
     if (Wait-Http $u.Url $TungguDetik) { Write-Host "$($u.Label) naik."; exit 0 }
     Write-Host "$($u.Label) belum menjawab setelah $TungguDetik detik."
     exit 1
@@ -442,8 +473,7 @@ if ($Nama -eq 'server') {
 if ($Nama -eq 'overlay') {
   if (-not $Proyek) { Write-Host 'Folder proyek belum diatur.'; exit 1 }
   $prefix = $Proyek + '\'
-  $jalan = @(Get-CimInstance Win32_Process -Filter "Name='electron.exe'" |
-    Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) })
+  $jalan = @(Get-PidDariFolder 'electron' $prefix)
   if ($Aksi -eq 'nyala') {
     if ($jalan.Count -gt 0) { Write-Host 'Overlay sudah jalan.'; exit 0 }
     $electron = Join-Path $Proyek 'node_modules\electron\dist\electron.exe'
@@ -457,8 +487,8 @@ if ($Nama -eq 'overlay') {
     exit 0
   }
   if ($jalan.Count -gt 0) {
-    foreach ($p in $jalan) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
-    $elCari = { @(Get-CimInstance Win32_Process -Filter "Name='electron.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) }) }
+    Stop-Process -Id $jalan -Force -ErrorAction SilentlyContinue
+    $elCari = { @(Get-PidDariFolder 'electron' $prefix) }
     if (-not (Wait-ProsesHilang $elCari 10)) { Write-Host 'PERINGATAN: proses overlay belum hilang setelah 10 detik (berkas bisa masih terkunci).' }
     Write-Host 'Overlay dihentikan'
   } else {

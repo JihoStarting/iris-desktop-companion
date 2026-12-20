@@ -25,9 +25,9 @@ using Microsoft.Win32;
 [assembly: AssemblyCopyright("Copyright (c) 2026 KangJiho. All rights reserved")]
 // SUMBER TUNGGAL VERSI: ubah tiga baris ini saja (AppInfo.Version dibaca dari AssemblyVersion saat berjalan).
 // Harus sama dengan tag rilis GitHub (mis. tag v1.4.0), kalau tidak tombol Update terus menawarkan update.
-[assembly: AssemblyInformationalVersion("1.4.1")]
-[assembly: AssemblyVersion("1.4.1.0")]
-[assembly: AssemblyFileVersion("1.4.1.0")]
+[assembly: AssemblyInformationalVersion("1.4.2")]
+[assembly: AssemblyVersion("1.4.2.0")]
+[assembly: AssemblyFileVersion("1.4.2.0")]
 
 namespace IrisLauncher
 {
@@ -4187,8 +4187,8 @@ namespace IrisLauncher
                     p.BeginOutputReadLine(); p.BeginErrorReadLine();
                     // Sengaja pakai batas waktu terbatas: proses anak (server.py, overlay) bisa memegang pipa,
                     // dan WaitForExit() tanpa argumen akan menunggu pipa itu tertutup.
-                    while (!p.WaitForExit(500)) { }
-                    Thread.Sleep(400);
+                    while (!p.WaitForExit(100)) { }   // v1.4.2: 100 ms (bukan 500) supaya selesai terdeteksi cepat
+                    Thread.Sleep(250);
                     code = p.ExitCode;
                 }
                 catch (Exception ex) { string m = ex.Message; UI(delegate { Log("[GAGAL] Tidak bisa menjalankan PowerShell: " + m); }); }
@@ -4388,8 +4388,8 @@ namespace IrisLauncher
                     p.ErrorDataReceived += delegate (object s, DataReceivedEventArgs e) { if (e.Data != null) { string d = e.Data; UI(delegate { Log(tag + d); }); } };
                     p.Start();
                     p.BeginOutputReadLine(); p.BeginErrorReadLine();
-                    while (!p.WaitForExit(500)) { }
-                    Thread.Sleep(300);
+                    while (!p.WaitForExit(100)) { }
+                    Thread.Sleep(200);
                     code = p.ExitCode;
                 }
                 catch (Exception ex) { string m = ex.Message; UI(delegate { Log(tag + "[GAGAL] Tidak bisa menjalankan PowerShell: " + m); }); }

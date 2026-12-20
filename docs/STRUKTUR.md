@@ -31,7 +31,7 @@
 ├── electron/                # proses utama Electron dan CCTV
 │   ├── main.js              # proses utama Electron (jendela, tray, IPC)
 │   ├── preload.js           # jembatan aman antara renderer dan main
-│   ├── ctx-main.js          # sisi main untuk widget HUD: cuaca Open-Meteo (plus nama tempat dari koordinat lewat Nominatim), pembaca NAMA program depan dan lagu (PowerShell), kalender .ics, kartu penyimpanan dan jaringan; dimuat main.js lewat require
+│   ├── ctx-main.js          # sisi main untuk widget HUD: cuaca Open-Meteo (plus nama tempat dari koordinat lewat Nominatim), pembaca NAMA program depan dan lagu (PowerShell), kalender .ics, kartu penyimpanan dan jaringan, cuaca per jam (v252); dimuat main.js lewat require
 │   ├── cctv/cctv-main.js    # CCTV: ffmpeg, katalog, peta, dinding, dan hitung kendaraan
 │   ├── cctv/cctv-core.js    # pengurai alamat, portal, dan argumen ffmpeg
 │   ├── cctv/cctv-preload.js # jembatan sempit jendela CCTV
@@ -40,7 +40,7 @@
 ├── renderer/                # antarmuka layar yang dimuat overlay
 │   ├── index.html           # markup dan CSS overlay (HUD, Command Deck, palet, monitor sistem)
 │   ├── app.js               # logika overlay (modul): avatar VRM, bubble, perintah /, palet, aura, monitor, lampiran
-│   └── ctx.js               # Konteks dan widget HUD di renderer (jam, cuaca, agenda, tugas, lagu, penyimpanan); dimuat dari ujung app.js lewat import('/ctx.js')
+│   └── ctx.js               # Konteks dan widget HUD di renderer (jam, cuaca, agenda, tugas, timer, lagu, aplikasi, status Iris, penyimpanan); dimuat dari ujung app.js lewat import('/ctx.js')
 ├── backend/                 # kode Python
 │   ├── server.py            # backend FastAPI + WebSocket (termasuk pemeriksa izin otomatis baca-saja, v103.1)
 │   ├── iris_web.py          # CLI untuk membaca panel mini-browser (dipakai agen)

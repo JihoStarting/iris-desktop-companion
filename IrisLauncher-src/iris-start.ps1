@@ -8,6 +8,7 @@ VOICEVOX: bila ada <Proyek>\vv-engine\run.exe, mesin dijalankan di Windows (ters
   gagal GPU -> diulang tanpa GPU) dan unit voicevox di WSL TIDAK dipakai. Bila tidak ada, perilaku lama (unit WSL).
   Log mesin: iris-voicevox.out.log / iris-voicevox.err.log
 Log: iris-start.log, iris-server.*.log, iris-overlay.*.log (log server memuat teks chat)
+v1.4.2: server.py dan VOICEVOX Windows dinyalakan sebelum WSL (paralel), polling lebih rapat.
 Perbaikan 1.0: cek WSL tidak lagi gagal palsu karena stderr wsl.exe; dicoba ulang 3x. by: KangJiho
 #>
 param(
@@ -61,7 +62,14 @@ function Test-IrisServerKill($Proc) {
 }
 
 # Semua pendengar di :8765 harus server.py proyek ini; kalau tidak, token TIDAK dikirim (proses lain bisa saja memegang port itu).
+function Test-PortDengar([int]$Port) {
+  try {
+    foreach ($e in [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()) { if ($e.Port -eq $Port) { return $true } }
+    return $false
+  } catch { return $true }
+}
 function Test-IrisServerListening {
+  if (-not (Test-PortDengar 8765)) { return $false }   # v1.4.2: tak ada yang mendengar -> tidak perlu query CIM yang lambat
   $l = @(Get-NetTCPConnection -LocalPort 8765 -State Listen -ErrorAction SilentlyContinue)
   if ($l.Count -eq 0) { return $false }
   foreach ($c in $l) { if (-not (Test-IrisServer ([int]$c.OwningProcess))) { return $false } }
@@ -108,7 +116,7 @@ function Wait-Http([string]$Url, [int]$BatasDetik) {
   $t0 = Get-Date
   while (((Get-Date) - $t0).TotalSeconds -lt $BatasDetik) {
     if ((Get-HttpCode $Url) -gt 0) { return $true }
-    Start-Sleep -Milliseconds 500
+    Start-Sleep -Milliseconds 250
   }
   return $false
 }
@@ -146,6 +154,48 @@ function Start-VvWin([bool]$Gpu) {
 
 Log "Mulai. Proyek: $Proyek"
 
+# 0. v1.4.2: yang tidak butuh WSL (VOICEVOX Windows dan server.py) dinyalakan LEBIH DULU, supaya waktu bangun WSL (bisa 5-10 detik)
+# dan waktu naik server.py saling tumpang tindih, bukan berurutan. Hanya menyalakan; menunggunya nanti.
+$tStartAll = Get-Date
+$vvWin = Test-Path -LiteralPath $VvExe
+$vvTunggu = $false
+$vvGpu = -not $TanpaGPU
+$tVv = Get-Date
+$tVvMulai = Get-Date
+if ($vvWin) {
+  if ((Get-HttpCode $VvUrl) -gt 0) {
+    Log 'VOICEVOX sudah menjawab di :50021 (tidak membuat mesin kedua)'
+    if ((Get-VvProses).Count -eq 0) {
+      Log 'Port 50021 dipegang proses lain (kemungkinan unit voicevox di WSL, tanpa GPU). Matikan: wsl -d Ubuntu -- systemctl --user disable --now voicevox' 'WARN'
+    }
+  } else {
+    Start-VvWin $vvGpu
+    $tVv = Get-Date
+    $tVvMulai = Get-Date
+    $vvTunggu = $true
+    Log ('VOICEVOX Windows dijalankan (tersembunyi, GPU=' + $vvGpu + ')')
+  }
+}
+
+$srvBaru = $false
+$tSrv = Get-Date
+if ((Get-HttpCode 'http://127.0.0.1:8765/ping') -gt 0) {
+  Log 'server.py sudah menjawab di :8765 (tidak membuat server kedua)'
+} else {
+  $py = Join-Path $Proyek '.venv\Scripts\python.exe'
+  if (-not (Test-Path $py)) {
+    Log "Tidak ada $py (venv Windows belum dibuat?)" 'GAGAL'
+    exit 1
+  }
+  Arsip-Log (Join-Path $LogDir 'iris-server.out.log'); Arsip-Log (Join-Path $LogDir 'iris-server.err.log')
+  Start-Process -FilePath $py -ArgumentList @('-u', $(if (Test-Path -LiteralPath (Join-Path $Proyek 'backend\server.py')) { 'backend\server.py' } else { 'server.py' })) -WorkingDirectory $Proyek -WindowStyle Hidden `
+    -RedirectStandardOutput (Join-Path $LogDir 'iris-server.out.log') `
+    -RedirectStandardError (Join-Path $LogDir 'iris-server.err.log') | Out-Null
+  $srvBaru = $true
+  $tSrv = Get-Date
+  Log 'server.py dijalankan (tersembunyi); ditunggu nanti (maks 120 detik)'
+}
+
 # 1. WSL
 # wsl.exe menulis peringatan ke stderr (UTF-16); di PS 5.1 dengan 'Stop' itu dianggap galat. Jalankan dengan 'Continue'.
 $wslOk = $false; $wslKet = ''
@@ -173,30 +223,12 @@ if (-not $TanpaPenjaga) {
 }
 
 # 2. Layanan WSL: yang belum menjawab di-start SEKALIGUS (tanpa menunggu satu per satu); tidak pernah restart
-$vvWin = Test-Path -LiteralPath $VvExe
 $layanan = @()
 if (-not $vvWin) { $layanan += @{ Nama = 'VOICEVOX'; Unit = 'voicevox'; Url = $VvUrl } }
 $layanan += @{ Nama = '9Router'; Unit = '9router';        Url = 'http://127.0.0.1:20128/' }
 $layanan += @{ Nama = 'Hermes';  Unit = 'hermes-gateway'; Url = 'http://127.0.0.1:8642/health' }
 $tLayanan = Get-Date
 
-# VOICEVOX Windows: dinyalakan di sini (tanpa menunggu), ditunggu di langkah 5
-$vvTunggu = $false
-$vvGpu = -not $TanpaGPU
-$tVv = Get-Date
-if ($vvWin) {
-  if ((Get-HttpCode $VvUrl) -gt 0) {
-    Log 'VOICEVOX sudah menjawab di :50021 (tidak membuat mesin kedua)'
-    if ((Get-VvProses).Count -eq 0) {
-      Log 'Port 50021 dipegang proses lain (kemungkinan unit voicevox di WSL, tanpa GPU). Matikan: wsl -d Ubuntu -- systemctl --user disable --now voicevox' 'WARN'
-    }
-  } else {
-    Start-VvWin $vvGpu
-    $tVv = Get-Date
-    $vvTunggu = $true
-    Log ('VOICEVOX Windows dijalankan (tersembunyi, GPU=' + $vvGpu + ')')
-  }
-}
 $tertunda = @()
 foreach ($l in $layanan) {
   if ((Get-HttpCode $l.Url) -gt 0) {
@@ -280,21 +312,8 @@ function Send-SvcState([string]$Svc, [string]$State) {
 # Layanan baru saja dinyalakan: hapus status "off" lama di server.py (kalau server.py sudah jalan dari sesi sebelumnya)
 Send-SvcState 'all' 'on'
 
-# 3. server.py
-if ((Get-HttpCode 'http://127.0.0.1:8765/ping') -gt 0) {
-  Log 'server.py sudah menjawab di :8765 (tidak membuat server kedua)'
-} else {
-  $py = Join-Path $Proyek '.venv\Scripts\python.exe'
-  if (-not (Test-Path $py)) {
-    Log "Tidak ada $py (venv Windows belum dibuat?)" 'GAGAL'
-    exit 1
-  }
-  Arsip-Log (Join-Path $LogDir 'iris-server.out.log'); Arsip-Log (Join-Path $LogDir 'iris-server.err.log')
-  Start-Process -FilePath $py -ArgumentList @('-u', $(if (Test-Path -LiteralPath (Join-Path $Proyek 'backend\server.py')) { 'backend\server.py' } else { 'server.py' })) -WorkingDirectory $Proyek -WindowStyle Hidden `
-    -RedirectStandardOutput (Join-Path $LogDir 'iris-server.out.log') `
-    -RedirectStandardError (Join-Path $LogDir 'iris-server.err.log') | Out-Null
-  Log 'server.py dijalankan (tersembunyi); menunggu /ping (maks 120 detik)'
-  $tSrv = Get-Date
+# 3. server.py: sudah dinyalakan di langkah 0; di sini hanya ditunggu (biasanya sudah siap karena berjalan paralel dengan WSL)
+if ($srvBaru) {
   if (Wait-Http 'http://127.0.0.1:8765/ping' 120) {
     Log ('server.py siap setelah {0:N0} detik' -f ((Get-Date) - $tSrv).TotalSeconds)
   } else {
@@ -331,10 +350,12 @@ $semuaHidup = $true
 if ($vvTunggu) {
   $vvOk = $false
   $sudahCpu = $TanpaGPU.IsPresent
-  while (((Get-Date) - $tLayanan).TotalSeconds -lt $TungguDetik) {
+  $vvTick = 0
+  while (((Get-Date) - $tVvMulai).TotalSeconds -lt $TungguDetik) {
     if ((Get-HttpCode $VvUrl) -gt 0) { $vvOk = $true; break }
+    $vvTick++
     # Mesin sudah mati sebelum siap (setelah masa tenggang 5 detik): ulang tanpa GPU sekali, lalu menyerah
-    if ((((Get-Date) - $tVv).TotalSeconds -gt 5) -and ((Get-VvProses).Count -eq 0)) {
+    if ((((Get-Date) - $tVv).TotalSeconds -gt 5) -and (($vvTick % 4) -eq 0) -and ((Get-VvProses).Count -eq 0)) {
       if (-not $sudahCpu) {
         Log 'VOICEVOX dengan GPU gagal naik; mencoba tanpa GPU' 'WARN'
         $sudahCpu = $true
@@ -344,7 +365,7 @@ if ($vvTunggu) {
         break
       }
     }
-    Start-Sleep -Seconds 2
+    Start-Sleep -Milliseconds 500
   }
   if ($vvOk) {
     Log 'VOICEVOX naik'

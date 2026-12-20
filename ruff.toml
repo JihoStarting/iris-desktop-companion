@@ -1,0 +1,16 @@
+# Linter Python (by: KangJiho). Jalankan: ruff check
+# Sengaja sempit: hanya galat nyata (sintaks, nama tak terdefinisi, impor tak terpakai), bukan gaya penulisan.
+target-version = "py311"
+line-length = 200
+extend-exclude = [
+    "rea_triage_split",   # potongan yang digabung jadi satu modul saat dibangun; nama lintas-potongan terlihat "tak terdefinisi"
+    "iris_rs/target",
+    "storage",
+    ".venv",
+]
+
+[lint]
+select = ["E9", "F"]
+ignore = [
+    "F841",   # variabel lokal tak terpakai: banyak yang sengaja (membuang hasil)
+]

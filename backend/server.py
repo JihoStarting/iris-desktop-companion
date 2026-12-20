@@ -192,6 +192,10 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from dotenv import load_dotenv
 
+import iris_http   # v257: kebijakan timeout dan retry bersama (iris_http.py)
+import iris_log
+from iris_log import log_print as _log   # v257: pengganti print() (konsol sama, plus berkas log berotasi di storage/logs)
+
 # .env dimuat SEBELUM modul pendamping diimpor: iris_games / iris_translate_img membaca sebagian variabel saat diimpor (mis. IRIS_TL_MAX_PIXELS).
 ENV_PATH = Path.home() / ".env"
 LOCAL_ENV_PATH = Path(".env")
@@ -204,7 +208,10 @@ elif LOCAL_ENV_PATH.exists():
     load_dotenv(dotenv_path=LOCAL_ENV_PATH)
 else:
     # Pesan error jelas di stdout; server tetap jalan tapi variabel bisa kosong
-    print(f"[WARN] File .env tidak ditemukan di {ENV_PATH} maupun di {LOCAL_ENV_PATH.resolve()}")
+    _ENV_MISSING = f"[WARN] File .env tidak ditemukan di {ENV_PATH} maupun di {LOCAL_ENV_PATH.resolve()}"
+iris_log.configure()   # v257: sesudah .env dimuat supaya IRIS_LOG_FILE / IRIS_LOG_LEVEL dari .env berlaku
+if not ENV_LOADED:
+    _log(_ENV_MISSING)
 
 try:   # game teka-teki; kalau iris_games.py tidak ada, server jalan tanpa /tekateki
     import iris_games as ig
@@ -231,6 +238,7 @@ except Exception as _e:   # noqa: BLE001
 # Konfigurasi (bisa diubah lewat environment variable)
 # ----------------------------------------------------------------------------
 NINEROUTER_URL = os.getenv("NINEROUTER_URL", "http://localhost:20128/v1")
+iris_log.register_secret(os.getenv("NINEROUTER_API_KEY", ""))
 NINEROUTER_KEY = os.getenv("NINEROUTER_API_KEY", "")  # isi kalau 9Router-mu minta API key
 MODEL = os.getenv("NINEROUTER_MODEL", "Iris")
 TL_VOICE = os.getenv("IRIS_TL_VOICE", "1").strip() != "0"   # v74: Iris bicara saat menerjemahkan layar (0 = diam)
@@ -258,18 +266,19 @@ SPEAKER = int(os.getenv("VOICEVOX_SPEAKER", "2"))  # 四国めたん (normal)
 HOST = os.getenv("COMPANION_HOST", "127.0.0.1")
 PORT = int(os.getenv("COMPANION_PORT", "8765"))
 if HOST not in ("127.0.0.1", "localhost", "::1"):   # v101
-    print(f"[WARN] COMPANION_HOST={HOST}: server terbuka ke jaringan, bukan hanya komputer ini. Pastikan firewall membatasinya "
+    _log(f"[WARN] COMPANION_HOST={HOST}: server terbuka ke jaringan, bukan hanya komputer ini. Pastikan firewall membatasinya "
           "dan COMPANION_TOKEN panjang; kalau tidak perlu, pakai 127.0.0.1.", flush=True)
 
 # v28: token untuk /ws. Cek Origin saja tidak cukup (klien non-browser tanpa header Origin selalu lolos), jadi proses lokal
 # mana pun bisa mengirim /agen. Kalau COMPANION_TOKEN diisi, klien wajib mengirim header X-Iris-Token yang sama.
 # Dikirim lewat header (bukan ?token=) supaya tidak tercetak di log akses uvicorn. Kosong = terbuka seperti sebelumnya.
 COMPANION_TOKEN = os.getenv("COMPANION_TOKEN", "").strip()
+iris_log.register_secret(COMPANION_TOKEN)   # v257: disamarkan bila tak sengaja masuk log
 ALLOW_NO_TOKEN = os.getenv("COMPANION_ALLOW_NO_TOKEN", "").strip() == "1"   # v102: satu-satunya jalan untuk /ws tanpa token (pengembangan / tes)
 if not COMPANION_TOKEN:
-    print("[WARN] COMPANION_TOKEN kosong: /ws terbuka untuk proses lokal mana pun. Isi di .env (lihat Perubahan v28).", flush=True)
+    _log("[WARN] COMPANION_TOKEN kosong: /ws terbuka untuk proses lokal mana pun. Isi di .env (lihat Perubahan v28).", flush=True)
 elif len(COMPANION_TOKEN) < 16:
-    print("[WARN] COMPANION_TOKEN terlalu pendek (< 16 karakter); pakai token acak yang panjang.", flush=True)
+    _log("[WARN] COMPANION_TOKEN terlalu pendek (< 16 karakter); pakai token acak yang panjang.", flush=True)
 
 
 def token_fp(v: str) -> str:
@@ -277,9 +286,9 @@ def token_fp(v: str) -> str:
     return hashlib.sha256(v.encode("utf-8")).hexdigest()[:6]
 
 
-print(f"[INFO] .env dipakai: {ENV_LOADED or '(tidak ada)'}", flush=True)
+_log(f"[INFO] .env dipakai: {ENV_LOADED or '(tidak ada)'}", flush=True)
 if COMPANION_TOKEN:
-    print(f"[INFO] Token /ws server: {len(COMPANION_TOKEN)} karakter, sidik {token_fp(COMPANION_TOKEN)} "
+    _log(f"[INFO] Token /ws server: {len(COMPANION_TOKEN)} karakter, sidik {token_fp(COMPANION_TOKEN)} "
           "(harus sama dengan baris 'Token /ws' di terminal Electron)", flush=True)
 
 USER_NAME = os.getenv("COMPANION_USER_NAME", "Rover")
@@ -301,7 +310,7 @@ def env_float(name: str, default: float) -> float:
             raise ValueError
         return val
     except ValueError:
-        print(f"[WARN] {name} tidak valid ({raw!r}), pakai fallback {default:g}", flush=True)
+        _log(f"[WARN] {name} tidak valid ({raw!r}), pakai fallback {default:g}", flush=True)
         return default
 
 
@@ -350,7 +359,7 @@ def _load_emotion_speakers() -> dict[str, int]:
         try:
             out[emo] = int(raw)
         except ValueError:
-            print(f"[WARN] {name} tidak valid ({raw!r}), pakai VOICEVOX_SPEAKER={SPEAKER}", flush=True)
+            _log(f"[WARN] {name} tidak valid ({raw!r}), pakai VOICEVOX_SPEAKER={SPEAKER}", flush=True)
     return out
 
 
@@ -360,6 +369,7 @@ EMO_SPEAKER = _load_emotion_speakers()
 # --- Jembatan Hermes (API server Hermes di WSL, kompatibel OpenAI) ---
 HERMES_URL = os.getenv("HERMES_URL", "http://127.0.0.1:8642/v1")
 HERMES_KEY = os.getenv("HERMES_API_KEY", "")
+iris_log.register_secret(HERMES_KEY)
 HERMES_TIMEOUT = env_float("HERMES_TIMEOUT", 900.0)  # detik, batas tunggu satu tugas. Bawaan 15 menit (v9; dulu 120 dan pencarian luas sering timeout). Ubah lewat $env:HERMES_TIMEOUT
 HERMES_HEARTBEAT = 30.0  # detik, jeda pesan "Masih memproses..." selama menunggu Hermes
 HERMES_MAX_CHARS = 3000  # hasil Hermes dipotong segini sebelum diberikan ke Iris
@@ -374,7 +384,7 @@ CONFIRM_ALWAYS = os.getenv("AGENT_CONFIRM_ALWAYS", "0").strip().lower() in ("1",
 
 # v66: gerbang persetujuan asli (event approval.request dari Hermes). Lihat docstring di atas.
 APPROVAL_ENABLED = os.getenv("AGENT_APPROVAL", "1").strip().lower() not in ("0", "false", "off", "no")
-print(f"[INFO] AGENT_CONFIRM_ALWAYS={'1 (dua kartu: v34 lalu Hermes)' if CONFIRM_ALWAYS else '0 (satu kartu: Hermes)'}; AGENT_APPROVAL={'1' if APPROVAL_ENABLED else '0'}", flush=True)   # v72: bukti nilai yang benar-benar dibaca server
+_log(f"[INFO] AGENT_CONFIRM_ALWAYS={'1 (dua kartu: v34 lalu Hermes)' if CONFIRM_ALWAYS else '0 (satu kartu: Hermes)'}; AGENT_APPROVAL={'1' if APPROVAL_ENABLED else '0'}", flush=True)   # v72: bukti nilai yang benar-benar dibaca server
 APPROVAL_TTL = min(env_float("AGENT_APPROVAL_TTL", 120.0), 280.0)   # lebih pendek dari approvals.timeout Hermes (300 dtk) supaya Iris yang menolak lebih dulu
 APPROVAL_CHOICES = ("once", "deny")   # satu-satunya pilihan yang boleh dikirim ke Hermes ("session"/"always" sengaja tidak ada)
 APPROVAL_MAX_PENDING = max(1, int(env_float("AGENT_APPROVAL_MAX_PENDING", 3.0)))   # v103: kartu izin yang boleh menunggu bersamaan
@@ -535,6 +545,15 @@ def _ap_str_const_ok(s: str) -> bool:
     return True
 
 
+_ap_BIG = 10_000_000   # v249c: konstanta di atas ini pada perkalian / pembuat data besar = tidak terbukti ringan
+_ap_ALLOC_CALLS = {"bytes", "bytearray", "range", "repeat", "factorial", "ljust", "rjust", "center", "zfill", "pow", "cycle", "count", "islice", "randbytes", "comb", "perm"}
+
+
+def _ap_call_name(node) -> str:
+    f = node.func
+    return f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
+
+
 def _ap_py_ok(code: str):
     if len(code) > _ap_MAX_CMD:
         return False, "kode terlalu panjang"
@@ -562,6 +581,12 @@ def _ap_py_ok(code: str):
                 return False, "impor nama tidak diizinkan"
         elif isinstance(node, (ast.Global, ast.Nonlocal, ast.AsyncFunctionDef, ast.Await, ast.Yield, ast.YieldFrom)):
             return False, "konstruksi tidak diizinkan"
+        elif isinstance(node, ast.BinOp) and (isinstance(node.op, (ast.Pow, ast.LShift)) or (isinstance(node.op, ast.Mult) and any(
+                isinstance(s, ast.Constant) and isinstance(s.value, (int, float)) and not isinstance(s.value, bool) and abs(s.value) > _ap_BIG for s in (node.left, node.right)))):
+            return False, "pangkat / geser / kali besar bisa menghabiskan memori"   # v249c: 'a'*10**10, 2**10**9, 1 << 10**10 (izin otomatis jalan tanpa kartu)
+        elif isinstance(node, ast.Call) and _ap_call_name(node) in _ap_ALLOC_CALLS and any(
+                isinstance(s, ast.Constant) and isinstance(s.value, (int, float)) and not isinstance(s.value, bool) and abs(s.value) > _ap_BIG for s in list(node.args) + [k.value for k in node.keywords]):
+            return False, "ukuran / jumlah terlalu besar: " + _ap_call_name(node)   # v249c: bytes(10**10), range(10**10), itertools.repeat(x, 10**9), math.factorial(10**6)
         elif isinstance(node, ast.Attribute):
             if node.attr.startswith("_") or node.attr in _ap_BAD_ATTRS:   # v102.1: satu garis bawah juga (mis. sys._getframe)
                 return False, "atribut tidak diizinkan: " + node.attr
@@ -803,7 +828,7 @@ def _ap_classify(cmd: str):
         reasons.append(why)
     return True, ", ".join(reasons)
 # ---- akhir approval_policy ----
-print(f"[INFO] AGENT_APPROVAL_AUTO={'readonly' if APPROVAL_AUTO else '0'}", flush=True)
+_log(f"[INFO] AGENT_APPROVAL_AUTO={'readonly' if APPROVAL_AUTO else '0'}", flush=True)
 DEFAULT_DANGER_WORDS = [
     # Indonesia (awalan me-/meng-/di-/ter- dikenali otomatis; bentuk tak beraturan ditulis sendiri)
     "hapus", "buang", "pindah", "memindah", "timpa", "menimpa", "ganti nama", "ubah nama", "bersihkan", "kosongkan", "mengosongkan",   # meng- + kosong = "mengosongkan" (k luruh), tidak tertangkap awalan otomatis
@@ -845,7 +870,7 @@ DESTRUCTIVE_WORDS = frozenset({
     "format disk", "format drive", "format partisi", "format flashdisk", "format usb",
     "drop table", "drop database", "reset --hard", "git clean", "--force", "push -f", "dd if=", "dd of=",
 })
-print(f"[INFO] AGENT_CONFIRM_DESTRUCTIVE={'1 (kartu v34 untuk kata penghapus walau gerbang Hermes aktif)' if CONFIRM_DESTRUCTIVE else '0'}", flush=True)
+_log(f"[INFO] AGENT_CONFIRM_DESTRUCTIVE={'1 (kartu v34 untuk kata penghapus walau gerbang Hermes aktif)' if CONFIRM_DESTRUCTIVE else '0'}", flush=True)
 
 
 def destructive_hits(hits: list[str]) -> list[str]:
@@ -1433,7 +1458,7 @@ async def _stream_lines_raw(client: httpx.AsyncClient, messages: list[dict], mod
     payload = {"model": model or MODEL, "messages": messages, "stream": True}
 
     buf = ""
-    extra = {"timeout": httpx.Timeout(30.0, read=read_timeout)} if read_timeout else {}   # v32
+    extra = {"timeout": iris_http.timeout("default", read=read_timeout)} if read_timeout else {}   # v32
     async with client.stream(
         "POST", f"{NINEROUTER_URL}/chat/completions", json=payload, headers=headers, **extra
     ) as r:
@@ -1522,14 +1547,15 @@ def extract_moras(query: dict) -> list[dict]:
 
 async def synthesize(client: httpx.AsyncClient, text: str, emotion: str = "neutral") -> tuple[bytes, list[dict]]:
     speaker = EMO_SPEAKER.get(emotion, SPEAKER)   # v28: gaya suara khusus emosi kalau diatur di .env
-    q = await client.post(
-        f"{VOICEVOX_URL}/audio_query", params={"text": text, "speaker": speaker}
+    # v257: VOICEVOX hanya menghitung (idempoten), jadi gangguan sesaat diulang sekali; ReadTimeout tidak diulang (sintesis bisa memang lama)
+    q = await iris_http.request_with_retry(
+        client, "POST", f"{VOICEVOX_URL}/audio_query", params={"text": text, "speaker": speaker}, retries=1, retry_timeouts=False
     )
     q.raise_for_status()
     query = q.json()
     apply_voice_style(query, emotion)   # v28: kecepatan, nada, intonasi menurut emosi
-    s = await client.post(
-        f"{VOICEVOX_URL}/synthesis", params={"speaker": speaker}, json=query
+    s = await iris_http.request_with_retry(
+        client, "POST", f"{VOICEVOX_URL}/synthesis", params={"speaker": speaker}, json=query, retries=1, retry_timeouts=False
     )
     s.raise_for_status()
     return s.content, extract_moras(query)
@@ -1746,14 +1772,14 @@ try:
     import rea_triage as _rt   # v91: berkas rea_triage.py di folder yang sama dengan server.py (atau di rea_triage_split)
 except Exception as _e:        # tanpa modul: /rea tetap jalan seperti v83
     _rt = None
-    print("[WARN] rea_triage.py tidak dimuat (%r); /rea berjalan tanpa triase lokal" % (_e,), flush=True)
+    _log("[WARN] rea_triage.py tidak dimuat (%r); /rea berjalan tanpa triase lokal" % (_e,), flush=True)
 if _rt is not None and hasattr(_rt, "set_default_roots"):
     # v104: pembatas path rea_api (xref / disasm) aktif otomatis di folder sandbox (SANDBOX_MOUNTS), tanpa bergantung pada .env. REA_ROOTS di .env, kalau ada, tetap menang.
     try:
         _rea_roots = _rt.set_default_roots([win for _mnt, win in SANDBOX_MOUNTS])
-        print("[INFO] REA_ROOTS efektif: %s%s" % ("; ".join(_rea_roots) or "(tanpa batas)", " (dari .env)" if os.getenv("REA_ROOTS", "").strip() else " (bawaan server)"), flush=True)
+        _log("[INFO] REA_ROOTS efektif: %s%s" % ("; ".join(_rea_roots) or "(tanpa batas)", " (dari .env)" if os.getenv("REA_ROOTS", "").strip() else " (bawaan server)"), flush=True)
     except Exception as _e:
-        print("[WARN] set_default_roots gagal (%r); rea_api tanpa pembatas bawaan" % (_e,), flush=True)
+        _log("[WARN] set_default_roots gagal (%r); rea_api tanpa pembatas bawaan" % (_e,), flush=True)
 _REA_TASK_RE = re.compile(r"(?m)^(?P<head>(?:/agen[ \t]+)?Analisis file ini dengan skill reverse-engineer-anything:[ \t]*)(?P<path>[A-Za-z]:[\\/][^\r\n]*?)[ \t]*$")
 
 
@@ -1853,7 +1879,7 @@ def _rea_sensitive(p) -> bool:
             if rp == Path(secret).resolve():
                 return True
         except (OSError, RuntimeError) as e:
-            print(f"[{stamp()}] cek berkas rahasia gagal: {type(e).__name__}", flush=True)
+            _log(f"[{stamp()}] cek berkas rahasia gagal: {type(e).__name__}", flush=True)
     return False
 
 
@@ -1963,7 +1989,7 @@ async def rea_stage_task(task: str) -> str:
         dest, note = src, ""
     else:
         dest = await asyncio.to_thread(_rea_stage_copy, src)
-        print("[INFO] /rea: salin %s -> %s" % (src, dest), flush=True)
+        _log("[INFO] /rea: salin %s -> %s" % (src, dest), flush=True)
         note = "\n(Catatan: file asli ada di luar sandbox; yang kamu analisis adalah SALINANNYA di path di atas. Sebut path salinan ini di laporan, bukan path aslinya.)"
         if dest.lower().endswith(".zip") and Path(src).is_dir():
             note += "\n(Sumbernya adalah FOLDER yang dikemas jadi zip. Ekstrak ke subfolder kerja di dalam sandbox, lalu analisis isinya; mulai dari berkas terpenting.)"
@@ -2268,7 +2294,7 @@ def build_hermes_message(task: str, context: str = "", prev_note: str = "") -> s
 HERMES_STREAM_MAX = int(env_float("HERMES_STREAM_MAX_CHARS", 2_000_000.0))   # v103: batas teks stream yang ditampung
 HERMES_STREAM = os.getenv("HERMES_STREAM", "0").strip() == "1"
 if not HERMES_STREAM:
-    print("[WARN] HERMES_STREAM bukan 1: tombol Stop tidak menghentikan agen dan kartu persetujuan tindakan agen tidak akan pernah muncul "
+    _log("[WARN] HERMES_STREAM bukan 1: tombol Stop tidak menghentikan agen dan kartu persetujuan tindakan agen tidak akan pernah muncul "
           "(Hermes menolak sendiri perintah berbahaya tanpa bertanya). Isi HERMES_STREAM=1 di .env.", flush=True)
 
 
@@ -2280,11 +2306,11 @@ async def _hermes_stop(run_id: str, headers: dict) -> None:
     """Suruh Hermes benar-benar menghentikan agen (POST /runs/{id}/stop). Memutus koneksi saja TIDAK cukup (terbukti dengan
     scripts/cek-cancel-hermes.py). Gagal apa pun diabaikan: ini upaya terbaik, tidak boleh mengganggu pembatalan di sisi Iris."""
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(5.0), trust_env=False) as c:
-            r = await c.post(f"{HERMES_URL}/runs/{quote(str(run_id), safe='')}/stop", headers=headers, json={})   # v103
-        print(f"[{stamp()}] stop Hermes {run_id}: HTTP {r.status_code} {r.text[:120]}", flush=True)
+        async with iris_http.new_client("ping") as c:
+            r = await iris_http.request_with_retry(c, "POST", f"{HERMES_URL}/runs/{quote(str(run_id), safe='')}/stop", headers=headers, json={}, retries=1)   # v103; v257: sekali ulang (menghentikan dua kali aman)
+        _log(f"[{stamp()}] stop Hermes {run_id}: HTTP {r.status_code} {r.text[:120]}", flush=True)
     except Exception as e:
-        print(f"[{stamp()}] stop Hermes {run_id} gagal: {e!r}", flush=True)
+        _log(f"[{stamp()}] stop Hermes {run_id} gagal: {e!r}", flush=True)
 
 
 def parse_approval_event(obj) -> dict:
@@ -2342,11 +2368,11 @@ async def _hermes_approve(client: httpx.AsyncClient, run_ids: list, headers: dic
     for rid in run_ids:
         for body in bodies:
             try:
-                r = await client.post(f"{HERMES_URL}/runs/{quote(str(rid), safe='')}/approval", json=body, headers=headers, timeout=httpx.Timeout(10.0))   # v103
+                r = await client.post(f"{HERMES_URL}/runs/{quote(str(rid), safe='')}/approval", json=body, headers=headers, timeout=iris_http.timeout("short"))   # v103; v257: preset bersama, tanpa retry (jawaban izin tidak boleh terkirim ganda)
             except Exception as e:
-                print(f"[{stamp()}] jawaban izin ke Hermes ({rid}) gagal: {e!r}", flush=True)
+                _log(f"[{stamp()}] jawaban izin ke Hermes ({rid}) gagal: {e!r}", flush=True)
                 continue
-            print(f"[{stamp()}] jawaban izin ke Hermes {rid}: {choice} kunci={sorted(body)} -> HTTP {r.status_code} {r.text[:300]}", flush=True)
+            _log(f"[{stamp()}] jawaban izin ke Hermes {rid}: {choice} kunci={sorted(body)} -> HTTP {r.status_code} {r.text[:300]}", flush=True)
             if r.status_code == 200:
                 return True
             if r.status_code == 409:   # tidak ada persetujuan aktif / giliran sudah selesai; id lain tidak akan membantu
@@ -2362,9 +2388,9 @@ async def _handle_approval(client: httpx.AsyncClient, approver, headers: dict, r
     tidak jelas menjadi "deny" supaya Hermes tidak menggantung. Dibatalkan (Stop/putus) = tidak mengirim apa-apa."""
     choice = "deny"
     if not req.get("command"):
-        print(f"[{stamp()}] approval.request tanpa perintah terbaca: ditolak otomatis", flush=True)
+        _log(f"[{stamp()}] approval.request tanpa perintah terbaca: ditolak otomatis", flush=True)
     elif not APPROVAL_ENABLED or approver is None:
-        print(f"[{stamp()}] approval.request ditolak otomatis (AGENT_APPROVAL mati atau tidak ada penjawab)", flush=True)
+        _log(f"[{stamp()}] approval.request ditolak otomatis (AGENT_APPROVAL mati atau tidak ada penjawab)", flush=True)
     else:
         auto_ok = False
         if APPROVAL_AUTO and not req.get("smart_denied") and req.get("can_once", True):
@@ -2374,14 +2400,14 @@ async def _handle_approval(client: httpx.AsyncClient, approver, headers: dict, r
                 auto_ok, auto_why = False, repr(e)
             if auto_ok:
                 choice = "once"
-                print(f"[{stamp()}] izin otomatis (baca-saja: {auto_why}): {req['command'][:120]!r}", flush=True)
+                _log(f"[{stamp()}] izin otomatis (baca-saja: {auto_why}): {req['command'][:120]!r}", flush=True)
         if not auto_ok:
             try:
                 choice = await approver(req)
             except asyncio.CancelledError:
                 raise
             except Exception as e:
-                print(f"[{stamp()}] penjawab izin galat, ditolak: {e!r}", flush=True)
+                _log(f"[{stamp()}] penjawab izin galat, ditolak: {e!r}", flush=True)
     if choice not in APPROVAL_CHOICES or (choice == "once" and not req.get("can_once", True)):
         choice = "deny"
     sent_ok = False
@@ -2396,7 +2422,7 @@ async def _handle_approval(client: httpx.AsyncClient, approver, headers: dict, r
             try:
                 await fin(req, sent_ok)   # v69: kartu baru ditutup SETELAH hasil POST ke Hermes diketahui
             except Exception as e:
-                print(f"[{stamp()}] gagal menutup kartu izin: {e!r}", flush=True)
+                _log(f"[{stamp()}] gagal menutup kartu izin: {e!r}", flush=True)
 
 
 async def _hermes_stream(client: httpx.AsyncClient, headers: dict, payload: dict, approver=None) -> str:
@@ -2410,7 +2436,7 @@ async def _hermes_stream(client: httpx.AsyncClient, headers: dict, payload: dict
     err_note = ""        # pesan galat dari frame error Hermes (kalau ada)
     try:
         async with client.stream("POST", f"{HERMES_URL}/chat/completions", json={**payload, "stream": True},
-                                 headers=headers, timeout=httpx.Timeout(30.0, read=HERMES_TIMEOUT)) as r:
+                                 headers=headers, timeout=iris_http.timeout("default", read=HERMES_TIMEOUT)) as r:
             if r.status_code >= 400:
                 await r.aread()
                 r.raise_for_status()
@@ -2447,7 +2473,7 @@ async def _hermes_stream(client: httpx.AsyncClient, headers: dict, payload: dict
                         env_run_id = env_run_id or req["run_id"]
                         ids = [x for x in dict.fromkeys([run_id, req["run_id"]]) if x]
                         shape = sorted(obj)[:14] if isinstance(obj, dict) else type(obj).__name__
-                        print(f"[{stamp()}] Hermes minta izin (kunci frame: {shape}): {req['command'][:120]!r}", flush=True)
+                        _log(f"[{stamp()}] Hermes minta izin (kunci frame: {shape}): {req['command'][:120]!r}", flush=True)
                         t = asyncio.create_task(_handle_approval(client, approver, headers, ids, req))
                         approval_tasks.add(t)
                         t.add_done_callback(approval_tasks.discard)
@@ -2478,7 +2504,7 @@ async def _hermes_stream(client: httpx.AsyncClient, headers: dict, payload: dict
             await asyncio.gather(*approval_tasks, return_exceptions=True)
     text = "".join(chunks).strip()
     if not text:
-        print(f"[{stamp()}] stream Hermes kosong; event: {kinds}; galat: {err_note!r}", flush=True)
+        _log(f"[{stamp()}] stream Hermes kosong; event: {kinds}; galat: {err_note!r}", flush=True)
         if err_note:
             raise RuntimeError("Hermes melaporkan galat: " + err_note)
     return text
@@ -2505,11 +2531,12 @@ async def ask_hermes(client: httpx.AsyncClient, task: str, context: str = "", pr
         except asyncio.TimeoutError as e:   # batas total; wait_for sudah membatalkan dan menutup koneksi
             raise HermesTimeout(f"tidak ada balasan selama {int(HERMES_TIMEOUT)} detik") from e
     try:
-        r = await client.post(
-            f"{HERMES_URL}/chat/completions",
+        r = await iris_http.request_with_retry(   # v257: tugas punya efek samping, jadi hanya diulang bila koneksi belum terbentuk
+            client, "POST", f"{HERMES_URL}/chat/completions",
             json=payload,
             headers=headers,
-            timeout=httpx.Timeout(30.0, read=HERMES_TIMEOUT),
+            timeout=iris_http.timeout("default", read=HERMES_TIMEOUT),
+            idempotent=False, retries=1,
         )
     except httpx.ReadTimeout as e:
         raise HermesTimeout(f"tidak ada balasan selama {int(HERMES_TIMEOUT)} detik") from e
@@ -2581,7 +2608,7 @@ def hist_save(history: "History") -> None:
                 "note_at": history.note_at or 0.0}
         _write_private(HISTORY_FILE, json.dumps(data, ensure_ascii=False))   # v103 (menggantikan chmod v102 yang terlambat)
     except Exception as e:
-        print(f"[WARN] riwayat gagal disimpan: {e!r}", flush=True)
+        _log(f"[WARN] riwayat gagal disimpan: {e!r}", flush=True)
 
 
 def hist_load(history: "History") -> int:
@@ -2604,7 +2631,7 @@ def hist_load(history: "History") -> int:
     except FileNotFoundError:
         return 0
     except Exception as e:
-        print(f"[WARN] riwayat tidak terbaca ({HISTORY_FILE}): {e!r}", flush=True)
+        _log(f"[WARN] riwayat tidak terbaca ({HISTORY_FILE}): {e!r}", flush=True)
         return 0
 
 
@@ -2612,7 +2639,7 @@ def hist_wipe() -> None:
     try:
         HISTORY_FILE.unlink(missing_ok=True)
     except Exception as e:
-        print(f"[WARN] riwayat gagal dihapus: {e!r}", flush=True)
+        _log(f"[WARN] riwayat gagal dihapus: {e!r}", flush=True)
 
 
 async def safe_send(ws: WebSocket, payload: dict) -> bool:
@@ -2696,7 +2723,7 @@ def save_screen(history, data_url: str) -> None:
         m = re.match(r"^([A-Za-z]):[\\/](.*)$", p)
         history.screen_path = f"/mnt/{m.group(1).lower()}/" + m.group(2).replace("\\", "/") if m else p
     except Exception as e:
-        print(f"[{stamp()}] simpan screenshot gagal: {e!r}", flush=True)
+        _log(f"[{stamp()}] simpan screenshot gagal: {e!r}", flush=True)
 
 
 def trim_history(history: list[dict]) -> None:
@@ -2727,7 +2754,7 @@ async def repair_line(client: httpx.AsyncClient, line: str) -> str | None:
             if LINE_RE.match(out):
                 return out
     except Exception as e:
-        print(f"[{stamp()}] repair_line gagal: {e!r}", flush=True)
+        _log(f"[{stamp()}] repair_line gagal: {e!r}", flush=True)
     return None
 
 
@@ -2751,7 +2778,7 @@ async def process_line(ws: WebSocket, client: httpx.AsyncClient, line: str, thou
     if not m:
         fixed = await repair_line(client, line)
         if fixed:
-            print(f"[{stamp()}] baris diperbaiki: {line[:60]!r}", flush=True)
+            _log(f"[{stamp()}] baris diperbaiki: {line[:60]!r}", flush=True)
             line = fixed
             m = LINE_RE.match(line)
     if not m:
@@ -2775,11 +2802,11 @@ async def process_line(ws: WebSocket, client: httpx.AsyncClient, line: str, thou
         fixed = await repair_line(client, f"[{emotion}] {idn}")
         fm = LINE_RE.match(fixed) if fixed else None
         if fm and jp_speakable(fm.group(2)):
-            print(f"[{stamp()}] bagian Jepang bukan Jepang, diperbaiki: {jp[:40]!r}", flush=True)
+            _log(f"[{stamp()}] bagian Jepang bukan Jepang, diperbaiki: {jp[:40]!r}", flush=True)
             jp = fm.group(2)
             line = f"[{emotion}] {jp} ||| {idn}"
         else:
-            print(f"[{stamp()}] bagian Jepang bukan Jepang, tampil tanpa suara: {jp[:40]!r}", flush=True)
+            _log(f"[{stamp()}] bagian Jepang bukan Jepang, tampil tanpa suara: {jp[:40]!r}", flush=True)
             jp = ""
 
     audio_b64, moras = None, []
@@ -2825,7 +2852,7 @@ async def handle_speak(ws: WebSocket, client: httpx.AsyncClient, jp: str, idn: s
                 SPEAK_CACHE.pop(next(iter(SPEAK_CACHE)))
             SPEAK_CACHE[cache_key] = hit
         except Exception as e:  # VOICEVOX mati: tetap kirim teks supaya bubble muncul
-            print(f"[WARN] speak: VOICEVOX gagal: {e!r}", flush=True)
+            _log(f"[WARN] speak: VOICEVOX gagal: {e!r}", flush=True)
     audio_b64, moras = hit if hit else (None, [])
     if prefetch:
         if audio_b64:
@@ -2863,7 +2890,7 @@ def mem_load() -> list[str]:
     except FileNotFoundError:
         return []
     except Exception as e:
-        print(f"[WARN] memori tidak terbaca ({MEMORY_FILE}): {e!r}", flush=True)
+        _log(f"[WARN] memori tidak terbaca ({MEMORY_FILE}): {e!r}", flush=True)
         return []
 
 
@@ -2872,7 +2899,7 @@ def mem_save(items: list[str]) -> bool:
         _write_private(MEMORY_FILE, json.dumps(items, ensure_ascii=False, indent=1))   # v103
         return True
     except Exception as e:
-        print(f"[WARN] memori gagal disimpan: {e!r}", flush=True)
+        _log(f"[WARN] memori gagal disimpan: {e!r}", flush=True)
         return False
 
 
@@ -2994,9 +3021,9 @@ async def suggest_extract(client: httpx.AsyncClient, conv: str) -> list[str]:
     try:
         await asyncio.wait_for(run(), SUGGEST_TIMEOUT)
     except asyncio.TimeoutError:
-        print(f"[{stamp()}] usulan memori: model tidak selesai dalam {SUGGEST_TIMEOUT:.0f} dtk", flush=True)
+        _log(f"[{stamp()}] usulan memori: model tidak selesai dalam {SUGGEST_TIMEOUT:.0f} dtk", flush=True)
     except Exception as e:
-        print(f"[{stamp()}] usulan memori gagal: {type(e).__name__}: {str(e)[:120]}", flush=True)
+        _log(f"[{stamp()}] usulan memori gagal: {type(e).__name__}: {str(e)[:120]}", flush=True)
         return []
     res = []
     for ln in got:
@@ -3012,7 +3039,7 @@ def suggest_add(cands: list[str]) -> int:
     n = 0
     for i, c in enumerate(cands):
         if len(_MEM_PENDING) >= SUGGEST_PENDING_MAX:
-            print(f"[{stamp()}] usulan memori: daftar penuh ({SUGGEST_PENDING_MAX}), {len(cands) - i} kandidat dibuang", flush=True)
+            _log(f"[{stamp()}] usulan memori: daftar penuh ({SUGGEST_PENDING_MAX}), {len(cands) - i} kandidat dibuang", flush=True)
             break
         c = " ".join(_INVIS_RE.sub("", c).split())[:MEMORY_MAX_LEN]
         if len(c) < 4 or _has_secret(c) or c.lower() in have:
@@ -3025,12 +3052,12 @@ def suggest_add(cands: list[str]) -> int:
 
 async def _suggest_auto_run(msgs: list) -> None:
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, read=60.0), trust_env=False) as c:
+        async with iris_http.new_client("default") as c:
             n = suggest_add(await suggest_extract(c, _suggest_conv(msgs)))
         if n:
-            print(f"[{stamp()}] usulan memori: {n} butir menunggu persetujuan (/usul)", flush=True)
+            _log(f"[{stamp()}] usulan memori: {n} butir menunggu persetujuan (/usul)", flush=True)
     except Exception as e:
-        print(f"[{stamp()}] usulan memori otomatis gagal: {type(e).__name__}: {str(e)[:120]}", flush=True)
+        _log(f"[{stamp()}] usulan memori otomatis gagal: {type(e).__name__}: {str(e)[:120]}", flush=True)
 
 
 def suggest_spawn_auto(history) -> None:
@@ -3194,7 +3221,7 @@ async def handle_lesson_start(ws: WebSocket, client: httpx.AsyncClient, history,
     except asyncio.CancelledError:
         raise
     except Exception as e:
-        print(f"[belajar] galat: {type(e).__name__}: {str(e)[:300]!r}")
+        _log(f"[belajar] galat: {type(e).__name__}: {str(e)[:300]!r}")
         await safe_send(ws, {"type": "error", "message": describe_llm_error(e, MODEL, False)})
     finally:
         await safe_send(ws, {"type": "done", "interrupted": False})
@@ -3230,7 +3257,7 @@ async def handle_game_replies(ws: WebSocket, client: httpx.AsyncClient, replies:
     except asyncio.CancelledError:
         raise
     except Exception as e:
-        print(f"[tekateki] galat: {type(e).__name__}: {str(e)[:300]!r}", flush=True)
+        _log(f"[tekateki] galat: {type(e).__name__}: {str(e)[:300]!r}", flush=True)
     finally:
         await safe_send(ws, {"type": "done", "interrupted": False})
 
@@ -3272,11 +3299,11 @@ if ig is not None:
             pemeriksa=ig.buat_pemeriksa(NINEROUTER_URL, NINEROUTER_KEY, GAME_MODEL) if GAME_AUTOGEN else None,
         )
         for _w in GAME.peringatan:
-            print(f"[tekateki] {_w}", flush=True)
+            _log(f"[tekateki] {_w}", flush=True)
         if not GAME.bank:
-            print("[tekateki] bank kosong: taruh data/tekateki.json di folder server", flush=True)
+            _log("[tekateki] bank kosong: taruh data/tekateki.json di folder server", flush=True)
     except Exception as _e:   # game rusak tidak boleh menjatuhkan server
-        print(f"[tekateki] dimatikan: {type(_e).__name__}: {_e}", flush=True)
+        _log(f"[tekateki] dimatikan: {type(_e).__name__}: {_e}", flush=True)
         GAME = None
 # v79: pemeriksaan kedua oleh model (benar / salah + kalimat wajar). FUNFACT_VERIFY=0 mematikan.
 FUNFACT_VERIFY = os.getenv("FUNFACT_VERIFY", "1").strip().lower() not in ("0", "false", "off", "no", "")
@@ -3319,7 +3346,7 @@ async def verify_funfact(client: httpx.AsyncClient, fact: str, timeout: float) -
     except asyncio.CancelledError:
         raise
     except Exception as e:   # termasuk TimeoutError: verifikasi gagal TIDAK boleh menggagalkan fakta
-        print(f"[funfact] verifikasi dilewati: {type(e).__name__}")
+        _log(f"[funfact] verifikasi dilewati: {type(e).__name__}")
         return None, ""
     return ok, why
 
@@ -3363,12 +3390,12 @@ async def handle_funfact(ws: WebSocket, client: httpx.AsyncClient, topic: str, s
         except asyncio.TimeoutError:
             ket = (f"baris pertama baru datang setelah {first:.1f} dtk tapi bukan format FAKTA" if first is not None
                    else "belum ada satu baris pun dari model")
-            print(f"[funfact] gagal: model '{FUNFACT_MODEL}' tidak selesai dalam {max(5.0, FUNFACT_TIMEOUT - (FUNFACT_VERIFY_RESERVE if FUNFACT_VERIFY else 0.0)):.0f} dtk ({ket}). "
+            _log(f"[funfact] gagal: model '{FUNFACT_MODEL}' tidak selesai dalam {max(5.0, FUNFACT_TIMEOUT - (FUNFACT_VERIFY_RESERVE if FUNFACT_VERIFY else 0.0)):.0f} dtk ({ket}). "
                   f"Coba $env:FUNFACT_MODEL=<model yang lebih cepat> atau naikkan $env:FUNFACT_TIMEOUT (maks. 48).")
             await safe_send(ws, result)
             return
         if not m:
-            print(f"[funfact] gagal: balasan tanpa format 'FAKTA: ... ||| ...' dari '{FUNFACT_MODEL}' ({time.monotonic() - t0:.1f} dtk): {' / '.join(got)[:200]!r}")
+            _log(f"[funfact] gagal: balasan tanpa format 'FAKTA: ... ||| ...' dari '{FUNFACT_MODEL}' ({time.monotonic() - t0:.1f} dtk): {' / '.join(got)[:200]!r}")
         else:
             idn, jp = m.group(1).strip().strip("\"'"), m.group(2).strip()
             if 8 <= len(idn) <= 170 and 4 <= len(jp) <= 120 and JP_CHAR_RE.search(jp):
@@ -3380,17 +3407,17 @@ async def handle_funfact(ws: WebSocket, client: httpx.AsyncClient, topic: str, s
                     if verdict is False:
                         bad = "ditolak pemeriksa: " + (why[:120] or "tanpa alasan")
                 if bad:
-                    print(f"[funfact] ditolak ({bad}): {idn[:150]!r}")
+                    _log(f"[funfact] ditolak ({bad}): {idn[:150]!r}")
                 else:
                     result = {"type": "funfact", "ok": True, "id": idn, "jp": jp}
-                    print(f"[funfact] ok ({time.monotonic() - t0:.1f} dtk, model '{FUNFACT_MODEL}', verifikasi: "
+                    _log(f"[funfact] ok ({time.monotonic() - t0:.1f} dtk, model '{FUNFACT_MODEL}', verifikasi: "
                           f"{'lolos' if verdict else 'dilewati' if verdict is None else 'gagal'})")
             else:
-                print(f"[funfact] gagal: fakta ditolak validasi (id {len(idn)} huruf, jp {len(jp)} huruf, ada kana/kanji: {bool(JP_CHAR_RE.search(jp))}): {m.group(0)[:200]!r}")
+                _log(f"[funfact] gagal: fakta ditolak validasi (id {len(idn)} huruf, jp {len(jp)} huruf, ada kana/kanji: {bool(JP_CHAR_RE.search(jp))}): {m.group(0)[:200]!r}")
     except asyncio.CancelledError:
         raise
     except Exception as e:   # galat 9Router dll.; overlay memakai fakta bawaan
-        print(f"[funfact] gagal: {type(e).__name__}: {e}")
+        _log(f"[funfact] gagal: {type(e).__name__}: {e}")
     await safe_send(ws, result)
 
 
@@ -3448,7 +3475,7 @@ async def _stt_unload_loop() -> None:
                 _stt_model = None
                 import gc
                 gc.collect()
-                print(f"[{stamp()}] model STT dilepas dari RAM (tidak dipakai {STT_UNLOAD_MIN:g} menit)", flush=True)
+                _log(f"[{stamp()}] model STT dilepas dari RAM (tidak dipakai {STT_UNLOAD_MIN:g} menit)", flush=True)
 
 
 def _stt_start_watch() -> None:
@@ -3476,7 +3503,7 @@ def _stt_transcribe(wav: bytes, lang=None) -> str:
     global _stt_model
     if _stt_model is None:
         from faster_whisper import WhisperModel   # impor di sini: tanpa paketnya, server lain tetap jalan
-        print(f"[{stamp()}] memuat model STT '{STT_MODEL_NAME}' ({STT_DEVICE}, {STT_COMPUTE})...", flush=True)
+        _log(f"[{stamp()}] memuat model STT '{STT_MODEL_NAME}' ({STT_DEVICE}, {STT_COMPUTE})...", flush=True)
         _stt_model = WhisperModel(STT_MODEL_NAME, device=STT_DEVICE, compute_type=STT_COMPUTE)
     bahasa, prompt = _stt_pilih_bahasa(lang)
     segments, _info = _stt_model.transcribe(io.BytesIO(wav), language=bahasa, vad_filter=True, beam_size=STT_BEAM,
@@ -3498,7 +3525,7 @@ async def handle_stt(ws: WebSocket, audio_b64, lang=None) -> None:
         _stt_start_watch()
         async with _stt_lock:
             text = await asyncio.to_thread(_stt_transcribe, wav, lang)
-        print(f"[{stamp()}] STT ({lang if lang in STT_LANGS_OK else 'bawaan'}): {text!r}", flush=True)
+        _log(f"[{stamp()}] STT ({lang if lang in STT_LANGS_OK else 'bawaan'}): {text!r}", flush=True)
         await safe_send(ws, {"type": "stt_result", "text": text})
     except ImportError:
         await safe_send(ws, {"type": "error", "message": "Pengenalan suara belum terpasang. Jalankan: pip install faster-whisper, lalu restart server."})
@@ -3627,7 +3654,16 @@ def file_kind(ext: str) -> str:
     return ""
 
 
+def _unc_blocked(p: str) -> bool:
+    """v249c: path UNC (\\\\server\\share, //server/share, \\\\?\\UNC\\...) membuat Windows menghubungi server lain dan mengirim hash NTLM akun pengguna hanya dengan memeriksa
+    apakah berkasnya ada. Ditolak kecuali IRIS_ALLOW_UNC=1 (mis. berkas memang disimpan di NAS)."""
+    s = str(p or "").lstrip()
+    return s[:2] in ("\\\\", "//") and os.getenv("IRIS_ALLOW_UNC", "").strip() != "1"
+
+
 def _resolve_local_path(p: str):
+    if _unc_blocked(p):
+        return None
     cands = [Path(p)]
     m = re.match(r"^([A-Za-z]):[\\/](.*)$", p)
     if m:   # server di WSL, path dari Windows
@@ -3667,7 +3703,7 @@ def _attach_denied(rp: Path) -> bool:
         if rp == HISTORY_FILE.resolve() or rp == MEMORY_FILE.resolve():
             return True
     except (OSError, NameError) as e:
-        print(f"[{stamp()}] cek berkas riwayat/memori gagal: {type(e).__name__}", flush=True)
+        _log(f"[{stamp()}] cek berkas riwayat/memori gagal: {type(e).__name__}", flush=True)
     parts = [x.lower() for x in rp.parts]
     if rp.anchor == "/" and len(parts) > 2 and parts[1] in _ATTACH_DENY_ROOTS:
         return True
@@ -4033,8 +4069,10 @@ def _transcribe_media(f: dict, max_sec: int | None = None) -> tuple[str, str]:
     except ImportError:
         raise ImportError("Transkrip suara butuh faster-whisper. Jalankan: pip install faster-whisper, lalu restart server.")
     if _stt_model is None:
-        print(f"[{stamp()}] memuat model STT '{STT_MODEL_NAME}' ({STT_DEVICE}, {STT_COMPUTE})...", flush=True)
+        _log(f"[{stamp()}] memuat model STT '{STT_MODEL_NAME}' ({STT_DEVICE}, {STT_COMPUTE})...", flush=True)
         _stt_model = WhisperModel(STT_MODEL_NAME, device=STT_DEVICE, compute_type=STT_COMPUTE)
+    if not _media_header_ok(f["path"]):   # v249c: jalur transkrip dulu tidak memeriksa; decode_audio (PyAV / ffmpeg) membuka playlist teks yang menyamar sebagai .mp3 / .mp4
+        raise ValueError("berkas ini bukan audio / video sungguhan (isinya teks / playlist)")
     try:
         audio = decode_audio(str(f["path"]), sampling_rate=16000)
     except Exception as e:
@@ -4080,7 +4118,7 @@ def extract_file_text(f: dict, limit: int) -> tuple[str, str]:
         raise ValueError("file rusak atau bukan format Office yang valid (file lama .doc/.xls/.ppt tidak didukung)")
 
 
-_FF_TEXT_HEADS = (b"#extm3u", b"ffconcat", b"<?xml", b"<mpd", b"[playlist]", b"v=0", b"#extinf", b"file ")
+_FF_TEXT_HEADS = (b"#extm3u", b"#ext-x", b"ffconcat", b"<?xml", b"<mpd", b"<smil", b"[playlist]", b"v=0", b"#extinf", b"file ", b"http:", b"https:", b"ftp:")
 
 
 def _media_header_ok(path) -> bool:
@@ -4088,10 +4126,17 @@ def _media_header_ok(path) -> bool:
     lalu hasilnya terkirim ke model sebagai frame. Tolak berkas yang kepalanya teks-playlist."""
     try:
         with open(path, "rb") as fh:
-            head = fh.read(64).lstrip(b"\xef\xbb\xbf \t\r\n").lower()
+            raw = fh.read(512)
     except OSError:
         return False
-    return not head.startswith(_FF_TEXT_HEADS)
+    head = raw[:64].lstrip(b"\xef\xbb\xbf \t\r\n").lower()
+    if head.startswith(_FF_TEXT_HEADS):
+        return False
+    # v249c: kontainer audio / video sungguhan berawal dari byte biner; berkas yang 512 byte pertamanya teks polos adalah playlist / skrip penyamar
+    # (HLS tanpa "#EXTM3U" di awal, daftar URL, dst.) yang bisa menyuruh ffmpeg membuka berkas lokal atau URL lain.
+    if len(raw) >= 16 and all(c in (9, 10, 13) or 32 <= c < 127 for c in raw):
+        return False
+    return True
 
 
 def _ffmpeg_frames(path, n: int = 6, side: int = 768) -> list[str]:
@@ -4159,7 +4204,7 @@ async def build_file_context(ws: WebSocket, files: list[dict]):
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            print(f"[{stamp()}] baca file gagal ({f['name']}): {e!r}", flush=True)
+            _log(f"[{stamp()}] baca file gagal ({f['name']}): {e!r}", flush=True)
             problems.append(f"{f['name']}: gagal dibaca ({type(e).__name__}).")
             continue
         text = text.strip()
@@ -4342,7 +4387,7 @@ async def handle_cards_extract(ws: WebSocket, client: httpx.AsyncClient, raw_fil
                     t0 = time.monotonic()
                     got, timed_out = await cards_llm(client, src, n)
                     pairs, dropped = parse_cards(got, src, n)
-                    print(f"[kartu] {len(src)} baris dipakai{' (sisanya dilewati)' if truncated else ''}, model '{CARDS_MODEL}' {time.monotonic() - t0:.1f} dtk"
+                    _log(f"[kartu] {len(src)} baris dipakai{' (sisanya dilewati)' if truncated else ''}, model '{CARDS_MODEL}' {time.monotonic() - t0:.1f} dtk"
                           f"{' (WAKTU HABIS)' if timed_out else ''}: {len(got)} baris balasan, {len(pairs)} lolos, {dropped} dibuang", flush=True)
                     res["pairs"], res["lang"] = pairs, cards_lang(src)
                     res["ok"] = bool(pairs)
@@ -4359,7 +4404,7 @@ async def handle_cards_extract(ws: WebSocket, client: httpx.AsyncClient, raw_fil
     except asyncio.CancelledError:
         raise
     except Exception as e:   # noqa: BLE001 - balasan harus selalu terkirim supaya overlay tidak menunggu
-        print(f"[kartu] gagal: {type(e).__name__}: {str(e)[:160]}", flush=True)
+        _log(f"[kartu] gagal: {type(e).__name__}: {str(e)[:160]}", flush=True)
         res.update(ok=False, pairs=[], note="Gagal membuat kartu (" + type(e).__name__ + "). Cek jendela server.")
     await safe_send(ws, res)
 
@@ -4451,7 +4496,7 @@ async def handle_cards_terms(ws: WebSocket, client: httpx.AsyncClient, text_raw,
                 t0 = time.monotonic()
                 got, timed_out = await cards_llm(client, src, n, TERMS_PROMPT, "Kamu pembuat kartu hafalan yang teliti dan jujur. Kamu hanya memakai isi teks yang diberikan dan tidak pernah mengarang.")
                 pairs, dropped = parse_terms(got, src, n)
-                print(f"[kartu-istilah] {len(src)} baris dipakai{' (sisanya dilewati)' if truncated else ''}, model '{CARDS_MODEL}' {time.monotonic() - t0:.1f} dtk"
+                _log(f"[kartu-istilah] {len(src)} baris dipakai{' (sisanya dilewati)' if truncated else ''}, model '{CARDS_MODEL}' {time.monotonic() - t0:.1f} dtk"
                       f"{' (WAKTU HABIS)' if timed_out else ''}: {len(got)} baris balasan, {len(pairs)} lolos, {dropped} dibuang", flush=True)
                 res["pairs"], res["ok"] = pairs, bool(pairs)
                 res["lang"] = "ja" if cards_lang(src) == "ja" else "id"
@@ -4468,7 +4513,7 @@ async def handle_cards_terms(ws: WebSocket, client: httpx.AsyncClient, text_raw,
     except asyncio.CancelledError:
         raise
     except Exception as e:   # noqa: BLE001 - balasan harus selalu terkirim supaya overlay tidak menunggu
-        print(f"[kartu-istilah] gagal: {type(e).__name__}: {str(e)[:160]}", flush=True)
+        _log(f"[kartu-istilah] gagal: {type(e).__name__}: {str(e)[:160]}", flush=True)
         res.update(ok=False, pairs=[], note="Gagal membuat kartu (" + type(e).__name__ + "). Cek jendela server.")
     await safe_send(ws, res)
 
@@ -4585,12 +4630,12 @@ async def handle_user_text(ws: WebSocket, client: httpx.AsyncClient, history: li
                     step = "fail" if sent else llm_next_step(e, attempt, fb_model)
                     if step == "retry":
                         attempt = 1
-                        print(f"[llm] {type(e).__name__} dari {model}: {str(e)[:160]!r}; mencoba sekali lagi")
+                        _log(f"[llm] {type(e).__name__} dari {model}: {str(e)[:160]!r}; mencoba sekali lagi")
                         await asyncio.sleep(1.0)
                         continue
                     if step == "fallback":   # v240: model utama gagal sementara; satu kali pindah ke model cadangan
                         attempt = 2
-                        print(f"[llm] {type(e).__name__} dari {model}: {str(e)[:160]!r}; pindah ke model cadangan {fb_model}")
+                        _log(f"[llm] {type(e).__name__} dari {model}: {str(e)[:160]!r}; pindah ke model cadangan {fb_model}")
                         model = fb_model
                         await asyncio.sleep(0.5)
                         continue
@@ -4606,7 +4651,7 @@ async def handle_user_text(ws: WebSocket, client: httpx.AsyncClient, history: li
             if item is None:
                 break
             if isinstance(item, Exception):
-                print(f"[llm] galat final dari {model}: {type(item).__name__}: {str(item)[:300]!r}")   # rincian teknis hanya di terminal
+                _log(f"[llm] galat final dari {model}: {type(item).__name__}: {str(item)[:300]!r}")   # rincian teknis hanya di terminal
                 if not auto:   # v37c: komentar layar otomatis (/pantau) yang gagal diam saja (cukup di terminal); galat hanya untuk pesan yang kamu kirim sendiri
                     await safe_send(ws, {"type": "error", "message": describe_llm_error(item, model, bool(images))})
                 break
@@ -4693,7 +4738,7 @@ async def handle_translate_image(ws: WebSocket, client: httpx.AsyncClient, data_
     try:
         await _translate_image_body(ws, client, data_url, lang, history, say, fail, complete, t0, quiet)
     except asyncio.CancelledError:
-        print(f"[{stamp()}] terjemah layar dibatalkan pengguna", flush=True)
+        _log(f"[{stamp()}] terjemah layar dibatalkan pengguna", flush=True)
         raise
 
 
@@ -4706,7 +4751,7 @@ async def _translate_image_body(ws, client, data_url, lang, history, say, fail, 
         intro.cancel()
         raise
     except tlimg.TranslateImageError as e:
-        print(f"[{stamp()}] terjemah gambar gagal ({e.code}): {e.message}", flush=True)
+        _log(f"[{stamp()}] terjemah gambar gagal ({e.code}): {e.message}", flush=True)
         await safe_send(ws, fail(e.code, e.message))
         await asyncio.gather(intro, return_exceptions=True)
         if e.code == "no_text":
@@ -4715,12 +4760,12 @@ async def _translate_image_body(ws, client, data_url, lang, history, say, fail, 
             await say("ごめん、翻訳できなかった。", "Maaf, terjemahnya gagal.", "sad", True)
         return
     except Exception as e:   # noqa: BLE001
-        print(f"[{stamp()}] terjemah gambar galat: {e!r}", flush=True)
+        _log(f"[{stamp()}] terjemah gambar galat: {e!r}", flush=True)
         await safe_send(ws, fail("error", f"Terjemah gambar gagal: {e}"))
         await asyncio.gather(intro, return_exceptions=True)
         await say("ごめん、翻訳できなかった。", "Maaf, terjemahnya gagal.", "sad", True)
         return
-    print(f"[{stamp()}] terjemah gambar selesai: {res.translated}/{res.blocks} blok, OCR {res.ocr}, {time.time() - t0:.1f} dtk", flush=True)
+    _log(f"[{stamp()}] terjemah gambar selesai: {res.translated}/{res.blocks} blok, OCR {res.ocr}, {time.time() - t0:.1f} dtk", flush=True)
     if history is not None and res.text:
         # v77: ingat ISI terjemahan supaya pertanyaan lanjutan ("isi terjemahan itu apa?") dijawab dari teks nyata, bukan karangan
         # Teks layar = DATA tak tepercaya: dibungkus lewat as_context() (pembatas + catatan anti-injeksi), bukan ditempel mentah.
@@ -4770,6 +4815,8 @@ def _natural_key(name: str):
 
 def _resolve_local_any(p: str):
     """Seperti _resolve_local_path, tetapi menerima juga FOLDER. Mengembalikan Path atau None."""
+    if _unc_blocked(p):
+        return None
     cands = [Path(p)]
     m = re.match(r"^([A-Za-z]):[\\/](.*)$", p)
     if m:   # server di WSL, path dari Windows
@@ -4913,7 +4960,7 @@ async def handle_make_doc(ws: WebSocket, client: httpx.AsyncClient, msg: dict) -
             res = await asyncio.to_thread(idocs.convert, pdfs, str(msg.get("to") or "")[:10])
             skipped = [f"{a}: {b}" for a, b in (res.skipped + notes)][:8]
             default = idocs.safe_name(os.path.splitext(pdfs[0][0])[0], "Konversi") if len(pdfs) == 1 else "Konversi" + time.strftime("_%Y-%m-%d_%H-%M")
-            print(f"[{stamp()}] make_doc konversi -> {res.ext}: {len(res.data) // 1024} KB, {time.time() - t0:.1f} dtk, dilewati {len(skipped)}", flush=True)
+            _log(f"[{stamp()}] make_doc konversi -> {res.ext}: {len(res.data) // 1024} KB, {time.time() - t0:.1f} dtk, dilewati {len(skipped)}", flush=True)
             await safe_send(ws, {"type": "make_doc_result", "ok": True, "fmt": fmt, "ext": res.ext, "pages": res.pages, "size": len(res.data),
                                  "name": idocs.safe_name(msg.get("name"), default), "skipped": skipped, "appended": False,
                                  "info": [str(t)[:200] for t in res.info][:4], "b64": base64.b64encode(res.data).decode("ascii")})
@@ -4934,7 +4981,7 @@ async def handle_make_doc(ws: WebSocket, client: httpx.AsyncClient, msg: dict) -
             base_name = idocs.safe_name(pdfs[0][0], "dokumen")
             default_tool = {"pisah": f"{base_name}_halaman", "rotasi": f"{base_name}_putar", "kompres": f"{base_name}_kecil", "pdf2img": f"{base_name}_gambar"}[fmt]
             skipped = [str(x)[:120] for x in res.skipped][:8]   # pdf2img: "halaman N: tidak ada gambar tertanam"
-            print(f"[{stamp()}] make_doc {fmt}: {res.pages} halaman/gambar, {len(res.data) // 1024} KB, {time.time() - t0:.1f} dtk", flush=True)
+            _log(f"[{stamp()}] make_doc {fmt}: {res.pages} halaman/gambar, {len(res.data) // 1024} KB, {time.time() - t0:.1f} dtk", flush=True)
             await safe_send(ws, {"type": "make_doc_result", "ok": True, "fmt": fmt, "ext": res.ext, "pages": res.pages, "size": len(res.data),
                                  "name": idocs.safe_name(msg.get("name"), default_tool), "skipped": skipped, "appended": False,
                                  "info": [str(t)[:200] for t in res.info][:4], "straight": {},
@@ -4954,7 +5001,7 @@ async def handle_make_doc(ws: WebSocket, client: httpx.AsyncClient, msg: dict) -
             res = await asyncio.to_thread(idocs.img_convert, fmt, imgs, lvl if lvl in idocs.IMG_LEVELS else "sedang", _num("side"), _num("quality"), _num("pct"), to if to in idocs.IMG_TARGETS else "")
             skipped = [f"{a}: {b}" for a, b in (res.skipped + notes)][:8]
             default_img = ("Gambar-kecil" if fmt == "kecilkan" else "Gambar-" + (to or "ubah")) + time.strftime("_%Y-%m-%d_%H-%M")
-            print(f"[{stamp()}] make_doc {fmt}: {res.pages} gambar, {len(res.data) // 1024} KB, {time.time() - t0:.1f} dtk, dilewati {len(skipped)}", flush=True)
+            _log(f"[{stamp()}] make_doc {fmt}: {res.pages} gambar, {len(res.data) // 1024} KB, {time.time() - t0:.1f} dtk, dilewati {len(skipped)}", flush=True)
             await safe_send(ws, {"type": "make_doc_result", "ok": True, "fmt": fmt, "ext": res.ext, "pages": res.pages, "size": len(res.data),
                                  "name": idocs.safe_name(msg.get("name"), default_img), "skipped": skipped, "appended": False,
                                  "info": [str(t)[:200] for t in res.info][:4], "straight": {},
@@ -4967,14 +5014,14 @@ async def handle_make_doc(ws: WebSocket, client: httpx.AsyncClient, msg: dict) -
             raise idocs.DocError("few", "Gabung PDF butuh minimal 2 berkas PDF yang terbaca." + (f" {notes[0][0]}: {notes[0][1]}." if notes else ""))
         res = await asyncio.to_thread(idocs.build, fmt, imgs, mode, size, title, base, pdfs, straighten, corners, searchable, ocr_lang)
     except idocs.DocError as e:
-        print(f"[{stamp()}] make_doc gagal ({e.code}): {e.message}", flush=True)
+        _log(f"[{stamp()}] make_doc gagal ({e.code}): {e.message}", flush=True)
         await safe_send(ws, fail(e.code, e.message))
         await say("ごめん、作れなかった。", "Maaf, dokumennya gagal dibuat.", "sad", True)
         return
     except asyncio.CancelledError:
         raise
     except Exception as e:   # noqa: BLE001
-        print(f"[{stamp()}] make_doc galat: {e!r}", flush=True)
+        _log(f"[{stamp()}] make_doc galat: {e!r}", flush=True)
         await safe_send(ws, fail("error", f"Gagal membuat dokumen: {type(e).__name__}"))
         await say("ごめん、作れなかった。", "Maaf, dokumennya gagal dibuat.", "sad", True)
         return
@@ -4982,7 +5029,7 @@ async def handle_make_doc(ws: WebSocket, client: httpx.AsyncClient, msg: dict) -
     default = {"pdf": "Foto-ke-PDF", "docx": "Foto-ke-Word", "gabung": "PDF-gabungan"}[fmt] + time.strftime("_%Y-%m-%d_%H-%M")
     if fmt == "docx" and base is not None:
         default = "Dokumen-Iris" + time.strftime("_%Y-%m-%d_%H-%M")   # salinan baru; berkas asli tidak disentuh
-    print(f"[{stamp()}] make_doc {fmt}: {res.pages} halaman, {len(res.data) // 1024} KB, {time.time() - t0:.1f} dtk, dilewati {len(skipped)}"
+    _log(f"[{stamp()}] make_doc {fmt}: {res.pages} halaman, {len(res.data) // 1024} KB, {time.time() - t0:.1f} dtk, dilewati {len(skipped)}"
           + (f", pelurusan {res.straight}" if res.straight else ""), flush=True)
     await safe_send(ws, {"type": "make_doc_result", "ok": True, "fmt": fmt, "ext": res.ext, "pages": res.pages, "size": len(res.data),
                          "name": idocs.safe_name(msg.get("name"), default), "skipped": skipped, "appended": base is not None,
@@ -5067,14 +5114,14 @@ async def handle_ocr(ws: WebSocket, client: httpx.AsyncClient, msg: dict, histor
         else:
             text = "\n\n".join((f"=== {lb} ===\n" + r.text) if multi else r.text for lb, r in results)
     except idocs.DocError as e:
-        print(f"[{stamp()}] ocr gagal ({e.code}): {e.message}", flush=True)
+        _log(f"[{stamp()}] ocr gagal ({e.code}): {e.message}", flush=True)
         await safe_send(ws, fail(e.code, e.message))
         if intro is not None:
             await asyncio.gather(intro, return_exceptions=True)
         await say("ごめん、読み取れなかった。", "Maaf, teksnya tidak bisa dibaca.", "sad", True)
         return
     except tlimg.TranslateImageError as e:
-        print(f"[{stamp()}] ocr gagal ({e.code}): {e.message}", flush=True)
+        _log(f"[{stamp()}] ocr gagal ({e.code}): {e.message}", flush=True)
         await safe_send(ws, fail(e.code, e.message))
         if intro is not None:
             await asyncio.gather(intro, return_exceptions=True)
@@ -5086,17 +5133,17 @@ async def handle_ocr(ws: WebSocket, client: httpx.AsyncClient, msg: dict, histor
     except asyncio.CancelledError:
         if intro is not None:
             intro.cancel()
-        print(f"[{stamp()}] ocr dibatalkan pengguna", flush=True)
+        _log(f"[{stamp()}] ocr dibatalkan pengguna", flush=True)
         raise
     except Exception as e:   # noqa: BLE001
-        print(f"[{stamp()}] ocr galat: {e!r}", flush=True)
+        _log(f"[{stamp()}] ocr galat: {e!r}", flush=True)
         await safe_send(ws, fail("error", f"Gagal membaca teks: {type(e).__name__}"))
         if intro is not None:
             await asyncio.gather(intro, return_exceptions=True)
         await say("ごめん、読み取れなかった。", "Maaf, teksnya tidak bisa dibaca.", "sad", True)
         return
     skipped = skipped[:8]
-    print(f"[{stamp()}] ocr {out}: {len(results)} gambar, {total_chars} karakter, {engine}/{used_lang}, {time.time() - t0:.1f} dtk, catatan {len(skipped)}", flush=True)
+    _log(f"[{stamp()}] ocr {out}: {len(results)} gambar, {total_chars} karakter, {engine}/{used_lang}, {time.time() - t0:.1f} dtk, catatan {len(skipped)}", flush=True)
     if history is not None:
         history.screen = _ocr_context("\n\n".join(r.text for _, r in results))
     if out == "word":
@@ -5252,7 +5299,7 @@ async def handle_notulen(ws: WebSocket, client: httpx.AsyncClient, msg: dict, hi
                 except asyncio.CancelledError:
                     raise
                 except Exception as e:   # noqa: BLE001
-                    print(f"[{stamp()}] notulen: penggabungan gagal ({e!r}), pakai gabungan sederhana", flush=True)
+                    _log(f"[{stamp()}] notulen: penggabungan gagal ({e!r}), pakai gabungan sederhana", flush=True)
             if raw is None:
                 raw = _notulen_merge_plain(partial)
         peserta = [str(x) for x in msg.get("peserta")][:30] if isinstance(msg.get("peserta"), list) else []
@@ -5261,14 +5308,14 @@ async def handle_notulen(ws: WebSocket, client: httpx.AsyncClient, msg: dict, hi
         source = ", ".join(nm for nm, _ in parts)[:200]
         res = await asyncio.to_thread(idocs.build_minutes, raw, title, date, source, peserta, transcript if msg.get("transcript") else "")
     except idocs.DocError as e:
-        print(f"[{stamp()}] notulen gagal ({e.code}): {e.message}", flush=True)
+        _log(f"[{stamp()}] notulen gagal ({e.code}): {e.message}", flush=True)
         await safe_send(ws, fail(e.code, e.message))
         if intro is not None:
             await asyncio.gather(intro, return_exceptions=True)
         await say("ごめん、作れなかった。", "Maaf, notulennya belum bisa dibuat.", "sad", True)
         return
     except (ValueError, ImportError) as e:   # dari pembaca media / faster-whisper: pesannya aman ditampilkan
-        print(f"[{stamp()}] notulen gagal: {e}", flush=True)
+        _log(f"[{stamp()}] notulen gagal: {e}", flush=True)
         await safe_send(ws, fail("error", str(e)[:300] or "Rekaman tidak bisa dibaca."))
         if intro is not None:
             await asyncio.gather(intro, return_exceptions=True)
@@ -5277,10 +5324,10 @@ async def handle_notulen(ws: WebSocket, client: httpx.AsyncClient, msg: dict, hi
     except asyncio.CancelledError:
         if intro is not None:
             intro.cancel()
-        print(f"[{stamp()}] notulen dibatalkan pengguna", flush=True)
+        _log(f"[{stamp()}] notulen dibatalkan pengguna", flush=True)
         raise
     except Exception as e:   # noqa: BLE001
-        print(f"[{stamp()}] notulen galat: {e!r}", flush=True)
+        _log(f"[{stamp()}] notulen galat: {e!r}", flush=True)
         await safe_send(ws, fail("error", f"Gagal menyusun notulen: {type(e).__name__}. Cek apakah 9Router berjalan."))
         if intro is not None:
             await asyncio.gather(intro, return_exceptions=True)
@@ -5288,7 +5335,7 @@ async def handle_notulen(ws: WebSocket, client: httpx.AsyncClient, msg: dict, hi
         return
     m = res.minutes
     skipped = skipped[:8]
-    print(f"[{stamp()}] notulen: {len(parts)} sumber, {len(transcript)} karakter transkrip, {len(m['keputusan'])} keputusan, {len(m['tugas'])} tugas, {time.time() - t0:.1f} dtk", flush=True)
+    _log(f"[{stamp()}] notulen: {len(parts)} sumber, {len(transcript)} karakter transkrip, {len(m['keputusan'])} keputusan, {len(m['tugas'])} tugas, {time.time() - t0:.1f} dtk", flush=True)
     if history is not None:
         history.screen = _notulen_context(m)
     default = "Notulen" + time.strftime("_%Y-%m-%d_%H-%M")
@@ -5354,14 +5401,16 @@ def _transcribe_segments(f: dict, max_sec: int, lang=None, akurat: bool = False,
         raise ImportError("Transkrip suara butuh faster-whisper. Jalankan: pip install faster-whisper, lalu restart server.")
     if akurat:
         if _stt_big is None:
-            print(f"[{stamp()}] memuat model STT akurat '{TRANSKRIP_AKURAT_MODEL}' ({STT_DEVICE}, {STT_COMPUTE})... (unduhan pertama bisa besar)", flush=True)
+            _log(f"[{stamp()}] memuat model STT akurat '{TRANSKRIP_AKURAT_MODEL}' ({STT_DEVICE}, {STT_COMPUTE})... (unduhan pertama bisa besar)", flush=True)
             _stt_big = WhisperModel(TRANSKRIP_AKURAT_MODEL, device=STT_DEVICE, compute_type=STT_COMPUTE)
         model = _stt_big
     else:
         if _stt_model is None:
-            print(f"[{stamp()}] memuat model STT '{STT_MODEL_NAME}' ({STT_DEVICE}, {STT_COMPUTE})...", flush=True)
+            _log(f"[{stamp()}] memuat model STT '{STT_MODEL_NAME}' ({STT_DEVICE}, {STT_COMPUTE})...", flush=True)
             _stt_model = WhisperModel(STT_MODEL_NAME, device=STT_DEVICE, compute_type=STT_COMPUTE)
         model = _stt_model
+    if not _media_header_ok(f["path"]):   # v249c: jalur transkrip dulu tidak memeriksa; decode_audio (PyAV / ffmpeg) membuka playlist teks yang menyamar sebagai .mp3 / .mp4
+        raise ValueError("berkas ini bukan audio / video sungguhan (isinya teks / playlist)")
     try:
         audio = decode_audio(str(f["path"]), sampling_rate=16000)
     except Exception as e:
@@ -5475,7 +5524,7 @@ async def handle_transkrip(ws: WebSocket, client: httpx.AsyncClient, msg: dict, 
                     res = await asyncio.to_thread(idocs.build_text_docx, [(None, plain)], re.sub(r"\.[^.]+$", "", f["name"])[:120])
                     it["docx"] = base64.b64encode(res.data).decode("ascii")
                 except Exception as e:   # noqa: BLE001
-                    print(f"[{stamp()}] transkrip: Word gagal dibuat ({e!r})", flush=True)
+                    _log(f"[{stamp()}] transkrip: Word gagal dibuat ({e!r})", flush=True)
             results.append(it)
         if not results:
             await safe_send(ws, fail("no_speech", "Tidak ada ucapan yang terdeteksi. Cek volumenya, atau pakai rekaman yang suaranya lebih jelas."))
@@ -5489,18 +5538,18 @@ async def handle_transkrip(ws: WebSocket, client: httpx.AsyncClient, msg: dict, 
                 except asyncio.CancelledError:
                     raise
                 except Exception as e:   # noqa: BLE001
-                    print(f"[{stamp()}] transkrip: ringkasan gagal ({e!r})", flush=True)
+                    _log(f"[{stamp()}] transkrip: ringkasan gagal ({e!r})", flush=True)
                     skipped.append(f"{it['name']}: ringkasan gagal (cek apakah 9Router berjalan), transkrip tetap tersedia")
     except (ValueError, ImportError) as e:
-        print(f"[{stamp()}] transkrip gagal: {e}", flush=True)
+        _log(f"[{stamp()}] transkrip gagal: {e}", flush=True)
         await safe_send(ws, fail("error", str(e)[:300] or "Rekaman tidak bisa dibaca."))
         await say("ごめん、できなかった。", "Maaf, transkripnya belum bisa dibuat.", "sad", True)
         return
     except asyncio.CancelledError:
-        print(f"[{stamp()}] transkrip dibatalkan pengguna", flush=True)
+        _log(f"[{stamp()}] transkrip dibatalkan pengguna", flush=True)
         raise
     except Exception as e:   # noqa: BLE001
-        print(f"[{stamp()}] transkrip galat: {e!r}", flush=True)
+        _log(f"[{stamp()}] transkrip galat: {e!r}", flush=True)
         await safe_send(ws, fail("error", f"Gagal mentranskrip: {type(e).__name__}"))
         await say("ごめん、できなかった。", "Maaf, transkripnya belum bisa dibuat.", "sad", True)
         return
@@ -5512,7 +5561,7 @@ async def handle_transkrip(ws: WebSocket, client: httpx.AsyncClient, msg: dict, 
             gc.collect()
     if history is not None:
         history.screen = _transkrip_context(results)
-    print(f"[{stamp()}] transkrip: {len(results)} berkas, {sum(len(r['text']) for r in results)} karakter, {time.time() - t0:.1f} dtk", flush=True)
+    _log(f"[{stamp()}] transkrip: {len(results)} berkas, {sum(len(r['text']) for r in results)} karakter, {time.time() - t0:.1f} dtk", flush=True)
     await safe_send(ws, {"type": "transkrip_result", "ok": True, "items": results, "skipped": skipped[:8],
                          "name": idocs.safe_name(msg.get("name"), "") if idocs is not None and msg.get("name") else ""})
     await say("できたよ！", f"Transkrip sudah jadi, {sum(r['kata'] for r in results)} kata. Kamu bisa tanya isinya ke Iris.", "happy")
@@ -5534,10 +5583,10 @@ async def handle_surat(ws: WebSocket, msg: dict) -> None:
         await safe_send(ws, fail(e.code, e.message))
         return
     except Exception as e:   # noqa: BLE001
-        print(f"[{stamp()}] surat galat: {e!r}", flush=True)
+        _log(f"[{stamp()}] surat galat: {e!r}", flush=True)
         await safe_send(ws, fail("error", f"Gagal membuat surat: {type(e).__name__}."))
         return
-    print(f"[{stamp()}] surat {msg.get('jenis')}: {len(res.data) // 1024} KB", flush=True)
+    _log(f"[{stamp()}] surat {msg.get('jenis')}: {len(res.data) // 1024} KB", flush=True)
     await safe_send(ws, {"type": "make_doc_result", "ok": True, "fmt": "surat", "ext": res.ext, "pages": 1, "size": len(res.data),
                          "name": idocs.safe_name(msg.get("name"), "Surat_" + str(msg.get("jenis") or "")[:20] + time.strftime("_%Y-%m-%d_%H-%M")),
                          "skipped": [], "appended": False, "preview": (res.letter.get("perihal") or "")[:120],
@@ -5561,7 +5610,7 @@ def _find_default_roots() -> list:
         if wu.is_dir():
             bases += [d for d in wu.iterdir() if d.is_dir() and d.name.lower() not in ("public", "default", "default user", "all users", "defaultuser0")]
     except OSError as e:
-        print(f"[{stamp()}] baca daftar pengguna Windows gagal: {type(e).__name__}", flush=True)
+        _log(f"[{stamp()}] baca daftar pengguna Windows gagal: {type(e).__name__}", flush=True)
     roots = [b / x for b in bases for x in subs]
     for r in re.split(r"[;:](?![\\/])", os.getenv("IRIS_FIND_ROOTS", "")):
         if r.strip():
@@ -5670,7 +5719,7 @@ async def handle_find_files(ws: WebSocket, msg: dict) -> None:
             return
     t0 = time.time()
     res = await asyncio.to_thread(_find_files, terms, exts, roots, limit, msg.get("sort") == "nama")
-    print(f"[{stamp()}] berkas: {len(res['files'])}/{res['total']} cocok, {res['scanned']} entri diperiksa, {time.time() - t0:.1f} dtk{' (terpotong)' if res['truncated'] else ''}", flush=True)
+    _log(f"[{stamp()}] berkas: {len(res['files'])}/{res['total']} cocok, {res['scanned']} entri diperiksa, {time.time() - t0:.1f} dtk{' (terpotong)' if res['truncated'] else ''}", flush=True)
     await safe_send(ws, {"type": "find_files_result", "ok": True, "query": query, "exts": sorted(exts), "roots": [r.name or str(r) for r in roots][:8],
                          "scope": "folder" if len(roots) == 1 and isinstance(folder, str) and folder.strip() else "umum", **res})
 
@@ -5717,7 +5766,7 @@ async def handle_agent_task(ws: WebSocket, client: httpx.AsyncClient, history: l
         # v19: topik terakhir (kalau masih segar) untuk menandai pertanyaan lanjutan; diambil SEBELUM catatan ditimpa hasil baru
         prev_note = history.note if (history.note and time.time() - history.note_at < FOLLOWUP_WINDOW) else ""
         follow = looks_like_followup(task, prev_note)
-        print(f"[{stamp()}] Hermes mulai: {task}" + (" (lanjutan dari tugas sebelumnya)" if follow else ""), flush=True)
+        _log(f"[{stamp()}] Hermes mulai: {task}" + (" (lanjutan dari tugas sebelumnya)" if follow else ""), flush=True)
         phase, maybe_running = "hermes", True
         hb = asyncio.create_task(heartbeat(ws, t0))
         try:
@@ -5739,7 +5788,7 @@ async def handle_agent_task(ws: WebSocket, client: httpx.AsyncClient, history: l
                 if not any(_under(tp, win) for _mnt, win in SANDBOX_MOUNTS):
                     tp_orig = tp
                     tp = await asyncio.to_thread(_rea_stage_copy, tp)
-                    print("[INFO] /rea %s: salin %s -> %s" % (tact, tp_orig, tp), flush=True)
+                    _log("[INFO] /rea %s: salin %s -> %s" % (tact, tp_orig, tp), flush=True)
                 treq = _rea_tool_request(tact, tp, tm.group("arg"), max(1000, card_max - 600))
                 if treq is None:
                     raise SandboxPathError("argumen /rea %s tidak valid" % tact)
@@ -5784,7 +5833,7 @@ async def handle_agent_task(ws: WebSocket, client: httpx.AsyncClient, history: l
                     if is_rea and tri:
                         result = tri + "\n\n===== ANALISIS AGEN (Hermes) =====\n" + result   # v91: fakta terukur di atas, tafsiran agen di bawah
             t_hermes = time.perf_counter() - t0
-            print(f"[{stamp()}] Hermes selesai dalam {t_hermes:.1f} detik", flush=True)
+            _log(f"[{stamp()}] Hermes selesai dalam {t_hermes:.1f} detik", flush=True)
             maybe_running = False
             if not result:
                 raise RuntimeError("Hermes mengirim hasil kosong")
@@ -5798,7 +5847,7 @@ async def handle_agent_task(ws: WebSocket, client: httpx.AsyncClient, history: l
                     foot = "\n\n[Laporan lengkap: %s]" % rp
                     card_text = result[:max(0, card_max - len(foot))] + (("\n[...dipotong...]" if len(result) > card_max - len(foot) else "") + foot)
                 except OSError as e:
-                    print("[WARN] laporan /rea gagal disimpan: %r" % (e,), flush=True)
+                    _log("[WARN] laporan /rea gagal disimpan: %r" % (e,), flush=True)
             if is_rea:
                 # v94: catatan ini ditempel ke system prompt Iris; string dari sampel tidak boleh ikut. Hanya baris kepala hasil hitungan (hash, jenis, skor).
                 hdr_: list[str] = []
@@ -5825,7 +5874,7 @@ async def handle_agent_task(ws: WebSocket, client: httpx.AsyncClient, history: l
             raise
         except Exception as e:
             reason = describe_hermes_error(e)
-            print(f"[{stamp()}] Hermes gagal setelah {time.perf_counter() - t0:.1f} detik: {reason}", flush=True)
+            _log(f"[{stamp()}] Hermes gagal setelah {time.perf_counter() - t0:.1f} detik: {reason}", flush=True)
             if isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout, httpx.HTTPStatusError, SandboxPathError)):
                 maybe_running = False   # Hermes tidak terjangkau / menolak: tidak ada tugas yang jalan
             if isinstance(e, HermesTimeout):
@@ -5859,7 +5908,7 @@ async def handle_agent_task(ws: WebSocket, client: httpx.AsyncClient, history: l
         await stop_task(hb)
         total = time.perf_counter() - t0
         if t_hermes:
-            print(f"[{stamp()}] Tugas '{final[0]}': total {total:.1f} detik "
+            _log(f"[{stamp()}] Tugas '{final[0]}': total {total:.1f} detik "
                   f"(Hermes {t_hermes:.1f}, Iris + suara {total - t_hermes:.1f})", flush=True)
         await safe_send(ws, status_msg(False, final[0], final[1], total))
 
@@ -5884,12 +5933,12 @@ class ApprovalHub:
     async def __call__(self, req: dict) -> str:
         if len(req["command"]) > APPROVAL_CMD_MAX:
             # v102: kartu tidak boleh menampilkan perintah yang terpotong, karena ekornya bisa berbahaya. Fail-closed.
-            print(f"[{stamp()}] kartu izin ditolak otomatis: perintah {len(req['command'])} karakter > AGENT_APPROVAL_CMD_MAX={APPROVAL_CMD_MAX}", flush=True)
+            _log(f"[{stamp()}] kartu izin ditolak otomatis: perintah {len(req['command'])} karakter > AGENT_APPROVAL_CMD_MAX={APPROVAL_CMD_MAX}", flush=True)
             await safe_send(self.ws, {"type": "error", "message": "Izin ditolak otomatis: perintah agen terlalu panjang untuk diperiksa dengan aman."})
             return "deny"
         if len(self.pending) >= APPROVAL_MAX_PENDING:
             # v103: agen yang berputar tidak boleh membanjiri overlay dengan kartu (kelelahan klik = persetujuan asal-asalan). Fail-closed.
-            print(f"[{stamp()}] kartu izin ditolak otomatis: sudah ada {len(self.pending)} kartu menunggu (AGENT_APPROVAL_MAX_PENDING={APPROVAL_MAX_PENDING})", flush=True)
+            _log(f"[{stamp()}] kartu izin ditolak otomatis: sudah ada {len(self.pending)} kartu menunggu (AGENT_APPROVAL_MAX_PENDING={APPROVAL_MAX_PENDING})", flush=True)
             await safe_send(self.ws, {"type": "error", "message": "Izin ditolak otomatis: terlalu banyak permintaan izin yang belum dijawab."})
             return "deny"
         cid = "ap-" + secrets.token_hex(4)   # id kartu dibuat di sini; id/request_id Hermes tidak pernah sampai ke overlay
@@ -5906,7 +5955,7 @@ class ApprovalHub:
             if not sent:
                 state = "failed"
                 return "deny"
-            print(f"[{stamp()}] kartu izin {cid} dikirim ke overlay, menunggu keputusan", flush=True)
+            _log(f"[{stamp()}] kartu izin {cid} dikirim ke overlay, menunggu keputusan", flush=True)
             try:
                 choice = await asyncio.wait_for(fut, APPROVAL_TTL)
                 state = "approved" if choice == "once" else "denied"
@@ -5914,7 +5963,7 @@ class ApprovalHub:
                     self.denied_n += 1
             except asyncio.TimeoutError:
                 choice, state = "deny", "expired"
-                print(f"[{stamp()}] kartu izin {cid} kedaluwarsa, ditolak otomatis", flush=True)
+                _log(f"[{stamp()}] kartu izin {cid} kedaluwarsa, ditolak otomatis", flush=True)
             return choice
         except asyncio.CancelledError:
             state = "cancelled"
@@ -5994,7 +6043,7 @@ class WsSession:
             except asyncio.CancelledError:
                 pass
             except Exception as e:   # balasan yang dibatalkan ternyata sudah gagal: jangan diam
-                print(f"[{stamp()}] balasan sebelumnya gagal: {type(e).__name__}: {str(e)[:160]}", flush=True)
+                _log(f"[{stamp()}] balasan sebelumnya gagal: {type(e).__name__}: {str(e)[:160]}", flush=True)
         self.current = None
 
     async def push_health(self) -> None:   # v39
@@ -6011,7 +6060,7 @@ class WsSession:
             except Exception as e:
                 if not gagal:
                     gagal = True
-                    print(f"[health] push_health gagal: {type(e).__name__}: {str(e)[:120]}", flush=True)
+                    _log(f"[health] push_health gagal: {type(e).__name__}: {str(e)[:120]}", flush=True)
             await asyncio.sleep(HEALTH_PUSH_SEC)
 
     async def on_user_auto(self, msg: dict) -> None:
@@ -6031,7 +6080,7 @@ class WsSession:
         await self.drop_pending("replaced")   # v34: pesan baru berarti pengguna sudah beralih; kartu konfirmasi lama ditutup
         _t = msg.get("text")
         text = _INVIS_RE.sub("", _t if isinstance(_t, str) else "").strip()   # v103: bukan string tidak mematikan koneksi; karakter tak terlihat dibuang
-        print(f"[{stamp()}] pesan masuk: {text[:60]!r}", flush=True)   # v37: diagnosa, tampil di terminal tiap pesan yang sampai ke server
+        _log(f"[{stamp()}] pesan masuk: {text[:60]!r}", flush=True)   # v37: diagnosa, tampil di terminal tiap pesan yang sampai ke server
         raw_images = msg.get("images")
         images = clean_images(raw_images)
         files, file_problems = clean_files(msg.get("files"))   # v105
@@ -6100,7 +6149,7 @@ class WsSession:
                         return
                     cid = secrets.token_hex(4)
                     self.pending = {"id": cid, "task": agent_task, "at": time.time()}
-                    print(f"[{stamp()}] /agen ditahan, menunggu konfirmasi (pemicu: {', '.join(hits[:6])}): {agent_task[:120]}", flush=True)
+                    _log(f"[{stamp()}] /agen ditahan, menunggu konfirmasi (pemicu: {', '.join(hits[:6])}): {agent_task[:120]}", flush=True)
                     await safe_send(ws, {"type": "confirm", "id": cid, "task": _approval_clean(agent_task),   # v103: tanpa pemotongan, karakter tak terlihat diberi penanda
                                          "hits": hits[:6], "ttl": int(CONFIRM_TTL)})
                     return
@@ -6202,14 +6251,14 @@ class WsSession:
             return
         self.pending = None
         if not msg.get("ok"):
-            print(f"[{stamp()}] /agen dibatalkan pengguna (tidak dikirim ke Hermes): {p['task'][:120]}", flush=True)
+            _log(f"[{stamp()}] /agen dibatalkan pengguna (tidak dikirim ke Hermes): {p['task'][:120]}", flush=True)
             await safe_send(ws, {"type": "confirm_end", "id": cid, "state": "cancelled"})
             return
         if time.time() - p["at"] > CONFIRM_TTL:
-            print(f"[{stamp()}] konfirmasi /agen kedaluwarsa, tidak dikirim: {p['task'][:120]}", flush=True)
+            _log(f"[{stamp()}] konfirmasi /agen kedaluwarsa, tidak dikirim: {p['task'][:120]}", flush=True)
             await safe_send(ws, {"type": "confirm_end", "id": cid, "state": "expired"})
             return
-        print(f"[{stamp()}] /agen disetujui pengguna, diteruskan ke Hermes", flush=True)
+        _log(f"[{stamp()}] /agen disetujui pengguna, diteruskan ke Hermes", flush=True)
         await safe_send(ws, {"type": "confirm_end", "id": cid, "state": "approved"})
         await self.cancel_current()
         self.current = asyncio.create_task(handle_agent_task(ws, client, history, p["task"], approver=hub))
@@ -6329,7 +6378,7 @@ async def ws_endpoint(ws: WebSocket):
             hint = ("Header tidak ada: kalau ini overlay, Electron tidak menemukan COMPANION_TOKEN (lihat baris 'Token /ws' di terminal Electron); "
                     "kalau ini tab browser (halaman tes), normal ditolak, tutup tab-nya." if not sup else
                     "Token beda: cocokkan sidik dengan baris 'Token /ws' di terminal Electron, isi COMPANION_TOKEN yang sama di .env yang dibaca kedua sisi.")
-            print(f"[{stamp()}] /ws ditolak: header X-Iris-Token {got}; token server {len(COMPANION_TOKEN)} karakter, "
+            _log(f"[{stamp()}] /ws ditolak: header X-Iris-Token {got}; token server {len(COMPANION_TOKEN)} karakter, "
                   f"sidik {token_fp(COMPANION_TOKEN)}; Origin: {origin}. {hint}", flush=True)
         await ws.close(code=1008)
         return
@@ -6346,11 +6395,10 @@ async def ws_endpoint(ws: WebSocket):
     history: History = History()
     _n = hist_load(history)
     if _n:
-        print(f"[{stamp()}] riwayat dipulihkan: {_n} pesan", flush=True)
+        _log(f"[{stamp()}] riwayat dipulihkan: {_n} pesan", flush=True)
     history.sugg_mark = len(history)   # v121: riwayat lama (sesi sebelumnya) tidak dirangkum ulang
 
-    timeout = httpx.Timeout(30.0, read=180.0)
-    async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
+    async with iris_http.new_client("session") as client:
         session = WsSession(ws, client, history)
         health_task = asyncio.create_task(session.health_loop())
         try:
@@ -6387,7 +6435,7 @@ async def ws_endpoint(ws: WebSocket):
             try:
                 suggest_spawn_auto(history)   # v121
             except Exception as e:
-                print(f"[{stamp()}] usulan memori: {type(e).__name__}: {str(e)[:100]}", flush=True)
+                _log(f"[{stamp()}] usulan memori: {type(e).__name__}: {str(e)[:100]}", flush=True)
             await session.cancel_current()
             for t in list(session.speak_tasks):
                 t.cancel()
@@ -6439,7 +6487,7 @@ async def health_probe() -> dict:
               "agent_confirm": (f"aktif ({len(DANGER_WORDS)} kata pemicu)" + ("; SELALU, dua kartu" if CONFIRM_ALWAYS else "; kartu v34 dilewati kalau gerbang Hermes aktif")) if CONFIRM_ENABLED else "MATI",
               "agent_approval": ("aktif (sekali/tolak)" if APPROVAL_ENABLED else "MATI (izin ditolak otomatis)")
                                 + ("" if HERMES_STREAM else "; HERMES_STREAM bukan 1, kartu tidak akan muncul")}
-    async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=HEALTH_CONNECT_SEC), trust_env=False) as client:
+    async with iris_http.new_client("ping", connect=HEALTH_CONNECT_SEC) as client:
         async def p_voicevox():
             if svc_is_off("voicevox"):
                 result["voicevox"] = "ERROR: dimatikan lewat Launcher"

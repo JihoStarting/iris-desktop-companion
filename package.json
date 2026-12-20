@@ -4,10 +4,15 @@
   "description": "Overlay desktop untuk AI companion (Fase 2)",
   "main": "electron/main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "lint": "eslint",
+    "test": "node --test tests/*.test.js"
   },
   "devDependencies": {
-    "electron": "^45.1.0"
+    "@eslint/js": "^9.0.0",
+    "electron": "^45.1.0",
+    "eslint": "^9.0.0",
+    "globals": "^15.0.0"
   },
   "dependencies": {
     "@pixiv/three-vrm": "^3.5.5",

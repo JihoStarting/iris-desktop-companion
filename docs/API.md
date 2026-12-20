@@ -124,9 +124,9 @@ JSON yang rusak, bukan objek, atau bersarang terlalu dalam tidak mematikan konek
 
 ### IPC Electron
 
-`preload.js` mengekspos satu objek, `window.companion`, lewat `contextBridge`. Halaman tidak punya akses Node. Kecocokan tiap saluran dengan `main.js` dan `ctx-main.js` dicek pada 14 Desember 2026: **28 `invoke`**, **15 `send`**, dan **15 pendengar**, tanpa handler yatim. Semua pendengar (`onXxx`) mengembalikan fungsi pelepas sehingga bisa dicabut saat didaftarkan ulang.
+`preload.js` mengekspos satu objek, `window.companion`, lewat `contextBridge`. Halaman tidak punya akses Node. Kecocokan tiap saluran dengan `main.js` dan `ctx-main.js` dicek pada 20 Desember 2026: **34 `invoke`**, **15 `send`**, dan **15 pendengar**, tanpa handler yatim. Semua pendengar (`onXxx`) mengembalikan fungsi pelepas sehingga bisa dicabut saat didaftarkan ulang.
 
-#### Minta dan terima balasan (`invoke`, 28)
+#### Minta dan terima balasan (`invoke`, 34)
 
 | Saluran | Pembungkus di `window.companion` | Fungsi |
 |---|---|---|
@@ -147,6 +147,10 @@ JSON yang rusak, bukan objek, atau bersarang terlalu dalam tidak mematikan konek
 | `web-panel`, `web-state`, `web-page-text` | `webPanel(line)`, `webState()`, `webPageText()` | Mini-browser `/chrome`: satu pintu perintah, keadaan sekarang, teks halaman (hanya atas perintah pengguna) |
 | `sit-debug` | `sitDebug()` | Laporan kenapa Iris mau atau tidak mau duduk (`/duduk cek`) |
 | `ctx-weather`, `ctx-pick-ics`, `ctx-ics`, `ctx-sys` | `ctxWeather(q)`, `ctxPickIcs()`, `ctxIcs(clear)`, `ctxSys(q)` | Widget HUD: cuaca (nama atau koordinat), kalender `.ics`, penyimpanan dan jaringan |
+| `ctx-lyrics`, `ctx-lyrics-tr` | `ctxLyrics({t,a,d,b,s,k,f})`, `ctxLyricsTr({mode,lines})` | Lirik kartu Lagu (v247 sampai v249b): cari di LRCLIB (`lrclib.net`; hanya judul dan artis), dan romaji / terjemah Indonesia lewat 9Router lokal (opt-in; hanya teks lirik, hasil hanya di memori) |
+| `copy-text` | `copyText(t)` | Salin teks ke clipboard (`/lagu salin`, `/salin`) |
+| `nl-intent` | `nlIntent({text, catalog, now, agent})` | AI perintah (v246): kalimat bebas jadi `{ok, plan:{kind, commands, conf}}`; hanya kalimat, daftar perintah, dan tanggal-jam yang dikirim ke 9Router lokal |
+| `cctv`, `cctv-suggest` | `cctv(line)`, `cctvSuggest(q)` | Perintah `/cctv` dari overlay dan saran nama lokasi (lihat [CCTV](CCTV.md)) |
 
 #### Kirim tanpa balasan (`send`, 15)
 

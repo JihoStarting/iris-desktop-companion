@@ -57,7 +57,7 @@ const dueLabel = (ms) => { const dl = dayLabel(ms); if (dl === 'Hari ini') retur
 
 // ---------- penyimpanan ----------
 const DEF = () => ({
-  rail: true, w: { clock: true, next: true, todo: true, music: true, sys: true, app: true }, drives: [],
+  rail: true, w: { clock: true, timer: true, iris: false, next: true, todo: true, music: true, sys: true, app: true }, drives: [],
   nudge: true, appTrack: false, media: true, battery: true, toLlm: false,
   mus: { scroll: true, spd: 'normal', artist: true, hideEmpty: false, hidePaused: false, player: true, remark: false, hist: false, micPause: false, lyrics: true, lyChip: false, lyMap: {}, lyPick: {}, log: [], fav: [], lyTr: 'mati' },   // pengaturan kartu lagu
   clk: { h12: false, date: true, wx: true, fahr: false }, nxt: { hideEmpty: false, count: true, allday: false, ics: true, today: false, h12: false, remind: true, nxBox: true, seg: true, form: true, src: true, right: 'auto', lead: 10, view: '7', max: 24 }, tdo: { hideEmpty: false, openN: false, overdue: true, prio: false, due: false, bar: true, group: true, hideDone: false, notes: true, labels: true, snz: true, remind: true, fmt: 'auto', top: 'urut', soon: 0, limit: 0 },   // pengaturan chip jam, agenda, tugas
@@ -122,6 +122,20 @@ function WX(c, day) {
   return ['🌡️', '-'];
 }
 const deg = (x) => (typeof x === 'number' && isFinite(x) ? Math.round(S.clk.fahr ? x * 9 / 5 + 32 : x) + (S.clk.fahr ? '°F' : '°') : '--');
+// v251: data cuaca dianggap lama bila refresh terakhir gagal atau umurnya > 75 menit (refresh otomatis tiap 30 menit, jadi 75 = dua kali gagal berturut-turut)
+const WX_STALE = 75 * 60000;
+const wxAge = () => (S.wx && S.wx.at ? Math.max(0, Date.now() - S.wx.at) : 0);
+const wxStale = () => !!(S.wx && S.wx.data && (wxErr || wxAge() > WX_STALE));
+// v252: data per jam. Waktu cuaca adalah waktu SETEMPAT lokasi (tanpa zona); dibandingkan sebagai angka UTC "naif": jam sekarang di lokasi = w.cur + selisih sejak data diambil.
+const nvT = (x) => { const m = String(x || '').match(/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : NaN; };
+const wxLocNow = (w) => (w && w.cur && S.wx && S.wx.at ? nvT(w.cur) + (Date.now() - S.wx.at) : NaN);
+function wxHours(w) {   // jam yang belum lewat (jam yang sedang berjalan ikut); kosong bila data lama tanpa data per jam
+  const now = wxLocNow(w);
+  if (!w || !Array.isArray(w.hours) || !Number.isFinite(now)) return [];
+  return w.hours.filter((x) => x && nvT(x.t) + 3600000 > now);
+}
+const wxNextRain = (w, n) => wxHours(w).slice(0, n || 12).find((x) => (x.rain || 0) >= 50) || null;
+const uvLab = (u) => (u >= 11 ? 'ekstrem' : u >= 8 ? 'sangat tinggi' : u >= 6 ? 'tinggi' : u >= 3 ? 'sedang' : 'rendah');
 const wxNow = () => (S.wx && S.wx.data && Date.now() - S.wx.at < 3 * 3600000 ? S.wx.data : null);
 
 // ---------- agenda ----------
@@ -213,7 +227,7 @@ function saveEdit(id, raw, d) {   // d = pilihan formulir edit (dari kartu); tan
   raw = String(raw || '').trim();
   const suf = d ? '' : (tEdit && tEdit.id === id ? tEdit.suffix : '');
   let r;
-  if (d) { const q = parseDue(raw); const ex = /!\s*(besok|\d)/i.test(raw); const rp = q.rep || d.rep; let due = ex ? q.due : (draftDue(d) || (q.rep ? q.due : 0)); if (rp && !due) due = next9(); r = { t: q.t, p: q.p || d.p, due, rep: rp, g: q.g, n: cl(d.n, 200) }; }
+  if (d) { const q = parseDue(raw); const ex = /!\s*(besok|lusa|\+\d|\d)/i.test(raw); const rp = q.rep || d.rep; let due = ex ? q.due : (draftDue(d) || (q.rep ? q.due : 0)); if (rp && !due) due = next9(); r = { t: q.t, p: q.p || d.p, due, rep: rp, g: q.g, n: cl(d.n, 200) }; }
   else if (suf && raw.endsWith(suf)) { const b = takePrio(raw.slice(0, raw.length - suf.length).trim()); r = { t: cl(b.t, 140), p: b.p, due: t0.due, rep: t0.rep || '' }; }   // akhiran tidak diubah: tenggat lama tetap (tidak digeser ke besok walau jamnya sudah lewat)
   else { r = parseDue(raw); if (!r.g.length) r.g = t0.g || []; if (!suf && t0.due && !r.due && !r.rep) { r.due = t0.due; r.rep = t0.rep || ''; } }
   if (!r.t) return false;
@@ -231,14 +245,15 @@ function parseDue(txt) {
   let t = String(txt).trim(), due = 0, rep = '';
   const g = [];   // label: #kerja #rumah (maks 3, diawali huruf), dicabut dari teks
   t = t.replace(/(^|\s)#(\p{L}[\p{L}\p{N}_-]{0,15})(?=\s|$)/gu, (m0, sp, w) => { w = w.toLowerCase(); if (g.includes(w)) return sp; if (g.length >= 3) return m0; g.push(w); return sp; }).replace(/\s+/g, ' ').trim();
-  const mr = t.match(/\s*\btiap\s+(hari|minggu)\s*(?=!(?:besok|\d)[^!]*$|$)/i);   // di akhir teks, atau tepat sebelum akhiran "!jam"
+  const mr = t.match(/\s*\btiap\s+(hari|minggu)\s*(?=!(?:besok|lusa|\+\d|\d)[^!]*$|$)/i);   // di akhir teks, atau tepat sebelum akhiran "!jam"
   if (mr) { rep = /^h/i.test(mr[1]) ? 'd' : 'w'; t = (t.slice(0, mr.index) + ' ' + t.slice(mr.index + mr[0].length)).trim(); }
-  const m = t.match(/\s*!(besok(?:\s+|$))?(?:(\d{1,2})[:.](\d{2}))?\s*$/i);
+  const m = t.match(/\s*!(?:(besok|lusa|\+\d{1,3})(?:\s+|$))?(?:(\d{1,2})[:.](\d{2}))?\s*$/i);   // v250: !besok, !lusa, !+N (N hari lagi) selain !HH:MM
   if (m && (m[1] || m[2] !== undefined)) {
     const now = new Date(); let hh = 9, mm = 0;
     if (m[2] !== undefined) { hh = +m[2]; mm = +m[3]; }
+    const offD = !m[1] ? 0 : /^b/i.test(m[1]) ? 1 : /^l/i.test(m[1]) ? 2 : Math.min(366, parseInt(m[1].slice(1), 10) || 0);
     if (hh <= 23 && mm <= 59) {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (m[1] ? 1 : 0), hh, mm).getTime();
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offD, hh, mm).getTime();
       due = (!m[1] && d < Date.now()) ? d + 86400000 : d;
       t = t.slice(0, m.index).trim();
     }
@@ -264,7 +279,7 @@ const next9 = () => { const d = new Date(); d.setHours(9, 0, 0, 0); return d.get
 function addTodo(raw, d) {   // d (opsional) = pilihan formulir; sintaks di teks ("!14:30", "tiap hari", "!!") tetap berlaku dan menang
   const q = parseDue(raw); let { t, due, rep, p } = q;
   if (!t) return false;
-  if (d) { if (!/!\s*(besok|\d)/i.test(String(raw))) due = draftDue(d) || due; rep = rep || d.rep; p = p || d.p; if (rep && !due) due = next9(); }
+  if (d) { if (!/!\s*(besok|lusa|\+\d|\d)/i.test(String(raw))) due = draftDue(d) || due; rep = rep || d.rep; p = p || d.p; if (rep && !due) due = next9(); }
   if (S.todos.length >= 60) S.todos = S.todos.filter((x) => !x.done);
   if (S.todos.length >= 60) return false;
   S.todos.push({ id: uid(), t, done: false, due, rep, p, g: q.g, s: [], n: '', at: Date.now() });
@@ -292,7 +307,7 @@ const CAT_LABEL = Object.fromEntries(CATS.map(([id, label]) => [id, label]).conc
 // ---------- keadaan runtime ----------
 let A = null, rail = null, pop = null, popW = null, side = 'left', popTimer = 0, popBusy = false;
 let curApp = '', media = null, mediaSeen = false, probeErr = '', run = { cat: '', secs: 0, away: 0, nudged: 0 };
-let bat = null, sawDischarge = false, lastNudgeAt = 0, lastSig = '', wxBusy = false, pingW = '', pingUntil = 0;
+let bat = null, sawDischarge = false, lastNudgeAt = 0, lastSig = '', icsAt = 0, wxBusy = false, wxErr = '', pingW = '', pingUntil = 0;
 const bootAt = Date.now();
 
 const api = () => (window.companion || {});
@@ -367,6 +382,12 @@ function briefing(now) {
 function rainNudge(now) {
   const d = new Date(now), k = 'rain:' + dayKey(d), w = wxNow();
   if (S.sent[k] || !w || d.getHours() < 5 || d.getHours() >= 20 || !w.days[0]) return;
+  const hs = wxHours(w).slice(0, 7);   // v252: bila ada data per jam, hanya mengingatkan bila hujan diperkirakan dalam ~6 jam ke depan (bukan sekadar maksimum harian)
+  if (hs.length) {
+    const nr = hs.find((x) => (x.rain || 0) >= 60);
+    if (nr && speak('Sekitar jam ' + nr.t.slice(11, 13) + '.00 kemungkinan hujan ' + nr.rain + '%. Bawa jas hujan atau payung kalau keluar.', 'worried', 'もうすぐ雨が降りそうだよ。傘を忘れないでね。', '🌧️', false)) mark(k);
+    return;
+  }
   if ((w.days[0].rain || 0) >= 60) {
     if (speak('Hari ini kemungkinan hujan ' + w.days[0].rain + '%. Bawa jas hujan atau payung kalau keluar.', 'worried', '今日は雨になりそうだよ。傘を忘れないでね。', '🌧️', false)) mark(k);
   }
@@ -383,11 +404,19 @@ function onBat() {
     else if (lv <= 20 && !S.sent.bat20 && !S.sent.bat10) { if (speak('Baterai tinggal ' + lv + '%. Siapkan charger ya.', 'worried', 'バッテリーが少ないよ。', '🪫', true)) mark('bat20'); }
   }
 }
-function streakNudge() {
-  if (!S.appTrack || !run.cat || (A.SET && A.SET.breakOn)) return;
-  const RULES = { coding: [90, 'Sudah {m} menit di depan kode. Berdiri sebentar, regangkan bahu, minum air.', 'ずっとコードを書いてるね。少し休憩しよう。'],
+// v256: aturan nudge istirahat dipakai juga oleh chip Aplikasi (bilah menuju istirahat berikutnya)
+const NUDGE_RULES = { coding: [90, 'Sudah {m} menit di depan kode. Berdiri sebentar, regangkan bahu, minum air.', 'ずっとコードを書いてるね。少し休憩しよう。'],
     game: [60, 'Sudah {m} menit main. Jangan lupa istirahat dan minum ya.', 'ゲーム、もう一時間だよ。少し休もう。'],
     browser: [120, 'Sudah {m} menit browsing. Mata capek? Rehat sebentar yuk.', '長いこと見てるね。目を休めよう。'] };
+function nudgeInfo() {   // null bila pelacak mati, nudge dimatikan, atau jenis aplikasi tanpa aturan
+  if (!S.appTrack || !run.cat || (A.SET && A.SET.breakOn)) return null;
+  const r = NUDGE_RULES[run.cat]; if (!r) return null;
+  const mins = run.secs / 60, frac = Math.max(0, Math.min(1, (mins - r[0] * run.nudged) / r[0]));
+  return { frac, left: Math.max(0, Math.ceil(r[0] * (run.nudged + 1) - mins)) };
+}
+function streakNudge() {
+  if (!S.appTrack || !run.cat || (A.SET && A.SET.breakOn)) return;
+  const RULES = NUDGE_RULES;
   const r = RULES[run.cat]; if (!r) return;
   const mins = Math.floor(run.secs / 60);
   if (mins >= r[0] * (run.nudged + 1)) {
@@ -441,11 +470,13 @@ const mediaPlaying = () => !!(media && /playing/i.test(media.s));
 // Lirik diambil dari LRCLIB lewat main.js (ctx-lyrics) HANYA saat kartu Lagu terbuka dan S.mus.lyrics nyala. Baris berwaktu (synced) disorot sesuai posisi lagu
 // (dibaca dari kontrol media Windows, diinterpolasi di sini); tanpa posisi yang bisa dipercaya, lirik tampil penuh. Tidak disimpan ke localStorage.
 let mediaPos = null, lyTimer = null;
-const ly = { key: '', st: 'idle', lines: [], synced: false, instr: false, err: '', idx: -9, tm: 0, meta: null, alt: { i: 0, n: 1 } };
+const ly = { key: '', st: 'idle', lines: [], synced: false, instr: false, err: '', idx: -9, tm: 0, meta: null, alt: { i: 0, n: 1 }, comp: null };
 const lyForm = { open: false, q: '' }, lySugSkip = new Set();   // v248d: form cari manual; lagu yang saran geserannya diabaikan (hanya sesi ini)
 let lyForce = false;
-function lyReset(key) { clearTimeout(ly.tm); Object.assign(ly, { key, st: 'idle', lines: [], synced: false, instr: false, err: '', idx: -9, tm: 0, meta: null, alt: { i: 0, n: 1 } }); }
+function lyReset(key) { clearTimeout(ly.tm); Object.assign(ly, { key, st: 'idle', lines: [], synced: false, instr: false, err: '', idx: -9, tm: 0, meta: null, alt: { i: 0, n: 1 }, comp: null }); }
 const lySync = () => ly.st === 'ok' && ly.synced && !ly.instr && !!mediaPos && mediaPos.d > 0;
+const fmtP = (ms) => { const t = Math.max(0, Math.floor(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+function musicFrac() { if (!media || !mediaPos || !(mediaPos.d > 0)) return null; const p = rawPos(); return p >= 0 ? p / mediaPos.d : null; }   // v256
 function rawPos() {   // posisi lagu apa adanya (ms), -1 bila pemutar tidak melaporkan
   if (!mediaPos) return -1;
   let ms = mediaPos.p;
@@ -543,7 +574,7 @@ async function lyFetch(key, t, a) {
     ly.meta = r.meta && typeof r.meta === 'object' ? { n: cl(r.meta.n, 80), a: cl(r.meta.a, 80), d: Number(r.meta.d) > 0 ? Number(r.meta.d) : 0 } : null;
     ly.alt = r.alt && Number(r.alt.n) > 0 ? { i: Number(r.alt.i) | 0, n: Number(r.alt.n) | 0 } : { i: 0, n: 1 };
     ly.lines = (Array.isArray(r.lines) ? r.lines : []).slice(0, 600).map((x) => ({ t: Number.isFinite(Number(x && x.t)) ? Number(x.t) : -1, s: cl(x && x.s, 200) }));
-  } else if (r && r.ok) ly.st = 'none';
+  } else if (r && r.ok) { ly.st = 'none'; ly.comp = r.comp && typeof r.comp === 'object' ? { a: cl(r.comp.a, 60) } : null; }   // v249b: comp = video kompilasi / album penuh
   else { ly.st = 'err'; ly.err = cl(r && r.error, 60) || 'jaringan'; }
   ly.idx = -9;
   if (popW === 'music' && pop.classList.contains('open') && !popBusy && !pop.contains(document.activeElement)) renderPop(false);
@@ -592,7 +623,7 @@ function lyHtml() {
   let b;
   if (ly.st === 'load' || ly.st === 'idle') b = '<div class="cxe">Mencari lirik…</div>';
   else if (ly.st === 'err') b = '<div class="cxe">Lirik gagal diambil (' + esc(ly.err) + '). <button class="cxbtn" data-act="lyre">Coba lagi</button></div>';
-  else if (ly.st === 'none') b = '<div class="cxe">Lirik untuk lagu ini tidak ditemukan.</div>';
+  else if (ly.st === 'none') b = ly.comp ? '<div class="cxe">Ini video kompilasi / album penuh (banyak lagu dalam satu video), jadi tidak ada satu lirik yang cocok. Klik <b>✎ Cari manual</b> dan ketik judul lagu yang sedang diputar' + (ly.comp.a ? ' (sudah diisi nama "' + esc(ly.comp.a) + '")' : '') + '.</div>' : '<div class="cxe">Lirik untuk lagu ini tidak ditemukan.</div>';
   else if (ly.instr) b = '<div class="cxe">♪ Instrumental ♪</div>';
   else if (sync) b = '<div class="cxly" id="cxLy">' + lyWin() + '</div>';
   else b = '<div class="cxly pl" id="cxLy">' + ly.lines.map((x, i) => { const tr = lyTrAt(i); return '<p' + (tr ? ' title="' + esc(x.s) + '"' : '') + '>' + ((tr || x.s) ? esc(tr || x.s) : '&nbsp;') + '</p>'; }).join('') + '</div>';
@@ -684,23 +715,25 @@ function parseCoord(t) {   // "-7.8, 110.4" | "-7.8 110.4" | "lat -7.8 lon 110.4
   return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
 }
 async function refreshWx(force, name) {
-  if (wxBusy || typeof api().ctxWeather !== 'function') return { ok: false, error: 'versi lama (preload belum diperbarui)' };
+  if (wxBusy) return { ok: false, error: 'masih memperbarui, coba lagi sebentar' };   // v251: dulu memakai pesan "versi lama" yang menyesatkan
+  if (typeof api().ctxWeather !== 'function') return { ok: false, error: 'versi lama (preload belum diperbarui)' };
   if (!name && (S.lat == null || S.lon == null)) return { ok: false, error: 'lokasi belum diatur' };
   wxBusy = true;
   try {
     const pc = name ? parseCoord(name) : null;
     const r = await api().ctxWeather(pc ? { lat: pc.lat, lon: pc.lon, place: pc.lat.toFixed(3) + ', ' + pc.lon.toFixed(3), rev: true, force: true } : name ? { name: cl(name, 80), force: true } : { lat: S.lat, lon: S.lon, place: S.place, force: !!force });
-    if (r && r.ok) { S.lat = r.lat; S.lon = r.lon; S.place = cl(r.place || S.place, 80); S.wx = { at: Date.now(), data: r.data }; touch(); save(); }
+    if (r && r.ok) { S.lat = r.lat; S.lon = r.lon; S.place = cl(r.place || S.place, 80); S.wx = { at: Date.now(), data: r.data }; wxErr = ''; touch(); save(); }
+    else if (!name) wxErr = cl((r && r.error) || 'gagal', 60);   // v251: pencarian kota baru yang gagal tidak menandai data kota lama sebagai basi
     return r || { ok: false, error: 'tidak ada jawaban' };
-  } catch { return { ok: false, error: 'gagal' }; } finally { wxBusy = false; tick(true); }
+  } catch { if (!name) wxErr = 'gagal'; return { ok: false, error: 'gagal' }; } finally { wxBusy = false; tick(true); }
 }
 function applyIcs(r) {
   if (!r || !r.ok) return r;
   S.ics = (r.events || []).filter((e) => e && typeof e.at === 'number').slice(0, 400).map((e) => ({ at: e.at, end: typeof e.end === 'number' ? e.end : 0, title: cl(e.title, 80), allDay: !!e.allDay }));
-  S.icsName = cl(r.path, 60); touch(); save(); tick(true);
+  S.icsName = cl(r.path, 60); icsAt = Date.now(); touch(); save(); tick(true);
   return r;
 }
-async function refreshIcs() { try { if (S.icsName && typeof api().ctxIcs === 'function') applyIcs(await api().ctxIcs()); } catch { /* abaikan */ } }
+async function refreshIcs() { try { if (S.icsName && typeof api().ctxIcs === 'function') return applyIcs(await api().ctxIcs()); } catch { /* abaikan */ } return null; }
 async function pickIcs() { try { return applyIcs(await api().ctxPickIcs()); } catch { return { ok: false, error: 'gagal' }; } }
 async function clearIcs() { try { await api().ctxIcs(true); } catch { /* abaikan */ } S.ics = []; S.icsName = ''; touch(); save(); tick(true); }
 
@@ -765,6 +798,19 @@ html #cxPop .cxin:focus { border-color: var(--acc); background: linear-gradient(
 @keyframes cxping { 50% { box-shadow: 0 0 0 2px rgba(var(--acc2-rgb), .85), 0 0 18px rgba(var(--acc2-rgb), .6); } }
 .cxChip.live::before { animation: cxlive 1.6s ease-in-out infinite; }
 @keyframes cxlive { 50% { opacity: .25; } }
+/* v255: tampilan lebih hidup, hanya memakai variabel tema (--acc, --acc-rgb, --glow) supaya semua tema tetap cocok */
+.cxChip .cxm { position: absolute; left: 0; bottom: 0; height: 2px; max-width: 100%; background: linear-gradient(90deg, rgba(var(--acc-rgb), .35), var(--acc)); box-shadow: 0 0 6px var(--glow); transition: width .5s linear; pointer-events: none; }
+.cxChip:hover { box-shadow: 0 6px 18px rgba(0, 0, 0, .42), 0 0 16px -4px var(--glow); }
+#cxPop .cxbar span { font-variant-numeric: tabular-nums; }
+.cxChip.bad::before { background: #ff4d5e; box-shadow: 0 0 8px rgba(255, 77, 94, .8); } .cxChip.warn::before { background: #ffb020; box-shadow: 0 0 8px rgba(255, 176, 32, .7); }
+.cxdot { display: inline-block; width: 7px; height: 7px; margin-left: 4px; border-radius: 50%; vertical-align: middle; background: #6b7280; }
+.cxdot.ok { background: #3ddc84; box-shadow: 0 0 6px rgba(61, 220, 132, .85); } .cxdot.warn { background: #ffb020; box-shadow: 0 0 6px rgba(255, 176, 32, .85); }
+.cxdot.down { background: #ff4d5e; box-shadow: 0 0 7px rgba(255, 77, 94, .95); animation: cxlive 1.6s ease-in-out infinite; }
+#cxPop::before, #cxPop::after { content: ''; position: absolute; width: 10px; height: 10px; pointer-events: none; border: 0 solid var(--acc); opacity: .85; }
+#cxPop::before { top: 3px; left: 3px; border-top-width: 1px; border-left-width: 1px; } #cxPop::after { bottom: 3px; right: 3px; border-bottom-width: 1px; border-right-width: 1px; }
+#cxPop .cxr { padding: 1px 3px; margin: 0 -3px; border-radius: 4px; transition: background .12s; } #cxPop .cxr:hover { background: rgba(var(--acc-rgb), .08); }
+#cxPop .cxd.cxhr div { position: relative; padding-bottom: 7px; background: linear-gradient(to top, rgba(90, 170, 255, calc(var(--r, 0) / 100 * .32)), rgba(var(--acc-rgb), .07)); }
+#cxPop .cxd.cxhr div::after { content: ''; position: absolute; left: 4px; right: 4px; bottom: 2px; height: 2px; border-radius: 2px; background: rgba(90, 170, 255, .95); transform-origin: left; transform: scaleX(calc(var(--r, 0) / 100)); }
 #cxPop { position: absolute; z-index: 46; width: 262px; box-sizing: border-box; display: none; padding: 9px 12px 11px; border-radius: 10px; color: var(--ink); font-size: 12.5px; line-height: 1.4;
   border: 1px solid rgba(var(--acc-rgb), .55); background: linear-gradient(155deg, rgba(var(--pt), .985), rgba(var(--pb), .995));
   box-shadow: 0 14px 36px rgba(0, 0, 0, .55), 0 0 24px -6px var(--glow); max-height: calc(100vh - 28px); overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: rgba(160, 200, 255, .3) transparent; }
@@ -808,6 +854,7 @@ html #cxPop .cxin:focus { border-color: var(--acc); background: linear-gradient(
 #cxPop .cxd div { padding: 4px 0; border-radius: 6px; background: rgba(var(--acc-rgb), .08); }
 #cxPop .cxd i { display: block; font-style: normal; font-size: 15px; }
 #cxPop .cxd small { display: block; color: var(--ink-dim); font-size: 9.5px; }
+#cxPop .cxd.cxhr { grid-template-columns: repeat(6, 1fr); gap: 3px; }   /* v252: 6 kolom jam */
 #cxPop .cxs { margin-top: 6px; font-size: 10px; line-height: 1.35; color: var(--ink-dim); opacity: .8; }
 #cxPop .cxm { margin: 2px 0 6px; } #cxPop .cxm b { display: block; font-size: 14px; word-break: break-word; } #cxPop .cxm span { color: var(--ink-dim); font-size: 11.5px; }
 #cxPop .cxlw { margin: 4px 0 2px; padding: 4px 0 2px; border-top: 1px solid rgba(var(--acc-rgb), .22); border-bottom: 1px solid rgba(var(--acc-rgb), .22); }
@@ -859,15 +906,39 @@ function sysRight(net) {
   return batS || netS;
 }
 // ---------- chip ----------
-const chip = (w, a1, a2, b, tip, cls) => '<div class="cxChip' + (cls ? ' ' + cls : '') + (pingW === w && Date.now() < pingUntil ? ' ping' : '') + '" data-w="' + w + '" title="' + esc(tip || '') + '"><div class="a"><span>' + a1 + '</span><span class="r">' + a2 + '</span></div><div class="b">' + b + '</div></div>';
+// v254: chip Timer (hanya tampil selama timer berjalan). Hitung mundur ditulis langsung ke DOM (timerLive) tiap 0,5 dtk, bukan lewat penggambaran ulang rel.
+const fmtT = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s % 60).padStart(2, '0'); };
+const timerFrac = (T) => { const tot = (Number(T.min) || 0) * 60000; return tot > 0 ? 1 - Math.max(0, T.left) / tot : 0; };
+const timerNow = () => { try { return (A.timer && A.timer()) || null; } catch { return null; } };
+function meterLive() {   // v256: bilah kemajuan chip Lagu / Aplikasi dan kartu Lagu ditulis langsung ke DOM (tanpa menggambar ulang rel)
+  const set = (w, f) => { const m = document.querySelector('#cxRail .cxChip[data-w="' + w + '"] .cxm'); if (m && f != null) m.style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + '%'; };
+  if (S.media && S.w.music) {
+    const f = musicFrac(); set('music', f);
+    if (f != null) { const t = fmtP(rawPos()); document.querySelectorAll('.cxPos').forEach((e) => { if (e.textContent !== t) e.textContent = t; }); document.querySelectorAll('.cxPosBar').forEach((u) => { u.style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + '%'; }); }
+  }
+  const ni = S.w.app ? nudgeInfo() : null; if (ni) set('app', ni.frac);
+}
+function timerLive() {
+  const T = timerNow(); if (!T) return;
+  const t = fmtT(T.left);
+  document.querySelectorAll('.cxTm').forEach((e) => { if (e.textContent !== t) e.textContent = t; });
+  const m = document.querySelector('#cxRail .cxChip[data-w="timer"] .cxm'); if (m) m.style.width = Math.round(Math.max(0, Math.min(1, timerFrac(T))) * 100) + '%';   // v255
+}
+function timerInRail() {
+  try { return !!(S.rail && S.w.timer && timerNow() && rail && rail.offsetWidth > 0 && !rail.classList.contains('cxoff') && getComputedStyle(rail).display !== 'none'); } catch { return false; }
+}
+const chip = (w, a1, a2, b, tip, cls, meter) => '<div class="cxChip' + (cls ? ' ' + cls : '') + (pingW === w && Date.now() < pingUntil ? ' ping' : '') + '" data-w="' + w + '" title="' + esc(tip || '') + '"><div class="a"><span>' + a1 + '</span><span class="r">' + a2 + '</span></div><div class="b">' + b + '</div>' +
+  (meter != null ? '<i class="cxm" style="width:' + Math.round(Math.max(0, Math.min(1, meter)) * 100) + '%"></i>' : '') + '</div>';   // v255: meter = bilah kemajuan tipis di dasar chip
 function railHtml() {
   if (!S.rail) return '';
   const now = Date.now(), d = new Date(now), out = [];
   if (S.w.clock) {
     const c = S.clk, w = c.wx ? wxNow() : null, [ic, ds] = w ? WX(w.code, w.day) : ['', ''];
     const dt = c.date ? HARI[d.getDay()] + ', ' + d.getDate() + ' ' + BLN[d.getMonth()] : '', bt = dt + (w ? (dt ? ' · ' : '') + ds : '');
-    out.push(chip('clock', c.h12 ? hh12(now) : hhmm(now), w ? ic + ' ' + deg(w.t) : '', esc(bt || (S.place ? 'cuaca belum tersedia' : 'klik untuk atur kota')), S.place ? 'Cuaca ' + S.place : 'Klik untuk atur kota'));
+    out.push(chip('clock', c.h12 ? hh12(now) : hhmm(now), w ? ic + ' ' + deg(w.t) + (wxStale() ? ' ⚠' : '') : '', esc(bt || (S.place ? 'cuaca belum tersedia' : 'klik untuk atur kota')), S.place ? 'Cuaca ' + S.place + (w && wxStale() ? ' (data ' + dur(wxAge()) + ' lalu, gagal diperbarui)' : '') : 'Klik untuk atur kota'));
   }
+  const T = S.w.timer ? timerNow() : null;
+  if (T) out.push(chip('timer', (T.pomo === 'work' ? '🍅 Fokus' : T.pomo === 'break' ? '☕ Istirahat' : '⏱ Timer'), '<span class=\"cxTm\">' + fmtT(T.left) + '</span>', esc(T.label), 'Timer berjalan; klik untuk tambah 5 menit atau batalkan', '', timerFrac(T)));
   if (S.w.next) {
     const Y = S.nxt;
     let e = nextEvent(now);
@@ -896,7 +967,7 @@ function railHtml() {
   }
   if (S.media && S.w.music && !(S.mus.hideEmpty && !media) && !(S.mus.hidePaused && media && !mediaPlaying())) {
     const pl = mediaPlaying(), cLy = pl ? lyChipLine() : '', mt = cLy ? '♪ ' + cLy : media ? (media.t || '?') + (S.mus.artist && media.a ? ' — ' + media.a : '') : '';
-    out.push(chip('music', '♪', media ? (pl ? '▶' : '⏸') : '—', media ? '<span>' + esc(mt) + '</span>' : (mediaSeen ? 'tidak ada lagu' : 'membaca…'), cLy ? 'Lirik: ' + cLy : 'Sedang diputar', pl ? 'live' : '').replace('class="b"', 'class="b' + (media && S.mus.scroll && !cLy ? ' mq' : '') + '"'));
+    out.push(chip('music', '♪', media ? (pl ? '▶' : '⏸') : '—', media ? '<span>' + esc(mt) + '</span>' : (mediaSeen ? 'tidak ada lagu' : 'membaca…'), cLy ? 'Lirik: ' + cLy : 'Sedang diputar', pl ? 'live' : '', musicFrac()).replace('class="b"', 'class="b' + (media && S.mus.scroll && !cLy ? ' mq' : '') + '"'));
   }
   if (S.w.sys) {
     const I = sysInfo, ds = I && I.disks ? I.disks : [];
@@ -909,10 +980,12 @@ function railHtml() {
         esc(ds.map((x) => x.d + fmtB(x.free)).join(' ')) + ' · ' + (net.internet != null ? 'net ok' : 'net putus'), 'Penyimpanan dan jaringan'));
     }
   }
+  // chip Status Iris (irisChip) dinonaktifkan permanen atas permintaan pengguna; fungsi irisChip/vIris dibiarkan agar kode lain tidak rusak
   if (S.appTrack && S.w.app) {
     const c = run.cat ? CAT_LABEL[run.cat] : (curApp ? (catOf(curApp) || {}).label : '');
     const tot = Object.values(S.appTime.day === dayKey() ? S.appTime.cats : {}).reduce((x, y) => x + y, 0);
-    out.push(chip('app', esc(c || 'Aplikasi'), run.cat ? dur(run.secs * 1000) : '', 'hari ini ' + dur(tot * 1000), 'Jenis aplikasi yang sedang dipakai (hanya nama program)'));
+    const ni = nudgeInfo();   // v256: bilah kemajuan menuju nudge istirahat berikutnya (kuning saat hampir)
+    out.push(chip('app', esc(c || 'Aplikasi'), run.cat ? dur(run.secs * 1000) : '', 'hari ini ' + dur(tot * 1000) + (ni ? ' · rehat ' + ni.left + ' mnt lagi' : ''), ni ? 'Jenis aplikasi yang sedang dipakai; bilah = menuju pengingat istirahat berikutnya' : 'Jenis aplikasi yang sedang dipakai (hanya nama program)', ni && ni.frac >= 0.85 ? 'warn' : '', ni ? ni.frac : null));
   }
   return out.join('');
 }
@@ -935,9 +1008,9 @@ function railBg() {
 function tick(force) {
   if (!rail) return;
   rail.dataset.mqs = S.mus.spd;   // kecepatan gulir judul (CSS)
-  const h = railHtml();
-  if (force || h !== lastSig) {
-    lastSig = h; rail.innerHTML = h;
+  const h = railHtml(), sig = h.replace(/(<span class="cxTm">)[^<]*/g, '$1').replace(/(<i class="cxm" style="width:)[^"]*/g, '$1');   // v254: angka hitung mundur tidak memicu penggambaran ulang
+  if (force || sig !== lastSig) {
+    lastSig = sig; rail.innerHTML = h;
     rail.querySelectorAll('.b.mq').forEach((b) => { const s = b.firstElementChild; if (s) { const over = s.scrollWidth - b.clientWidth; if (over > 4) b.style.setProperty('--mq', -(over + 22) + 'px'); else { b.classList.remove('mq'); s.style.animation = 'none'; } } });
     railBg();
   }
@@ -1088,7 +1161,22 @@ function vClock() {
     h += '<div class="cxbig"><span class="ic">' + ic + '</span><b>' + deg(w.t) + '</b><span class="ds">' + esc(ds) + '</span></div>' +
       '<div class="cxr"><span>Terasa ' + deg(w.feel) + '</span><span>Lembap ' + (w.hum == null ? '--' : Math.round(w.hum)) + '%</span><span>Angin ' + (w.wind == null ? '--' : Math.round(w.wind)) + ' km/j</span></div><div class="cxd">' +
       w.days.slice(0, 5).map((x, i) => { const p = String(x.d || '').split('-').map(Number); const nm = i === 0 ? 'Ini' : (p.length === 3 ? HARI[new Date(p[0], p[1] - 1, p[2]).getDay()] : '?'); return '<div><small>' + nm + '</small><i>' + WX(x.code)[0] + '</i>' + deg(x.hi) + '<small>' + deg(x.lo) + ' · ' + (x.rain == null ? '-' : x.rain) + '%</small></div>'; }).join('') + '</div>';
+    // v252: 12 jam ke depan (tiap 2 jam), hujan berikutnya, matahari terbit / terbenam, UV
+    const hrs = wxHours(w), d0 = w.days[0] || {};
+    if (hrs.length) {
+      const nr = wxNextRain(w);
+      h += '<div class="cxg">12 jam ke depan</div><div class="cxd cxhr">' + hrs.filter((x, i) => i % 2 === 0).slice(0, 6).map((x) => '<div style="--r:' + Math.max(0, Math.min(100, Number(x.rain) || 0)) + '"><small>' + esc(x.t.slice(11, 13)) + ':00</small><i>' + WX(x.code, x.day)[0] + '</i>' + deg(x.temp) + '<small>' + (x.rain == null ? '-' : x.rain) + '%</small></div>').join('') + '</div>' +
+        '<div class="cxs" style="opacity:1">' + (nr ? '🌧️ Hujan kemungkinan sekitar ' + esc(nr.t.slice(11, 16)) + ' (' + nr.rain + '%)' : '☀️ Tidak ada hujan berarti dalam ' + hrs.length + ' jam ke depan') + '</div>';
+    }
+    const locDay = Number.isFinite(wxLocNow(w)) ? new Date(wxLocNow(w)).toISOString().slice(0, 10) : '';
+    if (d0.d === locDay && (d0.sr || d0.ss || d0.uv != null)) h += '<div class="cxr"><span>🌅 ' + (d0.sr || '--') + ' · 🌇 ' + (d0.ss || '--') + '</span><span>UV ' + (d0.uv == null ? '--' : Math.round(d0.uv) + ' ' + uvLab(d0.uv)) + '</span></div>';
   }
+  if (w && S.wx && S.wx.at) {
+    const bad = wxStale(), age = wxAge();
+    h += '<div class="cxs"' + (bad ? ' style="color:var(--danger);opacity:1"' : '') + '>Diperbarui ' + hhmm(S.wx.at) + ' (' + (age < 60000 ? 'baru saja' : dur(age) + ' lalu') + ')' +
+      (wxErr ? ' · gagal memperbarui: ' + esc(wxErr) : bad ? ' · data sudah lama' : '') + '</div>';
+  }
+  h += '<div class="cxf"><button class="cxbtn" data-act="wxr">Perbarui cuaca</button></div>';
   h += '<div class="cxf"><input id="cxCity" class="cxin" placeholder="Kota atau koordinat (-7.95, 110.35)" maxlength="80" autocomplete="off" spellcheck="false"><button class="cxbtn" data-act="city">Cari</button></div>' +
     '<div class="cxs">Open-Meteo · hanya nama kota / koordinat yang dikirim (koordinat juga ke OpenStreetMap untuk mencari nama tempat) · diperbarui tiap 30 menit. Koordinat: <b>lat, lon</b> (mis. -7.95, 110.35) atau derajat-menit-detik (mis. 7°57′S 110°21′E).</div>' + cfgPanel('clock') + hideBtn('clock', 'jam &amp; cuaca');
   return h;
@@ -1112,8 +1200,8 @@ function vNext() {
     '<div class="cxf cxdt"><input id="cxEd" class="cxin" type="date" value="' + esc(evDraft.date || dayKey(new Date())) + '" title="Tanggal"><input id="cxEt" class="cxin" type="time" value="' + esc(evDraft.time || pad(t.getHours()) + ':00') + '" title="Jam"></div>' +
     '<div class="cxrep">' + cfgSeg('erep', evDraft.rep, R) + '</div>' +
     '<div class="cxf"><input id="cxEn" class="cxin" placeholder="Judul agenda" maxlength="80" autocomplete="off" spellcheck="false" value="' + esc(evDraft.n) + '"><button class="cxbtn" data-act="evadd">Tambah</button></div>';
-  h += '<div class="cxf"><button class="cxbtn" data-act="ics">' + (S.icsName ? 'Ganti .ics' : 'Impor .ics') + '</button>' + (S.icsName ? '<button class="cxbtn" data-act="icsx">Lepas</button>' : '') + '<button class="cxbtn" data-act="ecopy" title="Salin daftar agenda yang tampil">Salin</button></div>' +
-    '<div class="cxs">' + (S.icsName ? 'Kalender: ' + esc(S.icsName) + ' (' + S.ics.length + ' kejadian 30 hari, dibaca ulang tiap jam). ' : 'Impor .ics dari Google Calendar / Outlook. ') + 'Dibaca lokal, tanpa jaringan.</div>' + cfgPanel('next') + hideBtn('next', 'agenda');
+  h += '<div class="cxf"><button class="cxbtn" data-act="ics">' + (S.icsName ? 'Ganti .ics' : 'Impor .ics') + '</button>' + (S.icsName ? '<button class="cxbtn" data-act="icsr" title="Baca ulang berkas .ics sekarang">Muat ulang</button><button class="cxbtn" data-act="icsx">Lepas</button>' : '') + '<button class="cxbtn" data-act="ecopy" title="Salin daftar agenda yang tampil">Salin</button></div>' +
+    '<div class="cxs">' + (S.icsName ? 'Kalender: ' + esc(S.icsName) + ' (' + S.ics.length + ' kejadian 30 hari, dibaca ulang tiap jam' + (icsAt ? ', terakhir ' + hhmm(icsAt) : '') + '). ' : 'Impor .ics dari Google Calendar / Outlook. ') + 'Dibaca lokal, tanpa jaringan.</div>' + cfgPanel('next') + hideBtn('next', 'agenda');
   return h;
 }
 function syncEv() { try { const g = (q) => pop && pop.querySelector(q), d = g('#cxEd'); if (d) { const t = g('#cxEt'), n = g('#cxEn'); evDraft.date = d.value; evDraft.time = t ? t.value : evDraft.time; evDraft.n = n ? n.value : ''; } } catch { /* abaikan */ } }
@@ -1213,6 +1301,10 @@ function vMusic() {
   const pl = mediaPlaying(), M = S.mus;
   let h = head('Lagu', media ? (pl ? 'sedang diputar' : 'dijeda') : 'kosong', 'music');
   h += media ? '<div class="cxm"><b>' + esc(media.t || 'Tanpa judul') + '</b><span>' + esc(media.a || '') + '</span>' + (M.player && media.p ? '<span style="display:block">via ' + esc(media.p) + '</span>' : '') + '</div>' : '<div class="cxe">' + (probeErr ? esc(probeErr) : (mediaSeen ? 'Tidak ada lagu yang sedang diputar.' : 'Membaca sesi media Windows…')) + '</div>';
+  if (media && mediaPos && mediaPos.d > 0 && rawPos() >= 0) {   // v256: posisi lagu; diperbarui langsung oleh meterLive
+    const p = rawPos();
+    h += '<div class="cxbar"><span class="cxPos">' + fmtP(p) + '</span><i><u class="cxPosBar" style="width:' + Math.round(100 * p / mediaPos.d) + '%"></u></i><span>' + fmtP(mediaPos.d) + '</span></div>';
+  }
   h += lyHtml();
   h += '<div class="cxc"><button class="cxbtn" data-act="mk" data-k="prev" title="Sebelumnya">⏮</button><button class="cxbtn" data-act="mk" data-k="playpause" title="Putar / jeda">' + (pl ? '⏸' : '▶') + '</button><button class="cxbtn" data-act="mk" data-k="next" title="Berikutnya">⏭</button>' + (media ? '<button class="cxbtn" data-act="mcopy" title="Salin judul dan artis">📋</button>' : '') + '</div>' +
     '<div class="cxs">Judul dan artis dibaca dari kontrol media Windows (Spotify, YouTube di browser, dll.). Tombol memakai tombol media sistem.' + (S.mus.lyrics ? ' Lirik dicari di lrclib.net (judul + artis dikirim) ' + (S.mus.lyChip ? 'selama lagu diputar (Lirik di chip nyala).' : 'saat kartu ini dibuka.') + (S.mus.lyTr !== 'mati' ? ' Teks lirik ikut dikirim ke 9Router lokal untuk ' + (S.mus.lyTr === 'romaji' ? 'romaji.' : 'terjemahan.') : '') : '') + '</div>';
@@ -1273,7 +1365,10 @@ function vSys() {
   const ms = (v) => (v == null ? '<span style="color:var(--danger)">tidak menjawab</span>' : v + ' ms');
   if (Y.net && I) h += '<div class="cxg">Jaringan</div><div class="cxr"><span>Server Iris (lokal)</span><span>' + ms(net.server) + '</span></div><div class="cxr"><span>Internet (' + SYS_TGT[Y.target] + ')</span><span>' + ms(net.internet) + '</span></div>';
   else if (Y.net) h += '<div class="cxg">Jaringan</div>';
-  if (Y.svc && cs) { if (!Y.net) h += '<div class="cxg">Layanan</div>'; const L = { ok: '✅ aktif', warn: '⚠ bermasalah', down: '❌ mati' }; h += [['voicevox', 'VOICEVOX'], ['ninerouter', '9Router'], ['hermes', 'Hermes']].map(([k, n]) => '<div class="cxr"><span>' + n + '</span><span>' + (L[cs[k]] || '—') + '</span></div>').join(''); }
+  if (Y.svc) {   // v253: baris Server Iris + waktu respons; sebelumnya seluruh blok hilang bila server tak terhubung
+    if (!Y.net) h += '<div class="cxg">Layanan</div>';
+    h += svcRows(cs);
+  }
   if (Y.cpu || Y.ram || Y.up) {
     h += '<div class="cxg">Komputer</div>';
     if (!sysSt) h += '<div class="cxe">Membaca…</div>';
@@ -1293,7 +1388,52 @@ function vSys() {
     '<div class="cxs">Hanya angka: ruang drive, waktu sambung ke server Iris lokal dan ' + SYS_TGT[Y.target] + ', serta beban CPU / RAM bila dinyalakan. Tidak ada isi drive yang dibaca dan tidak ada data yang dikirim. Pilih drive: /konteks disk C Z (auto = C + drive aplikasi). Bagian lain: ikon ⚙ atau /konteks sistem.</div>' + cfgPanel('sys') + hideBtn('sys', 'chip ini');
   return h;
 }
-const VIEWS = { clock: vClock, next: vNext, todo: vTodo, music: vMusic, sys: vSys, app: vApp };
+// v255: baris layanan dipakai bersama kartu Sistem dan kartu Iris
+function svcRows(cs) {
+  const L = { ok: '✅ aktif', warn: '⚠ bermasalah', down: '❌ mati' };
+  let h = '<div class="cxr"><span>Server Iris</span><span>' + (cs ? '✅ terhubung' : '❌ tidak terhubung') + '</span></div>';
+  if (cs) {
+    const msOf = (k) => (cs.ms && Number.isFinite(cs.ms[k]) ? cs.ms[k] : null);
+    h += [['voicevox', 'VOICEVOX'], ['ninerouter', '9Router'], ['hermes', 'Hermes']].map(([k, n]) => {
+      const m = msOf(k);
+      const lab = cs[k] === 'ok' && m != null && m >= 1500 ? '🐢 lambat' : (L[cs[k]] || '—');   // >= 1,5 dtk dianggap lambat
+      return '<div class="cxr"><span>' + n + '</span><span>' + lab + (m != null ? ' · ' + m + ' ms' : '') + '</span></div>';
+    }).join('');
+  }
+  return h;
+}
+const IRIS_SVC = [['voicevox', 'VOICEVOX'], ['ninerouter', '9Router'], ['hermes', 'Hermes']];
+const irisDot = (st) => '<i class="cxdot ' + st + '"></i>';
+function irisChip() {
+  const cs = (A.conn && A.conn()) || null, slowOf = (k) => cs && cs[k] === 'ok' && cs.ms && Number.isFinite(cs.ms[k]) && cs.ms[k] >= 1500;
+  const st = IRIS_SVC.map(([k]) => (cs ? cs[k] : 'off'));
+  let b = 'Semua layanan aktif', cls = '';
+  if (!cs) { b = 'Server tidak terhubung'; cls = 'bad'; }
+  else {
+    const down = IRIS_SVC.filter(([k]) => cs[k] === 'down').map((x) => x[1]), warn = IRIS_SVC.filter(([k]) => cs[k] === 'warn').map((x) => x[1]), slow = IRIS_SVC.filter(([k]) => slowOf(k)).map((x) => x[1]);
+    if (down.length) { b = down.join(', ') + ' mati'; cls = 'bad'; }
+    else if (warn.length) { b = warn.join(', ') + ' bermasalah'; cls = 'warn'; }
+    else if (slow.length) { b = slow.join(', ') + ' lambat'; cls = 'warn'; }
+  }
+  return chip('iris', '🛰 Iris', st.map(irisDot).join(''), esc(b), 'Status layanan Iris; klik untuk detail', cls);
+}
+function vIris() {
+  const cs = (A.conn && A.conn()) || null;
+  return head('Status Iris', cs ? 'layanan lokal' : 'tidak terhubung') + svcRows(cs) +
+    '<div class="cxf"><button class="cxbtn" data-act="tosys">Detail sistem</button></div>' + hideBtn('iris', 'chip Iris');
+}
+function vTimer() {
+  const T = timerNow();
+  let h = head('Timer', T ? esc(T.label) : 'tidak ada timer berjalan');
+  if (T) {
+    h += '<div class="cxbig"><span class="ic">' + (T.pomo === 'work' ? '🍅' : T.pomo === 'break' ? '☕' : '⏱') + '</span><b class="cxTm">' + fmtT(T.left) + '</b></div>' +
+      '<div class="cxf"><button class="cxbtn" data-act="tmadd" data-v="5">+5 menit</button><button class="cxbtn" data-act="tmx">Batalkan</button></div>';
+  } else {
+    h += '<div class="cxf">' + [5, 10, 25].map((m) => '<button class="cxbtn" data-act="tmgo" data-v="' + m + '">' + m + ' mnt</button>').join('') + '<button class="cxbtn" data-act="tmgo" data-v="25" data-l="Fokus" data-p="work">🍅 Fokus 25</button></div>';
+  }
+  return h + hideBtn('timer', 'chip timer');
+}
+const VIEWS = { iris: vIris, timer: vTimer, clock: vClock, next: vNext, todo: vTodo, music: vMusic, sys: vSys, app: vApp };
 function renderPop(focus) {
   if (!popW || !VIEWS[popW]) return;
   const keep = {};
@@ -1421,7 +1561,13 @@ async function popAct(act, el) {
     }
     else if (act === 'ics') { const r = await pickIcs(); if (r && !r.ok && !r.cancelled) note('Gagal membaca .ics: ' + (r.error || '?'), 'worried'); }
     else if (act === 'icsx') await clearIcs();
+    else if (act === 'icsr') { const r = await refreshIcs(); note(r && r.ok ? 'Kalender dimuat ulang (' + S.ics.length + ' kejadian).' : 'Gagal membaca ulang berkas .ics' + (r && r.error ? ': ' + r.error : '') + '.', r && r.ok ? 'happy' : 'worried'); }   // v255
     else if (act === 'city') { const v = cl((pop.querySelector('#cxCity') || {}).value, 80); if (v) { const r = await refreshWx(true, v); if (!r.ok) note('Cuaca: ' + (r.error || 'gagal'), 'worried'); else { const ci = pop.querySelector('#cxCity'); if (ci) ci.value = ''; } } }
+    else if (act === 'tosys') { openPop('sys'); return; }   // v255
+    else if (act === 'tmadd') { if (A.timerAdd) A.timerAdd(Number(el.dataset.v) || 5); }   // v254
+    else if (act === 'tmx') { if (A.timerCancel) A.timerCancel(); closePop(); }
+    else if (act === 'tmgo') { if (A.timerStart) A.timerStart(Number(el.dataset.v) || 25, el.dataset.l || '', el.dataset.p || null); }
+    else if (act === 'wxr') { const r = await refreshWx(true); if (!r.ok) note('Cuaca: ' + (r.error || 'gagal'), 'worried'); }   // v251
     else if (act === 'sysr') { await refreshSys(); }
     else if (act === 'nset') { const k = el.dataset.k, L = NXT_ENUM[k], v = (k === 'lead' || k === 'max') ? Number(el.dataset.v) : el.dataset.v; if (L && L.includes(v)) { S.nxt[k] = v; if (k === 'view') evView = v; touch(); save(); } }   // v244
     else if (act === 'tset') { const k = el.dataset.k, L = TDO_ENUM[k], v = (k === 'soon' || k === 'limit') ? Number(el.dataset.v) : el.dataset.v; if (L && L.includes(v)) { S.tdo[k] = v; touch(); save(); } }   // v243
@@ -1434,7 +1580,7 @@ async function popAct(act, el) {
     else if (act === 'mhx') { S.mus.log = []; touch(); save(); }
     else if (act === 'mcopy') await musCopy();
     else if (act === 'lyre') { lyForce = true; lyReset(''); lyEnsure(); }
-    else if (act === 'lyform') { const pk = curPick(); lyForm.open = true; lyForm.q = pk && pk.s ? pk.s : cl(media && media.t ? (media.t.includes(' - ') || !media.a ? media.t : media.a + ' - ' + media.t) : '', 120); }
+    else if (act === 'lyform') { const pk = curPick(); lyForm.open = true; lyForm.q = pk && pk.s ? pk.s : ly.st === 'none' && ly.comp ? (ly.comp.a ? ly.comp.a + ' - ' : '') : cl(media && media.t ? (media.t.includes(' - ') || !media.a ? media.t : media.a + ' - ' + media.t) : '', 120); }
     else if (act === 'lyno') lyForm.open = false;
     else if (act === 'lygo') { const f = pop.querySelector('#cxLyQ'), v = cl(f ? f.value : lyForm.q, 120); if (!v) { if (f) f.focus(); return; } lyForm.open = false; lySetPick({ s: v, k: 0 }); lyRefetch(); }
     else if (act === 'lyalt') { if (ly.alt && ly.alt.n > 1) { const pk = curPick(); lySetPick({ s: pk ? pk.s : '', k: (ly.alt.i + 1) % ly.alt.n }); lyRefetch(); } }
@@ -1458,7 +1604,7 @@ function summary() {
   P.push(['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][d.getDay()] + ', ' + d.getDate() + ' ' + BLN[d.getMonth()] + ' ' + d.getFullYear() + ' pukul ' + hhmm(now));
   const e = nextEvent(now); if (e) P.push('agenda berikutnya ' + dayLabel(e.at, now).toLowerCase() + ' ' + hhmm(e.at) + ' "' + e.title + '"');
   const open = S.todos.filter((t) => !t.done); if (open.length) P.push(open.length + ' tugas belum selesai' + (open.some((t) => t.due && t.due < now) ? ' (' + open.filter((t) => t.due && t.due < now).length + ' terlambat)' : '') + ', teratas "' + sortTodos().filter((t) => !t.done)[0].t + '"');
-  const w = wxNow(); if (w) P.push('cuaca' + (S.place ? ' ' + S.place.split(',')[0] : '') + ' ' + WX(w.code, w.day)[1].toLowerCase() + ' ' + deg(w.t));
+  const w = wxNow(); if (w) { P.push('cuaca' + (S.place ? ' ' + S.place.split(',')[0] : '') + ' ' + WX(w.code, w.day)[1].toLowerCase() + ' ' + deg(w.t)); const nr = wxNextRain(w, 12); if (nr) P.push('hujan sekitar jam ' + nr.t.slice(11, 13) + '.00 (' + nr.rain + '%)'); }
   if (S.appTrack && run.cat) P.push('sedang di ' + CAT_LABEL[run.cat] + ' sekitar ' + Math.round(run.secs / 60) + ' menit');
   if (S.media && mediaPlaying() && media) P.push('memutar "' + media.t + '"' + (media.a ? ' oleh ' + media.a : ''));
   if (bat && S.battery && !(bat.charging && bat.level >= 1)) P.push('baterai ' + Math.round(bat.level * 100) + '%' + (bat.charging ? ' (diisi)' : ''));
@@ -1615,10 +1761,63 @@ function nlLirik(lo) {
   if (/^putar\s+ulang(?:\s+lagu(?:\s?nya)?(?:\s+ini)?)?(?:\s+dari\s+(?:awal|nol))?$/.test(lo) || /^(?:mulai\s+ulang|ulang|ulangi)\s+lagu(?:\s?nya)?(?:\s+ini)?(?:\s+dari\s+(?:awal|nol))?$/.test(lo) || /^(?:putar|mulai)\s+lagu(?:\s?nya)?(?:\s+ini)?\s+dari\s+(?:awal|nol)$/.test(lo)) return { slash: '/lagu ulang' };
   return null;
 }
+// v250: tenggat bahasa sehari-hari untuk tugas: "buat web deadline besuk jam 9" -> "/todo buat web !besok 09:00".
+// Dikenali: hari ini, besok / besuk / esok, lusa, senin..sabtu (juga "hari minggu"), minggu depan, 25/12, "25 desember", "tanggal 25";
+// jam 9, jam 9.30, jam 9 malam, jam setengah 6 sore, 14:30; tiap hari / tiap minggu; urgent / penting = prioritas.
+const NL_WD = { senin: 1, selasa: 2, rabu: 3, kamis: 4, jumat: 5, "jum'at": 5, sabtu: 6, minggu: 0, ahad: 0 };
+const NL_MON = { januari: 0, jan: 0, februari: 1, feb: 1, maret: 2, mar: 2, april: 3, apr: 3, mei: 4, juni: 5, jun: 5, juli: 6, jul: 6, agustus: 7, agu: 7, agt: 7, september: 8, sep: 8, sept: 8, oktober: 9, okt: 9, november: 10, nov: 10, desember: 11, des: 11 };
+function nlDue(str) {   // -> {s: teks tanpa frasa waktu, off: hari dari sekarang | null, hh, mm} ; hh < 0 = tanpa jam
+  let s = ' ' + String(str || '').replace(/\s+/g, ' ').trim() + ' ', off = null, hh = -1, mm = 0, m;
+  const MK = '\u0001';
+  m = s.match(/\s(?:jam|pukul|pkl)\.?\s+(setengah\s+)?(\d{1,2})(?:[.:](\d{2}))?(?:\s*(pagi|siang|sore|malam|subuh))?(?=[\s,.]|$)/i);
+  let part = '';
+  if (m) { hh = parseInt(m[2], 10); mm = m[3] ? parseInt(m[3], 10) : 0; part = (m[4] || '').toLowerCase(); if (m[1]) { hh -= 1; mm = 30; } }
+  else if ((m = s.match(/\s(\d{1,2})[:.](\d{2})(?:\s*(pagi|siang|sore|malam))?(?=[\s,.]|$)/i))) { hh = parseInt(m[1], 10); mm = parseInt(m[2], 10); part = (m[3] || '').toLowerCase(); }
+  if (m) {
+    if ((part === 'sore' || part === 'malam') && hh >= 1 && hh < 12) hh += 12; else if (part === 'malam' && hh === 12) hh = 0; else if (part === 'siang' && hh >= 1 && hh <= 6) hh += 12;
+    if (hh > 23 || mm > 59) { hh = -1; mm = 0; } else s = s.replace(m[0], ' ' + MK + ' ');
+  }
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  const dayOff = (y, mo, d) => { let dt = new Date(y, mo, d); if (dt.getDate() !== d) return null; if (dt < t0) { dt = new Date(y + 1, mo, d); } return Math.round((dt - t0) / 86400000); };
+  const dm = [
+    [/\s(hari ini|hr ini|malam ini|sore ini|pagi ini|siang ini)(?=[\s,.]|$)/i, (x) => { if (/malam/i.test(x[1]) && hh < 0) { hh = 20; } if (/sore/i.test(x[1]) && hh < 0) { hh = 16; } return 0; }],
+    [/\s(besok|besuk|esok|bsk)(?: (?:pagi|siang|sore|malam))?(?=[\s,.]|$)/i, (x) => { if (hh < 0) { const q = /(pagi|siang|sore|malam)/i.exec(x[0]); if (q) hh = { pagi: 8, siang: 12, sore: 16, malam: 20 }[q[1].toLowerCase()]; } return 1; }],
+    [/\s(lusa)(?=[\s,.]|$)/i, () => 2],
+    [/\s(?:(?:pada\s+)?(?:minggu|pekan) depan)(?=[\s,.]|$)/i, () => 7],
+    [/\s(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?(?=[\s,.]|$)/, (x) => dayOff(t0.getFullYear(), parseInt(x[2], 10) - 1, parseInt(x[1], 10))],
+    [/\s(?:tanggal|tgl)\.?\s+(\d{1,2})(?:\s+(?:bulan\s+)?([a-z]{3,9}))?(?=[\s,.]|$)/i, (x) => { const d = parseInt(x[1], 10), mo = x[2] ? NL_MON[x[2].toLowerCase()] : undefined; if (x[2] && mo === undefined) return null; if (mo !== undefined) return dayOff(t0.getFullYear(), mo, d); let dt = new Date(t0.getFullYear(), t0.getMonth(), d); if (dt.getDate() !== d) return null; if (dt < t0) dt = new Date(t0.getFullYear(), t0.getMonth() + 1, d); return dt.getDate() === d ? Math.round((dt - t0) / 86400000) : null; }],
+    [/\s(\d{1,2})\s+(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|jan|feb|mar|apr|jun|jul|agu|agt|sep|sept|okt|nov|des)(?=[\s,.]|$)/i, (x) => dayOff(t0.getFullYear(), NL_MON[x[2].toLowerCase()], parseInt(x[1], 10))],
+    [/\s(?:hari\s+)?(senin|selasa|rabu|kamis|jum'?at|sabtu|ahad|minggu)(?:\s+depan)?(?=[\s,.]|$)/i, (x) => { const w = NL_WD[x[1].toLowerCase().replace("jumat", "jumat")]; if (w === undefined) return null; if (w === 0 && !/hari\s+minggu/i.test(x[0])) return null; let d = (w - t0.getDay() + 7) % 7; if (d === 0) d = 7; return d; }],
+  ];
+  for (const [re, fn] of dm) {
+    const x = s.match(re); if (!x) continue;
+    const r = fn(x); if (r === null || r === undefined) continue;
+    off = r; s = s.replace(x[0], ' ' + MK + ' '); break;
+  }
+  if (off === null && hh < 0) return { s: s.replace(/\s+/g, ' ').trim(), off: null, hh: -1, mm: 0 };
+  s = s.replace(new RegExp('(?:\\s+(?:deadline|dedlen|dead line|tenggat(?: waktu)?|batas(?: waktu)?|paling lambat|selambat-lambatnya|sebelum|sampai|hingga|due|pada|di|pukul|jam|hari|tanggal|tgl|untuk|nya))*\\s*' + MK + '(?:\\s*(?:,|dan|-)?\\s*' + MK + ')*(?:\\s+nya)?', 'gi'), ' ');
+  s = s.replace(/\s+(?:deadline|dedlen|dead line|tenggat(?: waktu)?|batas(?: waktu)?|paling lambat|sebelum|sampai|hingga|due|pada|di|dan|untuk)\s*$/i, ' ').replace(/\s+/g, ' ').trim();
+  return { s, off, hh, mm };
+}
+function nlTugas(rest) {   // isi tugas dari kalimat -> {slash} | {msg}
+  let s = String(rest || '').trim(), rep = '', p = 0, m;
+  if ((m = s.match(/\s*\b(?:tiap|setiap)\s+(hari|minggu|pekan)\b/i))) { rep = /^h/i.test(m[1]) ? 'hari' : 'minggu'; s = (s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length)).trim(); }
+  if ((m = s.match(/(?:^|\s)(urgent|prioritas(?: tinggi)?|penting(?: banget)?)(?=[\s,.]|$)/i))) { p = 1; s = (s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim(); }
+  const d = nlDue(s); s = d.s.replace(/^(?:untuk|tentang|:|-|,)\s*/i, '').replace(/[\s,;:\-]+$/, '').trim();
+  if (!s) return { msg: 'Tugasnya apa? Contoh: tambah tugas buat web deadline besok jam 9' };
+  if (d.off !== null && d.off > 366) return { msg: 'Tenggatnya terlalu jauh, maksimal setahun.' };
+  let suf = '';
+  if (d.off !== null || d.hh >= 0) {
+    const off = d.off === null ? 0 : d.off, hh = d.hh >= 0 ? d.hh : (off === 0 ? 23 : 9), mm = d.hh >= 0 ? d.mm : (off === 0 ? 59 : 0);   // hari ini tanpa jam = akhir hari
+    suf = ' !' + (off === 1 ? 'besok ' : off === 2 ? 'lusa ' : off > 2 ? '+' + off + ' ' : '') + pad(hh) + ':' + pad(mm);
+  }
+  return { slash: '/todo ' + (p ? '!!' : '') + s.slice(0, 120) + (rep ? ' tiap ' + (rep === 'hari' ? 'hari' : 'minggu') : '') + suf };
+}
 function nl(raw) {
   let t = String(raw || '').replace(/\s+/g, ' ').trim();
   if (!t || t.length > 180 || t[0] === '/' || /^https?:\/\//i.test(t)) return null;
   t = t.replace(NL_LEAD, '').replace(NL_TRAIL, '').trim();
+  t = t.replace(/\b(besuk|besoq|esok|bsk)\b/gi, 'besok');   // v250: ragam ejaan "besok"
   if (t && t.length <= 80) { const r0 = nlLirik(t.toLowerCase().replace(/[,!?;…"“”()]/g, ' ').replace(/\s+/g, ' ').trim()); if (r0) return r0; }   // v248
   if (!t || t.split(' ').length > 16 || !NL_VERB.test(t)) return null;
   if (/^(apakah|siapa|kenapa|mengapa|gimana|bagaimana|kapan|dimana|di mana|berapa|mana|kok|masa|bukannya)\b/i.test(t)) return null;
@@ -1626,7 +1825,7 @@ function nl(raw) {
   let m;
   const T = '(?:tugas|todo|to-do)', A = '(?:agenda|jadwal|acara)', ADD = '(?:tambah\\w*|buat\\w*|bikin\\w*|catat\\w*|masukkan|tulis\\w*)';
   // --- tugas ---
-  if ((m = t.match(new RegExp('^' + ADD + '\\s+(?:satu\\s+)?(?:ke\\s+)?(?:daftar\\s+)?' + T + '(?:\\s+baru)?\\s*[:\\-,]?\\s+(.{2,})$', 'i'))) || (m = t.match(/^(?:tugas|todo)\s+baru\s*[:\-]\s*(.{2,})$/i))) return { slash: '/todo ' + m[1].trim().slice(0, 120) };
+  if ((m = t.match(new RegExp('^' + ADD + '\\s+(?:satu\\s+)?(?:ke\\s+)?(?:daftar\\s+)?' + T + '(?:\\s+baru)?\\s*[:\\-,]?\\s+(.{2,})$', 'i'))) || (m = t.match(/^(?:tugas|todo)\s+baru\s*[:\-]\s*(.{2,})$/i))) return nlTugas(m[1]);
   if ((m = lo.match(/^(?:tandai|centang|selesaikan|beres(?:kan|in)?)\s+tugas\s+(?:nomor\s+|no\.?\s*|ke\s*)?(\d+(?:\s*(?:,|dan|&)?\s*\d+)*)(?:\s+(?:sudah\s+)?(?:selesai|beres|done))?$/)) || (m = lo.match(/^tugas\s+(?:nomor\s+|no\.?\s*)?(\d+(?:\s*(?:,|dan|&)?\s*\d+)*)\s+(?:sudah\s+)?(?:selesai|beres|done)$/))) return { slash: '/todo selesai ' + nlNums(m[1]) };
   if ((m = lo.match(/^(?:buka lagi|buka ulang|batalkan (?:centang|selesai))\s+tugas\s+(?:nomor\s+|no\.?\s*)?(\d+(?:\s*(?:,|dan|&)?\s*\d+)*)$/))) return { slash: '/todo buka ' + nlNums(m[1]) };
   if (/^(?:bersihkan|buang)\s+(?:semua\s+)?tugas\s+(?:yang\s+)?(?:sudah\s+)?selesai$/.test(lo)) return { slash: '/todo bersih' };
@@ -1678,9 +1877,9 @@ function cmd(name, arg) {
   switch (name) {
     case 'widget': {
       if (w1 === 'atur' || w1 === 'set') return widgetCfgCmd(rest);
-      const map = { jam: 'clock', cuaca: 'clock', agenda: 'next', todo: 'todo', tugas: 'todo', lagu: 'music', musik: 'music', disk: 'sys', jaringan: 'sys', sistem: 'sys', app: 'app', aplikasi: 'app' };
+      const map = { jam: 'clock', cuaca: 'clock', agenda: 'next', todo: 'todo', tugas: 'todo', lagu: 'music', musik: 'music', disk: 'sys', jaringan: 'sys', sistem: 'sys', app: 'app', aplikasi: 'app', timer: 'timer', pomodoro: 'timer', iris: 'iris', layanan: 'iris' };
       if (!arg) { S.rail = !S.rail; }
-      else if (onoff(w1) !== undefined || w1 === 'semua') { S.rail = w1 === 'semua' ? true : onoff(w1); if (S.rail) { S.w.clock = S.w.next = S.w.todo = S.w.music = S.w.sys = S.w.app = true; S.media = true; } }   // v170: /widget nyala (atau semua, atau nyala semua) = semua widget menyala lagi; chip aplikasi tetap butuh /konteks app nyala
+      else if (onoff(w1) !== undefined || w1 === 'semua') { S.rail = w1 === 'semua' ? true : onoff(w1); if (S.rail) { S.w.clock = S.w.timer = S.w.iris = S.w.next = S.w.todo = S.w.music = S.w.sys = S.w.app = true; S.media = true; } }   // v170: /widget nyala (atau semua, atau nyala semua) = semua widget menyala lagi; chip aplikasi tetap butuh /konteks app nyala
       else if (map[w1]) { const k = map[w1], v = onoff(rest[0]); S.w[k] = v === undefined ? !S.w[k] : v; if (k === 'music' && S.w[k]) S.media = true; if (k === 'app' && S.w[k] && !S.appTrack) note('Chip aplikasi butuh pelacak: /konteks app nyala', 'neutral'); }
       else { report(['Format: /widget [nyala|mati]  atau  /widget <jam|agenda|todo|lagu|disk|app> [nyala|mati]  atau  /widget atur']); return true; }
       touch(); save(); applyProbe(); tick(true); railPlace();
@@ -2044,6 +2243,7 @@ export function init(a) {
   } catch { /* abaikan: daftar lama tetap di tempatnya */ }
   pruneOld(); applyProbe(); window.addEventListener('iris-side', onSide); railPlace(); tick(true);
   setInterval(() => { tick(false); }, 5000);
+  setInterval(() => { if (!S.rail || document.hidden) return; if (S.w.timer) timerLive(); meterLive(); }, 500);   // v254: hitung mundur chip / kartu Timer
   setInterval(railTick, 500);
   try {   // v182: menu buka / tutup = kartu langsung menyesuaikan. v191: popover Timer / Baju / Pengaturan / Clipboard sama; membuka salah satunya juga menutup kartu detail (#cxPop) agar tidak bertumpuk
     const mo = new MutationObserver(() => {
@@ -2072,7 +2272,7 @@ export function init(a) {
   try { hudTele(); } catch (e) { console.warn('hudTele:', e); }   // v139: telemetri header chat
   try { hudRing(); } catch (e) { console.warn('hudRing:', e); }   // v140: cincin RAM di dock
   // v157: musicNow() = lagu yang SEDANG diputar ({t, a}) atau null; hanya dibaca app.js (/nari musik), tidak dikirim ke mana pun. null juga bila pembaca lagu mati.
-  window.irisCtx = { cmd, nl, prefix, summary, open: openPop, state: S, micHook, musicNow: () => ((S.media && S.w.music && mediaPlaying() && media) ? { t: media.t, a: media.a } : null) };
+  window.irisCtx = { cmd, nl, prefix, summary, open: openPop, state: S, micHook, timerInRail, connChanged: () => { try { tick(false); } catch { /* abaikan */ } }, timerChanged: () => { tick(true); railPlace(); timerLive(); }, musicNow: () => ((S.media && S.w.music && mediaPlaying() && media) ? { t: media.t, a: media.a } : null) };
 }
 /* v139: telemetri di header kotak chat (gaya panel Iris Launcher): CPU + RAM bersegmen dan jam. Hanya dibaca saat kotak chat TERBUKA dan jendela terlihat
    (poll 3 dtk lewat sysStats yang sudah ada; jam 1 dtk); ditutup = semua pewaktu berhenti. Hanya angka persen CPU / RAM, tidak membaca isi layar atau jendela.

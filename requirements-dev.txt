@@ -1,0 +1,11 @@
+# by: KangJiho
+# Untuk tes dan linter saja (CI dan pengembangan). Server sendiri memakai requirements.txt.
+# Sengaja tidak menyertakan paket besar yang opsional (faster-whisper, winocr, dst.): tes memakai layanan palsu.
+fastapi>=0.110
+uvicorn[standard]>=0.29
+httpx>=0.27
+python-dotenv>=1.0
+pillow>=10.0
+pytest>=8.0
+pytest-timeout>=2.3
+ruff>=0.6

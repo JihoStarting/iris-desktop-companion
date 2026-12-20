@@ -2041,6 +2041,41 @@ _LO_FILTER = {
 }
 
 
+LO_MAX_OUT = 300 * 1024 * 1024   # v249c: batas ukuran satu berkas keluaran LibreOffice (dokumen rekayasa bisa membengkak jadi PDF raksasa)
+
+
+def _kill_tree(p) -> None:
+    """v249c: soffice(.exe) hanyalah peluncur; prosesnya yang sebenarnya (soffice.bin) anak proses. subprocess.run(timeout=) hanya membunuh peluncurnya,
+    jadi anak yang menggantung tetap hidup, memakan CPU, dan mengunci folder profil sementara (di Windows penghapusan folder gagal)."""
+    try:
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True, timeout=15, creationflags=0x08000000)
+        else:
+            import signal
+            os.killpg(os.getpgid(p.pid), signal.SIGKILL)
+    except Exception:   # noqa: BLE001
+        pass
+    try:
+        p.kill()
+    except Exception:   # noqa: BLE001
+        pass
+
+
+def _run_killtree(cmd: list, timeout: float):
+    kw = {"creationflags": 0x08000000} if sys.platform == "win32" else {"start_new_session": True}
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw)
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_tree(p)
+        try:
+            p.communicate(timeout=10)
+        except Exception:   # noqa: BLE001
+            pass
+        raise
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
 def lo_convert(blob: bytes, src_ext: str, to: str, label: str = "") -> list:
     """Jalankan LibreOffice headless pada salinan sementara. Mengembalikan [(nama_keluaran, bytes)]. Profil terpisah, tanpa jaringan, ada batas waktu."""
     exe = find_soffice()
@@ -2059,7 +2094,7 @@ def lo_convert(blob: bytes, src_ext: str, to: str, label: str = "") -> list:
         prof_url = "file:///" + prof.replace("\\", "/").lstrip("/")
         cmd = [exe, "--headless", "--norestore", "--nolockcheck", "--nodefault", "-env:UserInstallation=" + prof_url, "--convert-to", flt, "--outdir", outd, src]
         try:
-            p = subprocess.run(cmd, capture_output=True, timeout=LO_TIMEOUT, creationflags=(0x08000000 if sys.platform == "win32" else 0))
+            p = _run_killtree(cmd, LO_TIMEOUT)
         except subprocess.TimeoutExpired:
             raise DocError("lo_timeout", "%s: LibreOffice terlalu lama (lebih dari %d detik)." % (label or "Berkas", LO_TIMEOUT))
         except OSError as e:
@@ -2068,6 +2103,8 @@ def lo_convert(blob: bytes, src_ext: str, to: str, label: str = "") -> list:
         for n in sorted(os.listdir(outd)):
             fp = os.path.join(outd, n)
             if os.path.isfile(fp) and os.path.getsize(fp) > 0:
+                if os.path.getsize(fp) > LO_MAX_OUT:
+                    raise DocError("too_big", "%s: hasil konversinya lebih dari %d MB, dibatalkan." % (label or "Berkas", LO_MAX_OUT >> 20))
                 with open(fp, "rb") as f:
                     outs.append((n, f.read()))
         if not outs:

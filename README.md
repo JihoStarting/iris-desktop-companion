@@ -5,7 +5,7 @@
 <h3 align="center">Asisten AI yang punya wujud: avatar 3D di desktop, suara hidup, dan tangan yang bisa bekerja di komputermu, dengan pagar berlapis.</h3>
 
 <p align="center">
-  <img alt="Versi" src="https://img.shields.io/badge/versi-v1.4.1-8B7CFF?style=for-the-badge&labelColor=0E1022">
+  <img alt="Versi" src="https://img.shields.io/badge/versi-v1.4.2-8B7CFF?style=for-the-badge&labelColor=0E1022">
   <img alt="Platform" src="https://img.shields.io/badge/Windows%20%2B%20WSL2-3DD6C6?style=for-the-badge&labelColor=0E1022">
   <img alt="Pengujian" src="https://img.shields.io/badge/pengujian-sebagian-E0A458?style=for-the-badge&labelColor=0E1022">
   <img alt="Lisensi" src="https://img.shields.io/badge/lisensi-all%20rights%20reserved-555B7A?style=for-the-badge&labelColor=0E1022">
@@ -76,15 +76,15 @@
 </details>
 
 > [!TIP]
-> **Terbaru (18 sampai 19 Desember 2026):**
+> **Terbaru (18 sampai 20 Desember 2026):**
 >
+> - **Lirik di kartu Lagu (v247 sampai v249b):** lirik berwaktu dari LRCLIB dengan sorotan baris, geseran per lagu, lirik di chip (opsional), pencarian manual dan versi lain, romaji / terjemah Indonesia (opt-in lewat 9Router lokal), serta penanganan video kompilasi YouTube. Perintah `/lagu` kini punya 40 lebih bentuk, lihat [Perintah `/lagu` lengkap](docs/PERINTAH.md#perintah-lagu-lengkap-v249).
+> - **Ketik biasa jadi perintah (v245, v246):** kalimat tanpa `/` dipetakan ke perintah yang sama; kalimat bebas dipahami model lewat `/niat`.
+> - **Pengerasan keamanan (v249c):** path UNC ditolak (cegah bocor hash NTLM; `IRIS_ALLOW_UNC=1` membukanya), pemeriksa kode izin otomatis menolak operasi berukuran raksasa, berkas `/transkrip` yang menyamar sebagai media ditolak, dan LibreOffice yang menggantung dimatikan beserta anak prosesnya.
 > - **README diperluas:** bagian [Alat unggulan](#alat-unggulan) (alur `/rea` dan terjemah layar), [Aliran data](#aliran-data), [Model ancaman](#model-ancaman), [Cek pasca-instal](#cek-pasca-instal), pohon diagnosis masalah, dan [referensi cepat protokol](#protokol).
 > - **Kode tertata ulang** di `backend/`, `electron/`, dan `renderer/`; data dan log runtime pindah ke `storage/data/` dan `storage/logs/`.
-> - **`/statistik llm`:** pemakaian model bahasa per fitur (panggilan, galat, karakter), hanya angka, tanpa isi pesan.
-> - **Model cadangan** opsional (`NINEROUTER_FALLBACK_MODEL`) sebagai jaring terakhir bila seluruh combo gagal.
-> - **`/tekateki harian`:** tantangan harian dengan bonus poin dan hitungan hari beruntun.
-> - **CCTV God Eye** didokumentasikan penuh (peta, dinding, rekam gerakan, kiosk).
-> - **`iris_rs/`:** akselerator Rust opsional untuk pemindai string `/rea`.
+> - **`/statistik llm`**, **model cadangan** opsional (`NINEROUTER_FALLBACK_MODEL`), dan **`/tekateki harian`** (v240).
+> - **CCTV God Eye** didokumentasikan penuh (peta, dinding, rekam gerakan, kiosk), dan **`iris_rs/`** (akselerator Rust opsional untuk pemindai string `/rea`).
 >
 > Rinciannya di [Changelog](docs/CHANGELOG.md) dan [docs/CCTV.md](docs/CCTV.md).
 
@@ -118,7 +118,7 @@ Hermes Agent di WSL2, terminalnya di sandbox Docker **tanpa jaringan**. Tindakan
 | | |
 |---|---|
 | **Modular** | Tiap fitur gagal sendiri-sendiri; hanya chat dan avatar yang wajib |
-| **Skala** | Sekitar 35.300 baris di 16 berkas inti, 14 dokumen, 83 saluran IPC di dua jembatan |
+| **Skala** | Sekitar 33.900 baris di 16 berkas inti, 14 dokumen, lebih dari 100 saluran IPC di dua jembatan (64 di overlay, 37 `invoke` / `send` di CCTV) |
 | **Pemantauan** | Pemakaian LLM per hari dan per fitur (`/statistik llm`), RAM (`/sistem`), kesehatan layanan (`/health`) |
 | **Status** | Tiap area berlabel Lulus, Sebagian, atau Belum diuji di [Status](#status) |
 
@@ -172,7 +172,7 @@ Hermes Agent di WSL2, terminalnya di sandbox Docker **tanpa jaringan**. Tindakan
 | | Dokumen | Foto ke PDF / Word, alat PDF, ubah format, notulen, surat resmi, cari file lokal |
 | | CCTV | Kamera IP dan CCTV publik daerah: dinding, peta God Eye, rekam saat gerak, hitung kendaraan, kiosk |
 | | Mini-browser | Sepuluh akun terpisah dan jembatan baca-saja untuk Hermes |
-| **Keseharian** | Widget HUD | Jam, cuaca, agenda, tugas, lagu, penyimpanan, jaringan |
+| **Keseharian** | Widget HUD | Jam, cuaca (per jam, UV, matahari), agenda, tugas, timer, lagu, aplikasi, status layanan, penyimpanan, jaringan |
 | | Catatan dan fokus | `/catat`, `/todo`, Pomodoro, statistik, cadangan lokal |
 | | Belajar Jepang | Mode belajar, kuis kana, kartu dari terjemahan, teka-teki dengan tantangan harian |
 | | Pemakaian LLM | `/statistik llm`: panggilan, galat, karakter, dan gambar per fitur; model cadangan opsional |
@@ -503,24 +503,24 @@ Satu pesan melewati beberapa lapisan sebelum Iris menjawab. Awalan `/agen` membe
 
 | Lapisan | Berkas utama | Baris | Tugas |
 |---|---|--:|---|
-| **Python** | `backend/server.py` | 6.572 | WebSocket, LLM, suara, agen, izin, kesehatan |
-| | `backend/iris_docs.py` | 2.724 | Foto ke PDF / Word, alat PDF, konversi, notulen, surat |
+| **Python** | `backend/server.py` | 6.651 | WebSocket, LLM, suara, agen, izin, kesehatan |
+| | `backend/iris_docs.py` | 2.761 | Foto ke PDF / Word, alat PDF, konversi, notulen, surat |
 | | `backend/iris_translate_img.py` | 1.767 | OCR dan penggambar ulang terjemahan layar |
 | | `backend/iris_games.py` | 1.147 | `/tekateki` (なぞなぞ): bank teka-teki, pembuat dan pemeriksa jawaban lewat LLM, tantangan harian, skor |
 | | `backend/iris_web.py` | 396 | Klien baca-saja jembatan mini-browser untuk Hermes (`state`, `text`, `elements`, `shot`) dengan pembersih isi web |
-| **Renderer** | `renderer/app.js` | 8.778 | Avatar VRM, bubble, perintah `/`, palet, monitor |
+| **Renderer** | `renderer/app.js` | 8.944 | Avatar VRM, bubble, perintah `/`, palet, monitor |
 | | `renderer/index.html` | 4.113 | Markup dan CSS overlay |
-| | `renderer/ctx.js` | 1.508 | Widget HUD: jam, cuaca, agenda, tugas, lagu |
-| **Electron** | `electron/main.js` | 3.696 | Jendela, tray, pintasan, IPC, keamanan jendela |
+| | `renderer/ctx.js` | 2.382 | Widget HUD: jam, cuaca, agenda, tugas, timer, lagu, aplikasi, status Iris |
+| **Electron** | `electron/main.js` | 3.760 | Jendela, tray, pintasan, IPC, keamanan jendela |
 | | `electron/cctv/cctv-main.js` | 1.555 | `ffmpeg`, katalog, peta, klip gerakan, hitung kendaraan |
 | | `electron/cctv/cctv-core.js` | 359 | Pengurai portal dan alamat siaran, penyaring alamat lokal |
-| | `electron/ctx-main.js` | 316 | Sisi main widget HUD |
+| | `electron/ctx-main.js` | 500 | Sisi main widget HUD: cuaca, kalender, sistem, media, lirik |
 | | `electron/cctv/cctv-alat.js` | 119 | Alat CLI: `cek` (diagnosis portal) dan `siapkan` (unduh model) |
-| | `electron/preload.js` | 125 | Jembatan sempit renderer ke main |
+| | `electron/preload.js` | 131 | Jembatan sempit renderer ke main |
 | | `electron/cctv/cctv-preload.js` | 63 | Jembatan sempit jendela CCTV ke main |
 | **Jendela CCTV** | `electron/cctv/cctv.html` | 2.100 | Dinding, peta God Eye, penanda, klip, HUD |
 
-Angka baris dihitung ulang dengan `wc -l` dari berkas yang diunggah pada 18 Desember 2026 (17 berkas, termasuk 66 baris `iris_rs/src/lib.rs`). Modul `/rea` dan peluncur tidak termasuk.
+Angka baris dihitung ulang dengan `wc -l` dari berkas yang diunggah pada 20 Desember 2026 (`iris_rs/src/lib.rs` tidak ikut terunggah kali ini). Modul `/rea` dan peluncur tidak termasuk.
 
 | Antarmuka | Rincian |
 |---|---|
@@ -763,7 +763,7 @@ Modul terpasang di `.venv` (bukan di repositori; `iris_rs/target/` ada di `.giti
 
 ### Menjalankan dengan peluncur
 
-`IrisLauncher.exe` (v1.4.1) menyalakan WSL, layanan pendukung, server, dan overlay sekaligus, lalu memeriksa kesehatan tiap layanan. Bangun sendiri dengan `IrisLauncher-src\build.bat` (memakai `csc.exe` bawaan Windows). Detail di [docs/PELUNCUR.md](docs/PELUNCUR.md).
+`IrisLauncher.exe` (v1.4.2) menyalakan WSL, layanan pendukung, server, dan overlay sekaligus, lalu memeriksa kesehatan tiap layanan. Bangun sendiri dengan `IrisLauncher-src\build.bat` (memakai `csc.exe` bawaan Windows). Detail di [docs/PELUNCUR.md](docs/PELUNCUR.md).
 
 <details>
 <summary><b>Skrip di balik peluncur</b></summary>
@@ -826,6 +826,11 @@ Semua pengaturan dibaca dari `.env` (folder proyek atau folder user Windows; `~/
 | `IRIS_HISTORY_DAYS` | `3` | Lama riwayat percakapan disimpan |
 | `IRIS_MAX_WS` | `8` | Koneksi `/ws` bersamaan |
 | `IRIS_HEALTH_SEC` | `45` | Jeda dorong status kesehatan ke overlay (minimal 15) |
+| `IRIS_LOG_FILE` | `storage/logs/iris-server-app.log` | Berkas log berotasi; `off` mematikan berkas (konsol tetap) |
+| `IRIS_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, atau `ERROR` |
+| `IRIS_LOG_MAX_MB` / `IRIS_LOG_BACKUPS` | `5` / `3` | Ukuran satu berkas log sebelum dirotasi / jumlah berkas lama |
+| `IRIS_HTTP_RETRIES` | `2` | Jumlah ulangan untuk permintaan HTTP yang aman diulang |
+| `IRIS_HTTP_BACKOFF` / `IRIS_HTTP_MAX_BACKOFF` | `0.4` / `4` | Jeda awal dan batas jeda antar ulangan (detik) |
 | `IRIS_OCR_MAX_IMAGES` | `20` | Gambar per perintah `/ocr` |
 | `IRIS_NOTULEN_MAX_MIN` | `120` | Rekaman `/notulen` lebih panjang dipotong |
 | `IRIS_TL_MAX_PIXELS` | `40000000` | Terjemah layar menolak gambar di atas batas ini |
@@ -1123,6 +1128,10 @@ Tes meng-import `server` dari `backend/`, jadi sertakan `backend` di `PYTHONPATH
 $env:PYTHONPATH = "$PWD\backend"
 
 python -m pytest tests\test_approval_gate.py -q   # gerbang izin, termasuk ujung ke ujung lewat /ws
+pip install -r requirements-dev.txt                 # sekali saja (pytest, ruff, dan pendukung)
+python -m pytest tests -q                           # semua tes Python, termasuk /ws melawan Hermes / 9Router / VOICEVOX palsu
+ruff check                                          # linter Python (aturan sempit: galat nyata saja)
+npm install; npm run lint; npm test                 # eslint, dan tes /cadangan + /pulihkan (node --test)
 python tests\test_envreader.py
 python tests\test_path_berspasi.py
 python tests\test_sandbox.py
@@ -1221,10 +1230,10 @@ Urutan kerjanya: rapikan dan uji yang sudah ada dulu, baru tambah fitur atau mig
 |:-:|---|---|---|
 | Tinggi | Izin dan konfirmasi tindakan berisiko | Ada: konfirmasi `/agen`, kartu izin dua klik, sandbox, izin otomatis baca-saja | Tutup celah tercatat (mis. `rm` berkutip); uji sampel injeksi di PC |
 | Tinggi | Backup dan pemulihan | Sebagian: `/cadangan`, `/pulihkan` | Uji pemulihan ujung ke ujung; dokumentasikan |
-| Sedang | Logging terstruktur | Sebagian: awalan `[INFO]` / `[WARN]` / `[FATAL]` lewat `print` | Pindah ke modul `logging` dengan berkas log |
-| Sedang | Timeout dan retry | Sebagian: `HERMES_TIMEOUT`, sambung ulang WebSocket bertahap | Samakan kebijakan di semua klien HTTP |
-| Sedang | Tes otomatis di CI | Banyak tes mandiri; CI baru memeriksa sintaks Python | Jalankan tes di CI; tambah integrasi `/ws` dengan Hermes palsu |
-| Rendah | Format kode dan analisis statis | Belum ada | Tambahkan linter ke CI |
+| Sedang | Logging terstruktur | Ada (v257): `iris_log.py`, berkas berotasi `storage/logs/iris-server-app.log`, rahasia disamarkan | Pindahkan modul pendamping (`iris_docs`, `iris_games`, dst.) ke logger yang sama |
+| Sedang | Timeout dan retry | Ada (v257): `iris_http.py` (preset timeout + retry aman) dipakai semua klien di `server.py`; WebSocket tetap bertahap | `iris_games.py` masih punya klien sendiri |
+| Sedang | Tes otomatis di CI | Ada (v257): `tests/` (pytest + `node --test`), integrasi `/ws` dengan Hermes palsu, `.github/workflows/ci.yml` | Belum dijalankan di PC Windows; tambah tes `/rea` dan dokumen |
+| Rendah | Format kode dan analisis statis | Ada (v257): `ruff.toml` dan `eslint.config.js`, aturan sempit (galat nyata saja) | Perluas aturan bertahap |
 | Rendah | Smart Memory 2.0 | Dasar ada, dengan saringan rahasia | Kategori, persetujuan sebelum simpan, tampilan lihat/koreksi/hapus |
 | Rendah | Smart Task Manager | Sebagian: `/todo`, `/jadwal`, pembatalan tugas agen | Satukan status, progres, dan riwayat dalam satu tampilan |
 | Opsional | Coding Assistant, Personal Knowledge Base | Belum ada | Usulan berupa diff; pencarian semantik dengan rujukan sumber dan kontrol hapus indeks |
@@ -1295,8 +1304,8 @@ Anggap area *Belum diuji* sebagai eksperimental. Yang sudah lulus di PC antara l
 | Hermes Agent dipasang | 28 September 2026 |
 | Overlay mulai dikembangkan | 28 Oktober 2026 |
 | Dipublikasikan di GitHub | 5 November 2026 |
-| Versi terbaru | v1.4.1 (peluncur, sesuai `AssemblyVersion` di `IrisLauncher.cs`) |
-| Terakhir diperbarui | 19 Desember 2026 |
+| Versi terbaru | v1.4.2 (peluncur, sesuai `AssemblyVersion` di `IrisLauncher.cs`) |
+| Terakhir diperbarui | 20 Desember 2026 |
 
 <details>
 <summary><b>Linimasa perkembangan 2026</b></summary>
@@ -1356,7 +1365,7 @@ Bahan yang paling membantu, tanpa membocorkan rahasia:
 | Status layanan | `http://127.0.0.1:8765/health` |
 | Hasil diagnosis | `iris-doctor.ps1` (atau tombol Doctor di peluncur) |
 | Log terkait | `storage/logs/iris-server.out.log` dan `iris-server.err.log` (untuk overlay: `iris-overlay.*.log`) |
-| Versi | Peluncur (v1.4.1), tanggal pembaruan README, dan `VERSION` di `/rea` bila terkait |
+| Versi | Peluncur (v1.4.2), tanggal pembaruan README, dan `VERSION` di `/rea` bila terkait |
 
 > [!WARNING]
 > Hapus `COMPANION_TOKEN`, kunci API, path pribadi, dan isi percakapan dari log sebelum dibagikan. Untuk celah keamanan, jangan buka issue publik; hubungi pemilik repositori langsung.
@@ -1391,5 +1400,5 @@ Bahan yang paling membantu, tanpa membocorkan rahasia:
 Repositori dapat dilihat publik, tetapi hak cipta dilindungi (**All rights reserved**): kode tidak boleh disalin, dimodifikasi, disebarkan, atau dipakai ulang tanpa izin tertulis, lihat [LICENSE](LICENSE). Aset pihak ketiga (model, suara, gambar karakter) mengikuti lisensi pembuatnya.
 
 <p align="center">
-  <sub><code>IRIS // v1.4.1</code> &nbsp;·&nbsp; by: KangJiho</sub>
+  <sub><code>IRIS // v1.4.2</code> &nbsp;·&nbsp; by: KangJiho</sub>
 </p>
