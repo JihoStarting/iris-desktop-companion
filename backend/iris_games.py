@@ -1074,7 +1074,7 @@ def tutup_klien() -> None:
     if k is not None:
         try:
             k.close()
-        except Exception:   # penutupan tidak boleh menjatuhkan proses yang sedang berhenti
+        except Exception:   # penutupan tidak boleh menjatuhkan proses yang sedang berhenti   # noqa: S110
             pass
 
 

@@ -1290,6 +1290,7 @@ USAGE_ON = os.getenv("IRIS_USAGE", "1").strip().lower() not in ("0", "off", "mat
 USAGE_FILE = Path(os.getenv("IRIS_USAGE_FILE", "").strip() or _data_path("iris-usage.json"))
 USAGE_DAYS = 35            # hari yang disimpan
 _usage_lock = threading.Lock()
+_usage_warned = {"done": False}   # penanda: galat pencatatan pemakaian baru dilaporkan sekali
 _usage_data: dict | None = None
 _usage_saved = 0.0
 
@@ -1375,8 +1376,10 @@ def usage_note(tag: str, model: str, messages, chars_out: int, secs: float, fail
             mm = day.setdefault("models", {})
             mm[model] = mm.get(model, 0) + 1
             _usage_save()
-    except Exception:   # noqa: BLE001
-        pass
+    except Exception as e:   # noqa: BLE001
+        if not _usage_warned["done"]:   # sekali saja: fungsi ini dipanggil tiap panggilan LLM, jangan banjiri terminal
+            _usage_warned["done"] = True
+            _log(f"[WARN] pencatatan pemakaian LLM gagal ({type(e).__name__}: {str(e)[:120]}); angka /statistik llm bisa kurang. Pesan ini hanya muncul sekali.", flush=True)
 
 
 def _usage_k(n) -> str:
@@ -1572,7 +1575,7 @@ def _llm_error_detail(body: str) -> str:
         if isinstance(err, dict):
             err = err.get("message") or err.get("error") or ""
         body = str(err)
-    except Exception:
+    except Exception:   # noqa: S110 - isi galat bukan JSON; pakai teks mentah
         pass
     return re.sub(r"\s+", " ", body).strip()[:90]
 
@@ -1912,7 +1915,7 @@ def _rea_stage_copy(src: str) -> str:
         if not same:
             shutil.copy2(str(sp), str(dest))
     except OSError as e:
-        raise SandboxPathError("gagal menyalin ke sandbox: " + str(e)[:160])
+        raise SandboxPathError("gagal menyalin ke sandbox: " + str(e)[:160]) from e
     return str(dest)
 
 
@@ -1959,7 +1962,7 @@ def _rea_stage_folder(sp: Path) -> str:
         raise
     except OSError as e:
         dest.unlink(missing_ok=True)
-        raise SandboxPathError("gagal mengemas folder: " + str(e)[:160])
+        raise SandboxPathError("gagal mengemas folder: " + str(e)[:160]) from e
     if n == 0:
         dest.unlink(missing_ok=True)
         raise SandboxPathError("folder kosong: " + str(sp)[:200])
@@ -4040,8 +4043,8 @@ def _extract_pdf(data: bytes, limit: int) -> tuple[str, str]:
         return "\n\n".join(out), f"PDF, {pages} halaman"
     try:
         import fitz   # PyMuPDF
-    except ImportError:
-        raise ImportError("Membaca PDF butuh pustaka pypdf. Jalankan: pip install pypdf (di venv server), lalu restart server.")
+    except ImportError as err:
+        raise ImportError("Membaca PDF butuh pustaka pypdf. Jalankan: pip install pypdf (di venv server), lalu restart server.") from err
     doc = fitz.open(stream=data, filetype="pdf")
     out, n = [], 0
     for i, pg in enumerate(doc, 1):
@@ -4066,8 +4069,8 @@ def _transcribe_media(f: dict, max_sec: int | None = None) -> tuple[str, str]:
     try:
         from faster_whisper import WhisperModel
         from faster_whisper.audio import decode_audio
-    except ImportError:
-        raise ImportError("Transkrip suara butuh faster-whisper. Jalankan: pip install faster-whisper, lalu restart server.")
+    except ImportError as err:
+        raise ImportError("Transkrip suara butuh faster-whisper. Jalankan: pip install faster-whisper, lalu restart server.") from err
     if _stt_model is None:
         _log(f"[{stamp()}] memuat model STT '{STT_MODEL_NAME}' ({STT_DEVICE}, {STT_COMPUTE})...", flush=True)
         _stt_model = WhisperModel(STT_MODEL_NAME, device=STT_DEVICE, compute_type=STT_COMPUTE)
@@ -4076,7 +4079,7 @@ def _transcribe_media(f: dict, max_sec: int | None = None) -> tuple[str, str]:
     try:
         audio = decode_audio(str(f["path"]), sampling_rate=16000)
     except Exception as e:
-        raise ValueError(f"tidak ada trek suara yang bisa dibaca ({str(e)[:80]})")
+        raise ValueError(f"tidak ada trek suara yang bisa dibaca ({str(e)[:80]})") from e
     total = len(audio) / 16000.0
     clipped = total > limit_sec
     audio = audio[: int(limit_sec * 16000)]
@@ -4114,8 +4117,8 @@ def extract_file_text(f: dict, limit: int) -> tuple[str, str]:
         if ext == "pptx":
             return _extract_pptx(src)
         return _extract_xlsx(src, limit)
-    except zipfile.BadZipFile:
-        raise ValueError("file rusak atau bukan format Office yang valid (file lama .doc/.xls/.ppt tidak didukung)")
+    except zipfile.BadZipFile as err:
+        raise ValueError("file rusak atau bukan format Office yang valid (file lama .doc/.xls/.ppt tidak didukung)") from err
 
 
 _FF_TEXT_HEADS = (b"#extm3u", b"#ext-x", b"ffconcat", b"<?xml", b"<mpd", b"<smil", b"[playlist]", b"v=0", b"#extinf", b"file ", b"http:", b"https:", b"ftp:")
@@ -4839,8 +4842,8 @@ def _doc_read_path(raw, want_exts: set, cap: int):
         raise ValueError("tidak ditemukan di disk")
     try:
         p = p.resolve(strict=True)   # symlink diurai sekali; pembacaan memakai hasil ini
-    except (OSError, RuntimeError):
-        raise ValueError("tidak bisa dibuka")
+    except (OSError, RuntimeError) as err:
+        raise ValueError("tidak bisa dibuka") from err
     if _attach_denied(p):
         raise ValueError("lokasi dilindungi")
     if p.suffix.lower() not in want_exts:
@@ -4848,7 +4851,7 @@ def _doc_read_path(raw, want_exts: set, cap: int):
     try:
         return p.name, _read_regular(p, cap)
     except (OSError, ValueError) as e:
-        raise ValueError(str(e) or "gagal dibaca")
+        raise ValueError(str(e) or "gagal dibaca") from e
 
 
 def _doc_expand(raw) -> list:
@@ -4920,7 +4923,7 @@ def _doc_collect(msg: dict):
         try:
             base = _doc_read_path(tgt, {".docx"}, DOC_MAX_DOCX_BYTES)[1]
         except ValueError as e:
-            raise idocs.DocError("bad_target", f"File Word tujuan: {e}")
+            raise idocs.DocError("bad_target", f"File Word tujuan: {e}") from e
     return imgs, pdfs, base, notes
 
 
@@ -5397,8 +5400,8 @@ def _transcribe_segments(f: dict, max_sec: int, lang=None, akurat: bool = False,
     try:
         from faster_whisper import WhisperModel
         from faster_whisper.audio import decode_audio
-    except ImportError:
-        raise ImportError("Transkrip suara butuh faster-whisper. Jalankan: pip install faster-whisper, lalu restart server.")
+    except ImportError as err:
+        raise ImportError("Transkrip suara butuh faster-whisper. Jalankan: pip install faster-whisper, lalu restart server.") from err
     if akurat:
         if _stt_big is None:
             _log(f"[{stamp()}] memuat model STT akurat '{TRANSKRIP_AKURAT_MODEL}' ({STT_DEVICE}, {STT_COMPUTE})... (unduhan pertama bisa besar)", flush=True)
@@ -5414,7 +5417,7 @@ def _transcribe_segments(f: dict, max_sec: int, lang=None, akurat: bool = False,
     try:
         audio = decode_audio(str(f["path"]), sampling_rate=16000)
     except Exception as e:
-        raise ValueError(f"tidak ada trek suara yang bisa dibaca ({str(e)[:80]})")
+        raise ValueError(f"tidak ada trek suara yang bisa dibaca ({str(e)[:80]})") from e
     total = len(audio) / 16000.0
     clipped = total > max_sec
     audio = audio[: int(max_sec * 16000)]
@@ -5433,7 +5436,7 @@ def _transcribe_segments(f: dict, max_sec: int, lang=None, akurat: bool = False,
             last_p = now
             try:
                 progress(min(99, int(sg.end / span * 100)))
-            except Exception:   # noqa: BLE001
+            except Exception:   # noqa: BLE001, S110 - kemajuan hanya tampilan
                 pass
     what = "video" if f["ext"] in FILE_VIDEO_EXT else "audio"
     meta = f"{what}, durasi {_fmt_dur(total)}, bahasa: {info.language}" + (f", model {TRANSKRIP_AKURAT_MODEL}" if akurat else "")

@@ -68,7 +68,7 @@ try:
     from PIL import PngImagePlugin as _Png
     _Png.MAX_TEXT_CHUNK = 256 * 1024
     _Png.MAX_TEXT_MEMORY = 2 * 1024 * 1024
-except Exception:   # noqa: BLE001
+except Exception:   # noqa: BLE001, S110 - penyetelan batas PIL opsional
     pass
 _IMG_FORMATS = ["PNG", "JPEG", "WEBP", "BMP", "GIF"]
 MAX_SIDE = 2600           # gambar lebih besar dikecilkan sebelum diproses
@@ -172,10 +172,10 @@ def decode_data_url(url: str) -> Image.Image:
             raise ValueError("%dx%d piksel melebihi batas %d (IRIS_TL_MAX_PIXELS)" % (img.width, img.height, MAX_PIXELS))
         img.load()
     except Exception as e:
-        raise TranslateImageError("bad_image", f"Gambar tidak bisa dibaca ({e!r}).")
+        raise TranslateImageError("bad_image", f"Gambar tidak bisa dibaca ({e!r}).") from e
     try:
         img = ImageOps.exif_transpose(img)   # v93: foto ponsel yang diputar lewat EXIF
-    except Exception:
+    except Exception:   # noqa: S110 - exif_transpose opsional; pakai gambar apa adanya
         pass
     if "A" in img.getbands() or (img.mode == "P" and "transparency" in img.info):   # v93: transparan jadi putih, bukan hitam
         rgba = img.convert("RGBA")
@@ -559,7 +559,7 @@ def _parse_items(text: str) -> list:
     text = re.sub(r"^```(?:json)?|```$", "", (text or "").strip(), flags=re.M).strip()
     try:
         return _parse_json_array(text)
-    except Exception:
+    except Exception:   # noqa: S110 - balasan bukan larik JSON utuh; jatuh ke pemulihan objek satu per satu di bawah
         pass
     dec = json.JSONDecoder()
     items: list = []

@@ -1404,6 +1404,7 @@ function svcRows(cs) {
 }
 const IRIS_SVC = [['voicevox', 'VOICEVOX'], ['ninerouter', '9Router'], ['hermes', 'Hermes']];
 const irisDot = (st) => '<i class="cxdot ' + st + '"></i>';
+// eslint-disable-next-line no-unused-vars -- sengaja dibiarkan (chip dinonaktifkan permanen, lihat catatan di atas)
 function irisChip() {
   const cs = (A.conn && A.conn()) || null, slowOf = (k) => cs && cs[k] === 'ok' && cs.ms && Number.isFinite(cs.ms[k]) && cs.ms[k] >= 1500;
   const st = IRIS_SVC.map(([k]) => (cs ? cs[k] : 'off'));
