@@ -108,8 +108,8 @@ def run(coro, batas: float = 20.0):
     async def _w():
         try:
             return await asyncio.wait_for(coro, batas)
-        except asyncio.TimeoutError:
-            raise AssertionError(f"tes menggantung lebih dari {batas:g} detik")
+        except asyncio.TimeoutError as err:
+            raise AssertionError(f"tes menggantung lebih dari {batas:g} detik") from err
     return asyncio.run(_w())
 
 
@@ -436,15 +436,17 @@ def test_hub_hanya_tolak_kalau_hermes_tidak_menawarkan_once():
     run(main())
 
 
-def test_hub_perintah_panjang_dipotong():
+def test_hub_perintah_terlalu_panjang_ditolak():
+    # v102: perintah lebih panjang dari AGENT_APPROVAL_CMD_MAX tidak lagi dipotong di kartu (ekornya bisa berbahaya), tapi ditolak (fail-closed).
+    # Nilai batas dipatok di sini supaya tes tidak bergantung pada .env pribadi.
     async def main():
-        ws = FakeWS()
-        hub = server.ApprovalHub(ws)
-        t = asyncio.create_task(hub(_req(command="x" * 5000)))
-        await asyncio.sleep(0.02)
-        assert len(ws.of("approval")[0]["command"]) <= server.APPROVAL_CMD_MAX + 1
-        t.cancel()
-        await asyncio.gather(t, return_exceptions=True)
+        with patched(APPROVAL_CMD_MAX=2000):
+            ws = FakeWS()
+            hub = server.ApprovalHub(ws)
+            choice = await asyncio.wait_for(hub(_req(command="x" * 5000)), 2)
+            assert choice == "deny"
+            assert ws.of("approval") == []
+            assert len(ws.of("error")) == 1
     run(main())
 
 
@@ -471,7 +473,8 @@ def _e2e(choice):
 
     got, results = [], {}
     with patched(ask_hermes=fake_ask, process_line=noop, handle_user_text=fake_user_text, health_probe=fake_health,
-                 HISTORY_ON=False, APPROVAL_ENABLED=True, COMPANION_TOKEN=""):
+                 HISTORY_ON=False, APPROVAL_ENABLED=True, COMPANION_TOKEN="", ALLOW_NO_TOKEN=True,
+                 ALLOWED_HOSTS=server.ALLOWED_HOSTS | {"testserver"}):   # /ws menolak (1008) tanpa ALLOW_NO_TOKEN dan tanpa host "testserver" (HostGuard); keduanya perlu di CI
         with TestClient(server.app).websocket_connect("/ws") as ws:
             ws.send_json({"type": "user", "text": "/agen buat catatan kecil"})   # tanpa kata pemicu v34
             card = None
