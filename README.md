@@ -20,6 +20,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/JihoStarting/iris-desktop-companion/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/JihoStarting/iris-desktop-companion/ci.yml?branch=main&style=flat-square&label=CI&labelColor=0E1022"></a>
   <img alt="Node.js" src="https://img.shields.io/badge/Node.js-22.12%2B-8B7CFF?style=flat-square&logo=nodedotjs&logoColor=white&labelColor=0E1022">
   <img alt="Python" src="https://img.shields.io/badge/Python-3.11%2B-3DD6C6?style=flat-square&logo=python&logoColor=white&labelColor=0E1022">
   <img alt="Electron" src="https://img.shields.io/badge/Electron-45-8B7CFF?style=flat-square&logo=electron&logoColor=white&labelColor=0E1022">
@@ -71,12 +72,12 @@
 | [Pemakaian LLM](#pemakaian-llm) · [Data dan cadangan](#data-dan-cadangan) | `/statistik llm`, model cadangan, `storage/` |
 | [Pemecahan masalah](#pemecahan-masalah) · [Melapor masalah](#melapor-masalah) | Gejala umum dan bahan laporan |
 | [Pengembangan](#pengembangan) · [Protokol](#protokol) · [Arah](#arah-pengembangan) · [Rust](#strategi-rust) | Tes, audit, protokol `/ws`, rencana, benchmark |
-| [Status](#status) · [Dokumentasi](#dokumentasi) · [Glosarium](#glosarium) | Pengujian, 14 dokumen, istilah |
+| [Status](#status) · [Dokumentasi](#dokumentasi) · [Glosarium](#glosarium) | Pengujian, 15 dokumen, istilah |
 
 </details>
 
 > [!TIP]
-> **Terbaru (18 sampai 20 Desember 2026):**
+> **Terbaru (18 sampai 21 Desember 2026):**
 >
 > - **Lirik di kartu Lagu (v247 sampai v249b):** lirik berwaktu dari LRCLIB dengan sorotan baris, geseran per lagu, lirik di chip (opsional), pencarian manual dan versi lain, romaji / terjemah Indonesia (opt-in lewat 9Router lokal), serta penanganan video kompilasi YouTube. Perintah `/lagu` kini punya 40 lebih bentuk, lihat [Perintah `/lagu` lengkap](docs/PERINTAH.md#perintah-lagu-lengkap-v249).
 > - **Ketik biasa jadi perintah (v245, v246):** kalimat tanpa `/` dipetakan ke perintah yang sama; kalimat bebas dipahami model lewat `/niat`.
@@ -85,6 +86,8 @@
 > - **Kode tertata ulang** di `backend/`, `electron/`, dan `renderer/`; data dan log runtime pindah ke `storage/data/` dan `storage/logs/`.
 > - **`/statistik llm`**, **model cadangan** opsional (`NINEROUTER_FALLBACK_MODEL`), dan **`/tekateki harian`** (v240).
 > - **CCTV God Eye** didokumentasikan penuh (peta, dinding, rekam gerakan, kiosk), dan **`iris_rs/`** (akselerator Rust opsional untuk pemindai string `/rea`).
+>
+> - **Tampilan dan tes (v258):** kartu Lagu, Sistem, dan lainnya dibuat tidak terpotong tepi layar *(belum diuji)*; ditambah tes keamanan `main.js` dan panduan [Tes dan CI](docs/TESTING.md).
 >
 > Rinciannya di [Changelog](docs/CHANGELOG.md) dan [docs/CCTV.md](docs/CCTV.md).
 
@@ -118,7 +121,7 @@ Hermes Agent di WSL2, terminalnya di sandbox Docker **tanpa jaringan**. Tindakan
 | | |
 |---|---|
 | **Modular** | Tiap fitur gagal sendiri-sendiri; hanya chat dan avatar yang wajib |
-| **Skala** | Sekitar 33.900 baris di 16 berkas inti, 14 dokumen, lebih dari 100 saluran IPC di dua jembatan (64 di overlay, 37 `invoke` / `send` di CCTV) |
+| **Skala** | Sekitar 36.800 baris di 16 berkas inti, 15 dokumen, 86 saluran IPC `invoke` / `send` di dua jembatan (49 di overlay, 37 di CCTV)|
 | **Pemantauan** | Pemakaian LLM per hari dan per fitur (`/statistik llm`), RAM (`/sistem`), kesehatan layanan (`/health`) |
 | **Status** | Tiap area berlabel Lulus, Sebagian, atau Belum diuji di [Status](#status) |
 
@@ -503,30 +506,30 @@ Satu pesan melewati beberapa lapisan sebelum Iris menjawab. Awalan `/agen` membe
 
 | Lapisan | Berkas utama | Baris | Tugas |
 |---|---|--:|---|
-| **Python** | `backend/server.py` | 6.651 | WebSocket, LLM, suara, agen, izin, kesehatan |
+| **Python** | `backend/server.py` | 6.656 | WebSocket, LLM, suara, agen, izin, kesehatan |
 | | `backend/iris_docs.py` | 2.761 | Foto ke PDF / Word, alat PDF, konversi, notulen, surat |
 | | `backend/iris_translate_img.py` | 1.767 | OCR dan penggambar ulang terjemahan layar |
 | | `backend/iris_games.py` | 1.147 | `/tekateki` (なぞなぞ): bank teka-teki, pembuat dan pemeriksa jawaban lewat LLM, tantangan harian, skor |
 | | `backend/iris_web.py` | 396 | Klien baca-saja jembatan mini-browser untuk Hermes (`state`, `text`, `elements`, `shot`) dengan pembersih isi web |
-| **Renderer** | `renderer/app.js` | 8.944 | Avatar VRM, bubble, perintah `/`, palet, monitor |
+| **Renderer** | `renderer/app.js` | 8.951 | Avatar VRM, bubble, perintah `/`, palet, monitor |
 | | `renderer/index.html` | 4.113 | Markup dan CSS overlay |
-| | `renderer/ctx.js` | 2.382 | Widget HUD: jam, cuaca, agenda, tugas, timer, lagu, aplikasi, status Iris |
+| | `renderer/ctx.js` | 2.406 | Widget HUD: jam, cuaca, agenda, tugas, timer, lagu, aplikasi, status Iris |
 | **Electron** | `electron/main.js` | 3.760 | Jendela, tray, pintasan, IPC, keamanan jendela |
 | | `electron/cctv/cctv-main.js` | 1.555 | `ffmpeg`, katalog, peta, klip gerakan, hitung kendaraan |
 | | `electron/cctv/cctv-core.js` | 359 | Pengurai portal dan alamat siaran, penyaring alamat lokal |
-| | `electron/ctx-main.js` | 500 | Sisi main widget HUD: cuaca, kalender, sistem, media, lirik |
+| | `electron/ctx-main.js` | 491 | Sisi main widget HUD: cuaca, kalender, sistem, media, lirik |
 | | `electron/cctv/cctv-alat.js` | 119 | Alat CLI: `cek` (diagnosis portal) dan `siapkan` (unduh model) |
 | | `electron/preload.js` | 131 | Jembatan sempit renderer ke main |
 | | `electron/cctv/cctv-preload.js` | 63 | Jembatan sempit jendela CCTV ke main |
 | **Jendela CCTV** | `electron/cctv/cctv.html` | 2.100 | Dinding, peta God Eye, penanda, klip, HUD |
 
-Angka baris dihitung ulang dengan `wc -l` dari berkas yang diunggah pada 20 Desember 2026 (`iris_rs/src/lib.rs` tidak ikut terunggah kali ini). Modul `/rea` dan peluncur tidak termasuk.
+Angka baris dihitung ulang dengan `wc -l` dari berkas yang diunggah pada 21 Desember 2026 (`iris_rs/src/lib.rs` tidak ikut terunggah kali ini). Modul `/rea` dan peluncur tidak termasuk.
 
 | Antarmuka | Rincian |
 |---|---|
 | **HTTP** | `/ping`, `/health`, dan `/internal/identity` yang membuktikan identitas server dengan HMAC sebelum token dikirim |
 | **WebSocket** `/ws` | Dijaga `Origin`, penjaga `Host` (melawan DNS rebinding), dan header `X-Iris-Token`; belasan jenis pesan masuk |
-| **IPC Electron** | 31 `invoke` dan 15 `send` di `preload.js`; semua lewat `contextBridge`, tanpa Node di halaman |
+| **IPC Electron** | 34 `invoke` dan 15 `send` di `preload.js`; semua lewat `contextBridge`, tanpa Node di halaman |
 | **IPC CCTV** | 20 `invoke` dan 17 `send` di `cctv-preload.js`; panjang masukan dibatasi di jembatan |
 
 Rincian per rute dan saluran: [docs/API.md](docs/API.md), [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md).
@@ -1077,7 +1080,7 @@ Keduanya menolak menyimpan isi yang mirip rahasia (kata sandi, token, `sk-...`, 
 ├── rea-reports/             # laporan /rea
 ├── dev/                     # test_client.html, klien WebSocket sederhana untuk uji
 ├── tests/                   # tes otomatis: pytest, node --test, dan dua skrip mandiri (lihat Menjalankan tes)
-└── docs/                    # 14 dokumen + docs/img
+└── docs/                    # 15 dokumen + docs/img
 ```
 
 Pohon lengkap: [docs/STRUKTUR.md](docs/STRUKTUR.md).
@@ -1128,8 +1131,11 @@ Pengembangan tanpa overlay: jalankan server dengan `COMPANION_ALLOW_NO_TOKEN=1` 
 pip install -r requirements-dev.txt     # sekali saja (pytest, ruff, dan pendukung)
 python -m pytest tests -q               # tes Python, termasuk /ws melawan Hermes / 9Router / VOICEVOX palsu
 python -m ruff check                    # linter Python (aturan sempit: galat nyata saja)
-npm install; npm run lint; npm test     # eslint, dan tes /cadangan + /pulihkan (node --test)
+npm install; npm run lint; npm test     # eslint, dan tes node --test: /cadangan + /pulihkan, penjaga keamanan main.js, penempatan kartu
+python scripts/cek_docs.py              # tautan, gambar, dan jangkar di README dan docs/ tidak rusak
 ```
+
+Panduan lengkap (lapisan pemeriksaan, isi CI, cara menulis tes baru, dan yang tidak dibuktikan tes): [docs/TESTING.md](docs/TESTING.md).
 
 Satu berkas bisa dijalankan sendiri, mis. `python -m pytest tests\test_approval_gate.py -q` (gerbang izin, termasuk ujung ke ujung lewat `/ws`).
 
@@ -1291,21 +1297,21 @@ Percepatan terasa pada berkas besar (puluhan MB ke atas); pada sampel kecil seli
 
 <p align="center"><img src="docs/img/timeline.svg" width="100%" alt="Linimasa proyek IRIS"></p>
 
-Dihitung dari tabel di [docs/STATUS.md](docs/STATUS.md) (19 Desember 2026), 67 area; tiga area v240 (`/statistik llm`, model cadangan, `/tekateki harian`) ditambahkan sebagai *Belum diuji*:
+Dihitung dari tabel di [docs/STATUS.md](docs/STATUS.md) per 21 Desember 2026, total 73 area:
 
 ```mermaid
-pie showData title Status 67 area
+pie showData title Status 73 area
   "Lulus" : 12
-  "Sebagian" : 13
-  "Belum diuji" : 41
+  "Sebagian" : 16
+  "Belum diuji" : 44
   "Terbuka" : 1
 ```
 
 | Status | Area | Arti |
 |---|--:|---|
 | **Lulus** | 12 | Dicoba dan berfungsi di PC pengembang |
-| **Sebagian** | 13 | Ada bukti, tetapi ada bagian yang belum terbukti |
-| **Belum diuji** | 41 | Lolos pemeriksaan sintaks atau uji sandbox, belum dicoba di overlay |
+| **Sebagian** | 16 | Ada bukti, tetapi ada bagian yang belum terbukti |
+| **Belum diuji** | 44 | Lolos pemeriksaan sintaks atau uji sandbox, belum dicoba di overlay |
 | **Terbuka** | 1 | Masalah diketahui, penyebab belum dipastikan (tugas `/agen` ringan terasa lambat) |
 
 Anggap area *Belum diuji* sebagai eksperimental. Yang sudah lulus di PC antara lain jembatan Hermes dan konfirmasi `/agen`, token `/ws`, ganti baju dan tema, peluncur, VOICEVOX di GPU, dan sambung ulang WebSocket.
@@ -1316,7 +1322,7 @@ Anggap area *Belum diuji* sebagai eksperimental. Yang sudah lulus di PC antara l
 | Overlay mulai dikembangkan | 28 Oktober 2026 |
 | Dipublikasikan di GitHub | 5 November 2026 |
 | Versi terbaru | v1.4.2 (peluncur, sesuai `AssemblyVersion` di `IrisLauncher.cs`) |
-| Terakhir diperbarui | 20 Desember 2026 |
+| Terakhir diperbarui | 21 Desember 2026 |
 
 <details>
 <summary><b>Linimasa perkembangan 2026</b></summary>
@@ -1363,6 +1369,7 @@ README ini merangkum; detailnya ada di [`docs/`](docs/):
 | **12** | [Riwayat pembaruan](docs/CHANGELOG.md) | Catatan perubahan per tanggal |
 | **13** | [Referensi API](docs/API.md) | Rute HTTP, pesan `/ws`, saluran IPC |
 | **14** | [CCTV God Eye](docs/CCTV.md) | Perintah, tombol, peta, rekam gerakan, deteksi kendaraan, privasi |
+| **15** | [Tes dan CI](docs/TESTING.md) | Lapisan pemeriksaan, cara menjalankan, isi CI, dan yang tidak dibuktikan tes |
 
 <a id="melapor-masalah"></a>
 
