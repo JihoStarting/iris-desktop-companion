@@ -99,7 +99,7 @@ async def uji_stream() -> None:
                     if line.startswith("data:") and "id" not in got:
                         try:
                             got["id"] = json.loads(line[5:].strip()).get("id") or ""
-                        except Exception:
+                        except Exception:   # noqa: S110 - baris SSE bukan JSON diabaikan
                             pass
         except Exception as e:
             got["exc"] = repr(e)

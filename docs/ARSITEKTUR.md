@@ -18,7 +18,8 @@
   <a href="PEMECAHAN-MASALAH.md">11 Pemecahan masalah</a> &nbsp;·&nbsp;
   <a href="CHANGELOG.md">12 Changelog</a> &nbsp;·&nbsp;
   <a href="API.md">13 API</a> &nbsp;·&nbsp;
-  <a href="CCTV.md">14 CCTV</a>
+  <a href="CCTV.md">14 CCTV</a> &nbsp;·&nbsp;
+  <a href="TESTING.md">15 Tes dan CI</a>
 </sub></p>
 <!-- iris-docs-nav:end -->
 

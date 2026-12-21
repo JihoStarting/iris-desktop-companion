@@ -18,7 +18,8 @@
   <a href="PEMECAHAN-MASALAH.md">11 Pemecahan masalah</a> &nbsp;·&nbsp;
   <a href="CHANGELOG.md">12 Changelog</a> &nbsp;·&nbsp;
   <a href="API.md">13 API</a> &nbsp;·&nbsp;
-  <a href="CCTV.md">14 CCTV</a>
+  <a href="CCTV.md">14 CCTV</a> &nbsp;·&nbsp;
+  <a href="TESTING.md">15 Tes dan CI</a>
 </sub></p>
 <!-- iris-docs-nav:end -->
 
@@ -75,12 +76,13 @@
 ├── .gitignore               # berkas yang tidak masuk repositori
 ├── LICENSE                  # lisensi
 ├── README.md                # dokumen ini
-├── .github/workflows/       # CI: ruff, pytest, dua skrip tes mandiri (Python 3.11 dan 3.12 di Ubuntu, 3.11 di Windows), eslint dan node --test (Ubuntu dan Windows, npm ci), audit npm + pip-audit
+├── .github/workflows/       # CI: ruff, pytest, dua skrip tes mandiri (Python 3.11 dan 3.12 di Ubuntu, 3.11 di Windows), eslint dan node --test (Ubuntu dan Windows, npm ci), tautan dokumentasi, audit npm + pip-audit
 ├── IrisLauncher-src/        # kode sumber peluncur: IrisLauncher.cs dan skrip iris-start, iris-stop, iris-service, iris-hermes, iris-doctor, iris-update, iris-backup, iris-sign (.ps1)
 ├── vv-engine/               # engine VOICEVOX (tidak ada di repositori, letakkan sendiri)
 ├── scripts/
 │   ├── buat_klip_vrma.py    # skrip pembuat klip animasi VRMA
 │   ├── cek-cancel-hermes.py # skrip ukur pembatalan tugas Hermes (tanpa stop)
+│   ├── cek_docs.py          # pemeriksa tautan, gambar, dan jangkar di README dan docs/ (dipakai CI)
 │   └── cek-stop-hermes.py   # skrip uji tombol Stop menghentikan agen Hermes
 ├── tools/dev/               # skrip dan patch sementara: bench_strings.py, patch_data_dir.py, patch_logdir.py, dan *.patch (restruktur-penuh, cctv-ke-electron, pemakaian-llm, model-cadangan, tekateki-harian, rapiin-kode)
 ├── dev/
@@ -101,6 +103,7 @@
     ├── CHANGELOG.md         # 12 riwayat pembaruan
     ├── API.md               # 13 HTTP, WebSocket /ws, dan IPC Electron
     ├── CCTV.md              # 14 CCTV God Eye
+    ├── TESTING.md           # 15 tes dan CI
     └── img/                 # banner, diagram (architecture, flow, codemap, security, ...), ikon, header per dokumen
 ```
 
