@@ -1295,7 +1295,7 @@ Percepatan terasa pada berkas besar (puluhan MB ke atas); pada sampel kecil seli
 
 ## Status
 
-<p align="center"><img src="docs/img/timeline.svg" width="100%" alt="Linimasa proyek IRIS"></p>
+<p align="center"><img src="docs/img/timeline-v142.svg" width="100%" alt="Linimasa proyek IRIS"></p>
 
 Dihitung dari tabel di [docs/STATUS.md](docs/STATUS.md) per 21 Desember 2026, total 73 area:
 
