@@ -1021,17 +1021,39 @@ function tick(force) {
 }
 
 // ---------- tata letak ----------
+// v258: jendela overlay sengaja boleh menggantung di luar layar (RIGHT_PAD 200 px di kanan, ruang kosong di kiri; main.js). window.innerWidth tetap lebar penuh,
+// jadi kartu yang ditaruh di "kanan badan" jatuh ke bagian yang tak terlihat dan terpotong tepi layar. Tepi yang terlihat diambil dari main.js (win-vis,
+// sumber yang sama dengan palet Ctrl+K), bukan dari screenX yang tidak andal di jendela transparan + layar berskala. Gagal / janggal -> pakai lebar jendela.
+let visBox = null, visBusy = false;
+function visRefresh() {
+  if (visBusy || !window.companion || typeof window.companion.winVis !== 'function') return;
+  visBusy = true;
+  try {
+    window.companion.winVis().then((v) => {
+      visBusy = false;
+      if (v && typeof v.left === 'number' && typeof v.right === 'number' && (!visBox || visBox.left !== v.left || visBox.right !== v.right)) { visBox = { left: v.left, right: v.right }; railSig = ''; }
+    }).catch(() => { visBusy = false; });
+  } catch { visBusy = false; }
+}
+function viewEdge() {
+  const W = window.innerWidth;
+  if (!visBox) return { L: 0, R: W };
+  const L = Math.max(0, visBox.left), R = Math.min(W, visBox.right);
+  return R - L >= 320 ? { L, R } : { L: 0, R: W };
+}
+// Posisi awal rel kartu (sebelum menghindari menu, popover, dan bubble). W = tepi kanan yang TERLIHAT.
+function railBaseLeft(side, webx, r, W) { return side === 'left' ? Math.max(10 + webx, r.left - 98) : Math.min(r.right + 4, W - 124); }
 function railPlace() {
   if (!rail) return;
   try {
     const ch = A.gid('char'); if (!ch) return;
-    const r = ch.getBoundingClientRect(), W = window.innerWidth;
+    const r = ch.getBoundingClientRect(), W = viewEdge().R;   // v258: tepi kanan yang terlihat, bukan lebar jendela penuh
     rail.classList.remove('cxoff', 'cxtight'); rail.style.maxHeight = ''; rail.style.overflow = '';   // v183: reset batas tinggi
     // v176: kartu tetap tampil saat panel /chrome terbuka (dulu disembunyikan); digeser ke kanan panel lewat --webx di bawah
     // v175: sisi kiri = di kiri karakter, DIHITUNG dari kotak karakter (bukan tetap 10px dari tepi jendela). Jendela sengaja dibiarkan lebar setelah panel /chrome ditutup (main.js webIdleWide),
     // jadi dulu kartu tertinggal jauh di kiri sampai jendela menyempit. Jendela sempit: r.left = 108, hasilnya tetap 10 seperti sebelumnya.
     const webx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--webx')) || 0;   // lebar panel /chrome di kiri (0 bila tertutup / di kanan)
-    let left = side === 'left' ? Math.max(10 + webx, r.left - 98) : Math.min(r.right + 4, W - 124), top = Math.max(14, r.top + 100);
+    let left = railBaseLeft(side, webx, r, W), top = Math.max(14, r.top + 100);
     // v182 (by: KangJiho): menu (Panel / peta pikiran) terbuka -> kartu TIDAK disembunyikan lagi, tapi digeser ke luar area menu:
     // kiri menu, lalu kiri menu versi ramping, lalu kanan menu (biasa / ramping). Tidak ada yang muat -> tetap tampil ramping di tepi jendela, di atas menu.
     rail.classList.remove('cxnarrow', 'cxover');
@@ -1134,7 +1156,7 @@ function railState() {
   const box = (el) => { if (!el) return '-'; const b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round).join(','); };
   const open = (id, cls) => { const el = A.gid(id); return el && el.classList.contains(cls) ? box(el) : '-'; };
   const menu = A.gid('menu'), pal = A.gid('palette');
-  return [window.innerWidth, window.innerHeight, side, popW, document.documentElement.style.getPropertyValue('--webx'), box(A.gid('char')),
+  return [window.innerWidth, window.innerHeight, visBox ? visBox.left + ':' + visBox.right : '-', side, popW, document.documentElement.style.getPropertyValue('--webx'), box(A.gid('char')),
     rail.className, rail.style.left, rail.style.top, rail.offsetWidth, rail.scrollHeight,
     open('menu', 'open'), menu && menu.classList.contains('mind') && menu.classList.contains('open') ? Array.from(menu.querySelectorAll('.mi, .tlgrp'), box).join(';') : '-',
     POP_IDS.map((id) => open(id, 'open')).join(';'), pal && pal.classList.contains('open') ? box(A.gid('palBox')) : '-',
@@ -1143,6 +1165,7 @@ function railState() {
 }
 function railTick() {
   if (!rail || document.hidden) return;
+  visRefresh();   // v258: tepi layar yang terlihat (asinkron; bila berubah, railSig dikosongkan sehingga tata letak dihitung ulang di ketukan berikutnya)
   try {
     if (railState() === railSig && ++railSkip < 10) return;
     railSkip = 0; railPlace(); railSig = railState();
@@ -1404,6 +1427,7 @@ function svcRows(cs) {
 }
 const IRIS_SVC = [['voicevox', 'VOICEVOX'], ['ninerouter', '9Router'], ['hermes', 'Hermes']];
 const irisDot = (st) => '<i class="cxdot ' + st + '"></i>';
+// eslint-disable-next-line no-unused-vars -- sengaja dibiarkan (chip dinonaktifkan permanen, lihat catatan di atas)
 function irisChip() {
   const cs = (A.conn && A.conn()) || null, slowOf = (k) => cs && cs[k] === 'ok' && cs.ms && Number.isFinite(cs.ms[k]) && cs.ms[k] >= 1500;
   const st = IRIS_SVC.map(([k]) => (cs ? cs[k] : 'off'));
@@ -1446,18 +1470,18 @@ function renderPop(focus) {
 const POP_IDS = ['setPop', 'timerPop', 'outfitPop', 'clipPop'];   // v191: popover app.js (.pop) yang berebut kolom kiri karakter dengan rel kartu
 const BODY_M = 80;   // v191: tepi transparan kotak karakter (px) di tiap sisi; badan / rambut ada di antara r.left + BODY_M dan r.right - BODY_M
 function placePop() {
-  const c = rail.querySelector('[data-w="' + popW + '"]'), rr = rail.getBoundingClientRect(), H = window.innerHeight, W = window.innerWidth;
+  const c = rail.querySelector('[data-w="' + popW + '"]'), rr = rail.getBoundingClientRect(), H = window.innerHeight, VE = viewEdge(), W = VE.R;   // v258: W = tepi kanan yang terlihat
   // v191: kartu detail (cuaca dll.) dulu mulai dari tepi rel dan lebarnya 262 px, jadi menimpa badan karakter. Sekarang diletakkan di sisi yang bebas dari badan:
   // kiri badan kalau muat, kalau tidak kanan badan; masih tidak muat -> dipersempit ke sisi yang lebih lapang (isi membungkus).
   pop.style.width = '';
   const pw = pop.offsetWidth || 262;
-  let left = Math.max(6, Math.min(rr.left, W - pw - 8)), width = 0;
+  let left = Math.max(6 + VE.L, Math.min(rr.left, W - pw - 8)), width = 0;
   try {
     const ch = A.gid('char');
     if (ch) {
       const r = ch.getBoundingClientRect(), G = 8;
       const webx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--webx')) || 0;
-      const minL = 6 + webx, maxR = W - 6, bL = r.left + BODY_M, bR = r.right - BODY_M;
+      const minL = 6 + webx + VE.L, maxR = W - 6, bL = r.left + BODY_M, bR = r.right - BODY_M;
       const leftX = rr.left + pw <= bL - G ? rr.left : bL - G - pw;   // di kiri badan, secepat mungkin dekat rel
       const rightX = bR + G;
       const canL = leftX >= minL, canR = rightX + pw <= maxR;
