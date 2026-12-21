@@ -3121,6 +3121,62 @@ charBox.addEventListener('mousedown', (e) => {
 });
 function now_sulk() { return performance.now() < sulkUntil; }
 
+/* ---- elus tanpa klik: goyang kursor bolak-balik di atas kepala ---- */
+const RUB_STEP = 12, RUB_TURNS = 4, RUB_WINDOW = 1200, RUB_COOLDOWN = 8000;
+let rubX = null, rubDir = 0, rubTurns = [], rubLast = -1e9;
+function rubReset() { rubX = null; rubDir = 0; rubTurns = []; }
+charBox.addEventListener('mousemove', (e) => {
+  const now = performance.now();
+  if (e.buttons || asleep || quiet || playing || dragging || now_sulk() || now - rubLast < RUB_COOLDOWN || pickPart(e.clientX, e.clientY) !== 'head') { rubReset(); return; }
+  if (rubX === null) { rubX = e.clientX; return; }
+  const dx = e.clientX - rubX;
+  if (Math.abs(dx) < RUB_STEP) return;
+  const dir = Math.sign(dx);
+  if (rubDir && dir !== rubDir) rubTurns.push(now);
+  rubDir = dir; rubX = e.clientX;
+  rubTurns = rubTurns.filter((t) => now - t < RUB_WINDOW);
+  if (rubTurns.length < RUB_TURNS) return;
+  rubReset(); rubLast = now; lastInteract = now;
+  moodAdd('pat', 3, 9); setEmotion('shy'); playGesture('shy'); fx('💗', 3); sayLine('pat', 3000);
+  clearTimeout(touchTimer); touchTimer = setTimeout(() => { if (!playing) setEmotion('neutral'); }, 2800);
+});
+charBox.addEventListener('mouseleave', rubReset);
+
+/* ---- suit (batu gunting kertas); skor hanya selama overlay terbuka ---- */
+const SUIT = ['Batu', 'Gunting', 'Kertas'], SUIT_ICON = ['✊', '✌️', '✋'];   // tiap pilihan mengalahkan pilihan sesudahnya
+let suitMe = 0, suitIris = 0;
+function suitPlay(you) {
+  const iris = Math.floor(Math.random() * 3);
+  const res = (iris - you + 3) % 3;          // 0 seri, 1 kamu menang, 2 Iris menang
+  if (res === 1) suitMe++; else if (res === 2) suitIris++;
+  const [text, jp, emo] = [
+    ['Seri! Lagi, yuk.', 'あいこだね！もう一回！', 'surprised'],
+    ['Yah, kamu menang.', 'うう、負けちゃった。', 'sad'],
+    ['Yey, aku menang!', 'やった！私の勝ち！', 'happy'],
+  ][res];
+  lastInteract = performance.now(); playGesture(res === 2 ? 'giggle' : res === 1 ? 'huff' : 'tilt'); fx(SUIT_ICON[iris], 1);
+  say(text, emo, 3000, jp);
+  openOfferPop(`Kamu ${SUIT[you]}, Iris ${SUIT[iris]}. ${text} Skor ${suitMe} : ${suitIris}`, suitChips(), 12000, 'Suit');
+}
+function suitChips() { return SUIT.map((n, i) => [`${SUIT_ICON[i]} ${n}`, () => suitPlay(i)]); }
+
+/* ---- klik dua kali karakter = menu cepat ---- */
+function quickCommand(cmd) {
+  const draft = input.value;              // tulisan yang belum dikirim jangan hilang
+  input.value = cmd; sendBtn.click();
+  input.value = draft;
+}
+charBox.addEventListener('dblclick', (e) => {
+  if (e.target !== renderer.domElement || asleep || now_sulk()) return;
+  openOfferPop('Mau apa?', [
+    ['Ngobrol', () => input.focus()],
+    ['Jam berapa', () => quickCommand('/jam')],
+    ['Fun fact', () => quickCommand('/funfact')],
+    ['Teka-teki', () => quickCommand('/tekateki')],
+    ['Suit', () => openOfferPop('Pilih. Satu, dua, tiga!', suitChips(), 12000, 'Suit')],
+  ], 8000, 'Menu cepat');
+});
+
 
 /* ---- v23: dipentokkan ke pojok layar = kesakitan ----
    main.js mendeteksi kursor (saat Iris diseret) masuk pojok layar dengan kencang atau tertahan di sana, lalu mengirim 'corner-hit'.
@@ -4366,6 +4422,7 @@ function onClipOffer(raw) {
   if (asleep || quiet || peekMode || peeking || current) return;
   if ([menuEl, setPop, timerPop, outfitPop, clipPop].some((p) => p.classList.contains('open'))) return;
   clipOfferAt = now; clipOfferText = t;
+  clipPop.querySelector('h4').textContent = 'Teks disalin';
   gid('clipPrev').textContent = t.length > 120 ? t.slice(0, 120) + '…' : t;
   const box = gid('clipChips'); box.textContent = '';
   for (const [lab, ask] of clipOfferChips(t)) {
@@ -5038,7 +5095,8 @@ async function translateScreen(extra = '') {
 const DEFAULT_AREA_PROMPT = 'Tolong jelaskan isi potongan layar ini. Kalau ada pesan galat atau peringatan, jelaskan artinya, penyebab yang paling mungkin, dan cara memperbaikinya.';
 let askingArea = false;
 /* v121: popover tawaran kecil (memakai ulang kartu clipPop): teks + deretan tombol [label, fungsi]. Menutup sendiri setelah ms. */
-function openOfferPop(text, chips, ms) {
+function openOfferPop(text, chips, ms, title = 'Tawaran') {
+  clipPop.querySelector('h4').textContent = title;
   gid('clipPrev').textContent = text;
   const box = gid('clipChips'); box.textContent = '';
   for (const [lab, fn] of chips) {
@@ -6776,6 +6834,7 @@ const HELP = [
   '',
   'Klik kanan karakter = menu aksi cepat.',
   'Tahan klik di kepala = elus. Colek berkali-kali = ngambek.',
+  'Goyang kursor di atas kepala = elus. Klik dua kali = menu cepat (ada suit).',
   'Tekan lalu geser karakter = pindahkan jendela (tombol ✥ di bar juga bisa).',
   'Seret Iris keras-keras ke pojok layar = dia kesakitan (tiga kali dalam semenit = ngambek).',
 ].join('\n');
