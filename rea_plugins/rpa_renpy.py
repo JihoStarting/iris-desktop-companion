@@ -117,14 +117,14 @@ def _indeks(d, offset):
                 raise ValueError("indeks RPA lebih besar dari batas %d byte" % MAX_INDEKS)
             bagian.append(hasil)
     except zlib.error as e:
-        raise ValueError("indeks RPA bukan zlib yang sah: %s" % e)
+        raise ValueError("indeks RPA bukan zlib yang sah: %s" % e) from e
     if not do.eof:
         raise ValueError("indeks RPA terpotong")
     mentah = b"".join(bagian)
     try:
         idx = _Aman(io.BytesIO(mentah), encoding="latin-1").load()
     except Exception as e:   # noqa: BLE001 - semua galat unpickle = indeks rusak / ditolak
-        raise ValueError("indeks RPA rusak atau ditolak: %s" % e)
+        raise ValueError("indeks RPA rusak atau ditolak: %s" % e) from e
     if not isinstance(idx, dict):
         raise ValueError("indeks RPA bukan dict")
     if len(idx) > MAX_ENTRI:

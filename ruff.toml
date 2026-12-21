@@ -10,7 +10,5 @@ extend-exclude = [
 ]
 
 [lint]
-select = ["E9", "F"]
-ignore = [
-    "F841",   # variabel lokal tak terpakai: banyak yang sengaja (membuang hasil)
-]
+select = ["E9", "F", "S110", "B904"]   # S110: except-pass harus punya alasan (noqa); B904: raise di dalam except pakai "from"
+ignore = []   # F841 sudah tidak diabaikan: 0 temuan per 2026-12-20

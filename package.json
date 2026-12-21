@@ -1,8 +1,12 @@
 {
   "name": "ai-companion-overlay",
-  "version": "0.1.0",
-  "description": "Overlay desktop untuk AI companion (Fase 2)",
+  "version": "1.4.2",
+  "private": true,
+  "description": "Overlay desktop untuk AI companion Iris (Electron, VRM, Three.js)",
   "main": "electron/main.js",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "start": "electron .",
     "lint": "eslint",

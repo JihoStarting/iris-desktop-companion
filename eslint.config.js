@@ -5,16 +5,12 @@ const globals = require('globals');
 
 const rules = {
   ...js.configs.recommended.rules,
-  'no-unused-vars': 'off',        // banyak parameter dan impor yang sengaja tak terpakai
+  'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none' }],   // parameter dan catch(e) tak terpakai dibiarkan; variabel dan impor tak terpakai ditandai
   'no-empty': ['error', { allowEmptyCatch: true }],
   'no-useless-escape': 'off',
   'no-control-regex': 'off',      // pola karakter kontrol disengaja (saringan masukan)
   'no-misleading-character-class': 'off',
   'no-cond-assign': ['error', 'except-parens'],
-  'no-prototype-builtins': 'off',
-  'no-inner-declarations': 'off',
-  'no-case-declarations': 'off',
-  'no-fallthrough': 'off',
 };
 
 module.exports = [
