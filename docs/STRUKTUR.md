@@ -46,6 +46,8 @@
 │   ├── iris_web.py          # CLI untuk membaca panel mini-browser (dipakai agen)
 │   ├── iris_translate_img.py # OCR dan penggambar terjemahan layar
 │   ├── iris_docs.py         # foto -> PDF / Word, alat PDF dan gambar, /notulen, /surat, konversi format (Pillow wajib; pypdf, python-docx, OpenCV, pypdfium2, reportlab, Tesseract opsional)
+│   ├── iris_http.py         # klien HTTP bersama: preset timeout dan retry aman (v257)
+│   ├── iris_log.py          # logging terstruktur: log_print, berkas berotasi storage/logs/iris-server-app.log, rahasia disamarkan (v257)
 │   └── iris_games.py        # game teka-teki /tekateki (opsional)
 ├── rea_triage_split/        # kode REA di repositori: rea_triage.py (pemuat, v99.74), rea_parts/ (49 bagian, p01 sampai p49), build_single.py (menggabungkan lagi jadi satu berkas), dan tes (test_*.py). Folder ini dibaca langsung oleh backend/server.py dari folder proyek (salinan di samping server.py juga dikenali); rea_triage.py dan rea_parts/ wajib bersama
 ├── example_plugin.py        # contoh plugin parser untuk Asset Explorer (format DEMO), dengan helper `_aman()` (menyaring nama dari data paket) dan `_unik()` (mencegah dua entri jatuh ke path yang sama), serta saklar `STRICT` (paket rusak: tulis semua atau tidak sama sekali)
@@ -63,13 +65,17 @@
 ├── data/                    # tekateki.json (bank bawaan); tekateki_dinamis.json dan tekateki_state.json dibuat saat dipakai
 ├── rea-reports/             # laporan /rea (dibuat saat dipakai; jangan di-commit)
 ├── requirements.txt         # dependency Python
-├── package.json             # dependency Node
-├── package-lock.json        # versi dependency Node yang terkunci
+├── package.json             # dependency Node; "private": true, engines.node >=22.12, versi 1.4.2 (sama dengan lencana README)
+├── package-lock.json        # versi dependency Node yang terkunci (termasuk eslint, @eslint/js, globals)
+├── eslint.config.js         # eslint (flat config): aturan sempit, galat nyata saja (termasuk no-unused-vars); mengabaikan _cadangan/, vv-engine*/, models/, screens/, dst.
+├── ruff.toml                # ruff: pilihan E9, F (F841 aktif), S110, dan B904; rea_triage_split dikecualikan (potongan yang digabung saat dibangun)
+├── pytest.ini               # testpaths = tests, pythonpath = backend, dan pengecualian dua skrip mandiri
+├── requirements-dev.txt     # dependency tes dan linter Python (pytest, ruff, dan pendukung); server memakai requirements.txt
 ├── .env.example             # contoh konfigurasi
 ├── .gitignore               # berkas yang tidak masuk repositori
 ├── LICENSE                  # lisensi
 ├── README.md                # dokumen ini
-├── .github/workflows/       # CI (cek sintaks Python)
+├── .github/workflows/       # CI: ruff, pytest, dua skrip tes mandiri (Python 3.11 dan 3.12 di Ubuntu, 3.11 di Windows), eslint dan node --test (Ubuntu dan Windows, npm ci), audit npm + pip-audit
 ├── IrisLauncher-src/        # kode sumber peluncur: IrisLauncher.cs dan skrip iris-start, iris-stop, iris-service, iris-hermes, iris-doctor, iris-update, iris-backup, iris-sign (.ps1)
 ├── vv-engine/               # engine VOICEVOX (tidak ada di repositori, letakkan sendiri)
 ├── scripts/
@@ -79,7 +85,7 @@
 ├── tools/dev/               # skrip dan patch sementara: bench_strings.py, patch_data_dir.py, patch_logdir.py, dan *.patch (restruktur-penuh, cctv-ke-electron, pemakaian-llm, model-cadangan, tekateki-harian, rapiin-kode)
 ├── dev/
 │   └── test_client.html     # halaman tes koneksi (hanya untuk pengembangan, tanpa token)
-├── tests/                   # tes otomatis (mis. test_path_berspasi.py, test_approval_gate.py, test_iris_games_web.py)
+├── tests/                   # tes otomatis: test_approval_gate.py, test_envreader.py, test_iris_http.py, test_iris_log.py, test_path_berspasi.py, test_ws_hermes_palsu.py (pytest); backup_restore.test.js, main_security.test.js, dan ctx_placement.test.js (node --test); test_sandbox.py dan test_web_injection.py (skrip mandiri); iris_fakes.py (layanan palsu bersama)
 └── docs/
     ├── QUICKSTART.md        # 01 panduan mulai cepat
     ├── FITUR.md             # 02 daftar fitur

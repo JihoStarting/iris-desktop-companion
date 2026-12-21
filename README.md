@@ -977,7 +977,7 @@ Semua yang dibuat saat berjalan ada di `storage/` dan tidak masuk repositori.
 | **Pengaturan overlay** | Pengaturan, catatan, tugas, dan jadwal yang tersimpan di overlay | `/cadangan` menulis berkas `.json`, `/pulihkan` memulihkan |
 | **Proyek dan `.env`** | Folder proyek beserta `.env` proyek dan `.env` profil; tanpa `.venv`, `node_modules`, `vv-engine`, dan log | Menu peluncur, atau `iris-backup.ps1 -Aksi cadangkan` / `daftar` / `pulihkan` |
 
-Pulihkan dari peluncur membuat cadangan pengaman dari keadaan sekarang lebih dulu (label `sebelum-pulih`), mematikan server dan overlay, lalu menimpa berkas dari cadangan. Berkas yang dibuat *sesudah* cadangan itu tidak dihapus. Alur pemulihan ujung ke ujung belum diuji di PC (lihat [Kriteria siap rilis](#arah-pengembangan)).
+Pulihkan dari peluncur membuat cadangan pengaman dari keadaan sekarang lebih dulu (label `sebelum-pulih`), mematikan server dan overlay, lalu menimpa berkas dari cadangan. Berkas yang dibuat *sesudah* cadangan itu tidak dihapus. `/cadangan` dan `/pulihkan` di overlay punya tes ujung ke ujung otomatis (`tests/backup_restore.test.js`, 11 tes: kode asli dari `app.js` dijalankan dengan penyimpanan tiruan, termasuk penyimpanan penuh yang harus mengembalikan semua data lama). Pemulihan lewat peluncur dan `iris-backup.ps1`, serta `/pulihkan` di overlay sungguhan, belum diuji di PC (lihat [Kriteria siap rilis](#arah-pengembangan)).
 
 > [!WARNING]
 > Pastikan `.gitignore`-mu mencakup `storage/`, `_cadangan/`, `iris-usage.json`, dan `iris_rs/target/`. Berkas riwayat dan `.env` berisi data pribadi dan kunci.
@@ -1064,7 +1064,7 @@ Keduanya menolak menyimpan isi yang mirip rahasia (kata sandi, token, `sk-...`, 
 ├── electron/                # main.js, preload.js, ctx-main.js (jendela, tray, pintasan, IPC, HUD)
 │   └── cctv/                # cctv-main.js, cctv-core.js, cctv-preload.js, cctv.html, cctv-alat.js
 ├── renderer/                # index.html, app.js, ctx.js (markup + CSS, logika overlay, widget HUD)
-├── backend/                 # server.py, iris_docs.py, iris_translate_img.py, iris_web.py, iris_games.py
+├── backend/                 # server.py, iris_docs.py, iris_translate_img.py, iris_web.py, iris_games.py, iris_http.py, iris_log.py
 ├── rea_triage_split/        # /rea: pemuat, rea_parts/ (49 bagian), build_single.py, tes
 ├── rea_plugins/             # plugin parser Asset Explorer (Ren'Py RPA, KiriKiri XP3)
 ├── iris_rs/                 # modul Rust opsional (PyO3 + maturin)
@@ -1076,7 +1076,7 @@ Keduanya menolak menyimpan isi yang mirip rahasia (kata sandi, token, `sk-...`, 
 ├── storage/                 # runtime, tidak masuk repositori: data/ dan logs/
 ├── rea-reports/             # laporan /rea
 ├── dev/                     # test_client.html, klien WebSocket sederhana untuk uji
-├── tests/                   # tes otomatis
+├── tests/                   # tes otomatis: pytest, node --test, dan dua skrip mandiri (lihat Menjalankan tes)
 └── docs/                    # 14 dokumen + docs/img
 ```
 
@@ -1122,21 +1122,29 @@ Pengembangan tanpa overlay: jalankan server dengan `COMPANION_ALLOW_NO_TOKEN=1` 
 
 ### Menjalankan tes
 
-Tes meng-import `server` dari `backend/`, jadi sertakan `backend` di `PYTHONPATH`:
+`pytest.ini` sudah mengatur `testpaths = tests` dan `pythonpath = backend`, jadi pytest menemukan `server` dari `backend/` tanpa mengisi `PYTHONPATH` (di komputermu maupun di CI):
 
 ```powershell
-$env:PYTHONPATH = "$PWD\backend"
+pip install -r requirements-dev.txt     # sekali saja (pytest, ruff, dan pendukung)
+python -m pytest tests -q               # tes Python, termasuk /ws melawan Hermes / 9Router / VOICEVOX palsu
+python -m ruff check                    # linter Python (aturan sempit: galat nyata saja)
+npm install; npm run lint; npm test     # eslint, dan tes /cadangan + /pulihkan (node --test)
+```
 
-python -m pytest tests\test_approval_gate.py -q   # gerbang izin, termasuk ujung ke ujung lewat /ws
-pip install -r requirements-dev.txt                 # sekali saja (pytest, ruff, dan pendukung)
-python -m pytest tests -q                           # semua tes Python, termasuk /ws melawan Hermes / 9Router / VOICEVOX palsu
-ruff check                                          # linter Python (aturan sempit: galat nyata saja)
-npm install; npm run lint; npm test                 # eslint, dan tes /cadangan + /pulihkan (node --test)
-python tests\test_envreader.py
-python tests\test_path_berspasi.py
+Satu berkas bisa dijalankan sendiri, mis. `python -m pytest tests\test_approval_gate.py -q` (gerbang izin, termasuk ujung ke ujung lewat `/ws`).
+
+Dua berkas adalah **skrip mandiri**: `tests/test_sandbox.py` dan `tests/test_web_injection.py` mengatur variabel lingkungan dan memanggil `sys.exit` di level modul, sehingga merusak pengumpulan pytest. Keduanya dikecualikan lewat `addopts` di `pytest.ini` dan dijalankan terpisah dengan `backend` di `PYTHONPATH`; CI melakukan hal yang sama:
+
+```powershell
+$env:PYTHONPATH = "backend"
 python tests\test_sandbox.py
-python tests\test_web_injection.py                # skrip mandiri (keluar dengan SystemExit)
+python tests\test_web_injection.py
+Remove-Item Env:PYTHONPATH
+```
 
+`eslint.config.js` hanya memeriksa kode yang aktif. Folder `node_modules/`, `storage/`, `assets/`, `docs/`, `IrisLauncher-src/`, `rea-reports/`, `iris_rs/`, `_cadangan/`, `vv-engine/`, `vv-engine.bak-*/`, `models/`, dan `screens/` diabaikan. Aturan `no-unused-vars` menyala (parameter fungsi dan `catch (e)` yang tak terpakai dibiarkan), begitu pula `no-fallthrough`, `no-prototype-builtins`, `no-case-declarations`, dan `no-inner-declarations`. `ruff.toml` tidak lagi mengabaikan `F841`, dan memeriksa `S110` (`except: pass` harus punya alasan lewat `# noqa: S110 - alasan`) serta `B904` (`raise` di dalam `except` memakai `from`). `package.json` bertanda `"private": true` dan mengunci `engines.node` ke `>=22.12`, sama dengan lencana Node di atas.
+
+```powershell
 # Pemeriksaan sintaks cepat
 python -m py_compile backend/server.py
 node --check electron/main.js
@@ -1145,6 +1153,9 @@ node --check renderer/app.js
 
 > [!NOTE]
 > Tes ujung ke ujung `/ws` harus memakai `COMPANION_TOKEN=""` **dan** `ALLOW_NO_TOKEN=True`, serta menambahkan `testserver` ke `ALLOWED_HOSTS`: penjaga token dan `Host` sejak v102 menolak koneksi tanpa itu (kode 1008).
+
+> [!NOTE]
+> Server membaca `~/.env` lebih dulu ([Konfigurasi](docs/KONFIGURASI.md)), jadi `.env` pribadi bisa memengaruhi tes yang tidak mematok nilainya sendiri. Empat tes di `test_approval_gate.py` yang sempat gagal (tiga ujung ke ujung `/ws` dengan kode 1008, satu tes perintah panjang) bukan disebabkan `.env`, tetapi tesnya kedaluwarsa sejak v102; sudah diperbaiki (20 Desember 2026), pytest 78 dari 78 lulus di lingkungan bersih dan dengan `.env` berisi token. Rinciannya di [Status pengujian](docs/STATUS.md).
 
 Hampir semua tes memakai stub dan model palsu, jadi tes yang lulus **bukan** bukti fitur jalan di overlay; untuk itu lihat [Status pengujian](docs/STATUS.md).
 
@@ -1229,11 +1240,11 @@ Urutan kerjanya: rapikan dan uji yang sudah ada dulu, baru tambah fitur atau mig
 | Prioritas | Usulan | Kondisi | Langkah berikutnya |
 |:-:|---|---|---|
 | Tinggi | Izin dan konfirmasi tindakan berisiko | Ada: konfirmasi `/agen`, kartu izin dua klik, sandbox, izin otomatis baca-saja | Tutup celah tercatat (mis. `rm` berkutip); uji sampel injeksi di PC |
-| Tinggi | Backup dan pemulihan | Sebagian: `/cadangan`, `/pulihkan` | Uji pemulihan ujung ke ujung; dokumentasikan |
+| Tinggi | Backup dan pemulihan | Sebagian: `/cadangan` dan `/pulihkan` punya tes ujung ke ujung otomatis (11 tes, penyimpanan tiruan); peluncur dan `iris-backup.ps1` sudah terdokumentasi | Uji `/pulihkan` di overlay sungguhan dan pemulihan lewat peluncur di PC |
 | Sedang | Logging terstruktur | Ada (v257): `iris_log.py`, berkas berotasi `storage/logs/iris-server-app.log`, rahasia disamarkan | Pindahkan modul pendamping (`iris_docs`, `iris_games`, dst.) ke logger yang sama |
 | Sedang | Timeout dan retry | Ada (v257): `iris_http.py` (preset timeout + retry aman) dipakai semua klien di `server.py`; WebSocket tetap bertahap | `iris_games.py` masih punya klien sendiri |
-| Sedang | Tes otomatis di CI | Ada (v257): `tests/` (pytest + `node --test`), integrasi `/ws` dengan Hermes palsu, `.github/workflows/ci.yml` | Belum dijalankan di PC Windows; tambah tes `/rea` dan dokumen |
-| Rendah | Format kode dan analisis statis | Ada (v257): `ruff.toml` dan `eslint.config.js`, aturan sempit (galat nyata saja) | Perluas aturan bertahap |
+| Sedang | Tes otomatis di CI | Ada (v257): `tests/` (pytest + `node --test`), integrasi `/ws` dengan Hermes palsu, `pytest.ini`, dan `.github/workflows/ci.yml` (Python 3.11 dan 3.12 di Ubuntu, 3.11 di Windows; Node 22.12 di Ubuntu dan Windows dengan `npm ci`; audit `npm` dan `pip-audit` terpisah, juga tiap Senin) | Empat tes `test_approval_gate.py` yang gagal sudah diperbaiki (tes kedaluwarsa, bukan galat server; lihat Status); belum ada run di GitHub; tambah tes `/rea` dan dokumen |
+| Rendah | Format kode dan analisis statis | Ada (v257): `ruff.toml` dan `eslint.config.js`, aturan sempit (galat nyata saja); 20 Desember 2026: `no-unused-vars` dan empat aturan ESLint lain menyala, `F841`, `S110`, dan `B904` aktif di ruff (semuanya 0 temuan) | Berikutnya: ESLint 10 menunggu keputusan (lihat Changelog); `rea_triage_split/` belum ikut diperiksa ruff |
 | Rendah | Smart Memory 2.0 | Dasar ada, dengan saringan rahasia | Kategori, persetujuan sebelum simpan, tampilan lihat/koreksi/hapus |
 | Rendah | Smart Task Manager | Sebagian: `/todo`, `/jadwal`, pembatalan tugas agen | Satukan status, progres, dan riwayat dalam satu tampilan |
 | Opsional | Coding Assistant, Personal Knowledge Base | Belum ada | Usulan berupa diff; pencarian semantik dengan rujukan sumber dan kontrol hapus indeks |
