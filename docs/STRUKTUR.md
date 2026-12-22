@@ -84,7 +84,7 @@
 │   ├── cek-cancel-hermes.py # skrip ukur pembatalan tugas Hermes (tanpa stop)
 │   ├── cek_docs.py          # pemeriksa tautan, gambar, dan jangkar di README dan docs/ (dipakai CI)
 │   └── cek-stop-hermes.py   # skrip uji tombol Stop menghentikan agen Hermes
-├── tools/dev/               # skrip dan patch sementara: bench_strings.py, patch_data_dir.py, patch_logdir.py, dan *.patch (restruktur-penuh, cctv-ke-electron, pemakaian-llm, model-cadangan, tekateki-harian, rapiin-kode)
+├── tools/dev/               # skrip dan patch sementara: bench_strings.py, bench_rs.py, patch_data_dir.py, patch_logdir.py, dan *.patch (restruktur-penuh, cctv-ke-electron, pemakaian-llm, model-cadangan, tekateki-harian, rapiin-kode)
 ├── dev/
 │   └── test_client.html     # halaman tes koneksi (hanya untuk pengembangan, tanpa token)
 ├── tests/                   # tes otomatis: test_approval_gate.py, test_envreader.py, test_iris_http.py, test_iris_log.py, test_path_berspasi.py, test_ws_hermes_palsu.py (pytest); backup_restore.test.js, main_security.test.js, dan ctx_placement.test.js (node --test); test_sandbox.py dan test_web_injection.py (skrip mandiri); iris_fakes.py (layanan palsu bersama)
