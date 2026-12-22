@@ -144,8 +144,6 @@ Batas: baris, sel, dan ukuran hasil dibatasi (lihat `IRIS_CONV_*` di [Konfiguras
 | `/baju [nomor\|nama]` | Ganti baju |
 | `/tema [nomor\|nama]` | Ganti tema warna (Otomatis, Semi, Panas, Gugur, Dingin, Layar Biru `bsod`, Layar Biru Gelap `bsodgelap`) |
 | `/badan [penuh\|setengah]` | Tampilan tubuh penuh atau setengah badan |
-| `/2d` / `/3d` | Ganti karakter ke gambar 2D atau model 3D |
-| `/live2d [nomor\|nama]` | Daftar atau pilih model Live2D |
 | `/bayangan [nyala\|mati]` | Bayangan karakter |
 | `/angkat [nyala\|mati]` | Izinkan atau cegah mengangkat Iris dari badan |
 | `/nari [1-10\|stop]` (v156) | Iris menari memutar klip `tari_ceria` sekali atau beberapa kali berturut-turut; berhenti sendiri saat tidur, duduk, mengintip, atau mode fokus. `/nari musik [nyala\|mati]` (v157, bawaan mati): menari sekali saat lagu baru mulai (butuh pembaca lagu `/lagu nyala`), jeda minimal 5 menit |

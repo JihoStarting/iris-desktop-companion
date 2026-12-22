@@ -77,7 +77,7 @@ assets/
     └── idle_loop.vrma       # animasi idle (disarankan)
 ```
 
-**Model VRM (wajib).** Simpan sebagai `assets/models/iris.vrm`. Kamu bisa:
+**Model VRM (wajib).** Simpan sebagai `assets/iris.vrm`. Kamu bisa:
 - membuat sendiri dengan VRoid Studio lalu mengekspornya ke `.vrm`, atau
 - memakai model dari sumber lain yang lisensinya mengizinkan penggunaan seperti ini.
 
@@ -168,7 +168,7 @@ Klik kanan pada karakter untuk menu aksi cepat, dan pakai ikon tray untuk pengat
 | `401 Missing API key` | Isi `NINEROUTER_API_KEY` di `.env`, lalu restart |
 | Log `/ws ditolak` | Token server dan overlay berbeda. Samakan, lalu restart keduanya |
 | Iris diam tanpa suara | VOICEVOX belum berjalan di port `50021` |
-| Karakter tidak tampil atau berupa kotak kosong | Pastikan `assets/models/iris.vrm` ada. Buka DevTools dengan `Ctrl+Alt+D` dan lihat tab Console |
+| Karakter tidak tampil atau berupa kotak kosong | Pastikan `assets/iris.vrm` ada. Buka DevTools dengan `Ctrl+Alt+D` dan lihat tab Console |
 | `127.0.0.1:8765` hanya menampilkan "Server Iris aktif" | Normal bila `COMPANION_TOKEN` aktif. Chat lewat overlay Electron, bukan browser |
 
 Tabel masalah yang lebih lengkap ada di [README](../README.md#pemecahan-masalah).

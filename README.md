@@ -193,7 +193,7 @@ Hanya chat dan karakter yang wajib. Sisanya gagal sendiri-sendiri, dengan pesan 
 
 | Fitur | Yang dibutuhkan | Kalau tidak ada |
 |---|---|---|
-| **Chat dan karakter** | Endpoint LLM kompatibel OpenAI (`NINEROUTER_URL`) dan `assets/models/iris.vrm` | Tidak jalan: kebutuhan minimum |
+| **Chat dan karakter** | Endpoint LLM kompatibel OpenAI (`NINEROUTER_URL`) dan `assets/iris.vrm` | Tidak jalan: kebutuhan minimum |
 | Model cadangan | Opsional: `NINEROUTER_FALLBACK_MODEL` (dan `NINEROUTER_VISION_FALLBACK_MODEL` untuk pesan bergambar) | Tidak ada cadangan; galat model utama langsung dilaporkan |
 | Suara | VOICEVOX di `127.0.0.1:50021` | Teks tetap muncul, tanpa suara |
 | `/agen` | WSL2, Hermes Agent, Docker | `/agen` melapor Hermes tidak aktif; perintah lain tetap jalan |
@@ -700,7 +700,7 @@ COMPANION_TOKEN=isi-token-acak-minimal-16-karakter
 - `NINEROUTER_API_KEY` wajib diisi bila opsi "Require API key" di 9Router aktif; kalau tidak, balasannya `401 Missing API key`.
 - Endpoint lain cukup kompatibel OpenAI. Contoh Ollama: `NINEROUTER_URL=http://localhost:11434/v1` *(belum diuji dengan IRIS)*.
 
-**3. Taruh model avatar** di `assets/models/iris.vrm` (buat dengan VRoid Studio atau pakai model yang lisensinya mengizinkan). Animasi idle `assets/animations/idle_loop.vrma` disarankan; tanpa itu Iris memakai gerakan prosedural.
+**3. Taruh model avatar** di `assets/iris.vrm` (buat dengan VRoid Studio atau pakai model yang lisensinya mengizinkan). Animasi idle `assets/animations/idle_loop.vrma` disarankan; tanpa itu Iris memakai gerakan prosedural.
 
 **4. Jalankan** (dua terminal di folder proyek):
 
@@ -1023,7 +1023,7 @@ flowchart TD
 | Server langsung berhenti dengan `[FATAL]` | `COMPANION_TOKEN` kosong atau kurang dari 16 karakter. Buat token baru lalu restart |
 | Overlay tidak membalas, log `/ws ditolak` | Token server dan overlay berbeda, atau server belum jalan. Samakan token, restart keduanya |
 | `401 Missing API key` | Isi `NINEROUTER_API_KEY` di `.env`, lalu restart |
-| Karakter tidak tampil | Pastikan `assets/models/iris.vrm` ada; di mode pengembangan buka DevTools (`Ctrl+Alt+D`) dan cek Console |
+| Karakter tidak tampil | Pastikan `assets/iris.vrm` ada; di mode pengembangan buka DevTools (`Ctrl+Alt+D`) dan cek Console |
 | Ada balasan tapi tanpa suara | VOICEVOX belum jalan di `50021`, atau `VOICEVOX_URL` salah; log server menampilkan `VOICEVOX gagal` |
 | Layanan "offline" padahal hidup | WSL mode NAT; pakai `networkingMode=mirrored` ([RAM](#performa-dan-ram)) |
 | `/agen` HTTP 503 atau diam | API server Hermes belum aktif, atau `HERMES_API_KEY` tidak sama dengan `API_SERVER_KEY` |

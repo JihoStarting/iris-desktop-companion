@@ -39,10 +39,6 @@ contextBridge.exposeInMainWorld('companion', {
   voiceWakeNow: () => ipcRenderer.invoke('voice-wake-now'),
   // v108: daftar file .vrma di assets/animations (hanya nama file) supaya semua klip ikut dimuat dan bisa dicek lewat /animasi
   listAnims: () => ipcRenderer.invoke('list-anims'),
-  listLive2d: () => ipcRenderer.invoke('list-live2d'),
-  listVrm: () => ipcRenderer.invoke('list-vrm'),
-  deleteModel: (kind, name) => ipcRenderer.invoke('delete-model', String(kind), String(name || '')),
-  importModel: (kind) => ipcRenderer.invoke('import-model', String(kind)),
   // v90: Terjemah layar ala Snipping Tool: jendela pilih area, mengembalikan {ok, url, w, h} atau {ok:false, cancelled} / {ok:false, error}
   // v99: snipRegion(lang, true) = ulangi area terakhir tanpa memilih lagi
   // v124: opts = {quick, changeOnly} untuk mode pantau: quick = jangan sembunyikan overlay / tempelan, changeOnly = balas {ok:true, unchanged:true} bila area tidak berubah
