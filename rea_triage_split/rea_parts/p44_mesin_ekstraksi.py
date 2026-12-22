@@ -119,6 +119,9 @@ def _ts(t):
 def _ex_entropy(data: bytes) -> float:
     if not data:
         return 0.0
+    _rs = globals().get("_rs_entropy")
+    if _rs is not None:
+        return _rs(bytes(data))
     n = len(data)
     return -sum(c / n * math.log2(c / n) for c in Counter(data).values())
 

@@ -84,6 +84,15 @@ try:  # akselerator Rust opsional (iris_rs); bila belum dikompilasi, pakai Pytho
         _iris_rs = None
 except ImportError:
     _iris_rs = None
+_rs_entropy = getattr(_iris_rs, "entropy", None)   # None bila iris_rs belum dikompilasi ulang setelah fungsi entropy ditambahkan
+_rs_add_diff = getattr(_iris_rs, "add_diff", None)   # pemburu ADD di _xor_hunt
+_rs_spamsum = getattr(_iris_rs, "spamsum", None)   # hash fuzzy CTPH (p10_ctph.py)
+_rs_u32_hits = getattr(_iris_rs, "u32_hits", None)   # kata literal API-hash di _arm_hash_scan
+_rs_u32_find = getattr(_iris_rs, "u32_find", None)   # pencarian literal API-hash di _re_lab
+_rs_zstd_frame = getattr(_iris_rs, "zstd_frame", None)
+_rs_lz4_block = getattr(_iris_rs, "lz4_block", None)
+_rs_dxt_decode = getattr(_iris_rs, "dxt_decode", None)
+_rs_bc45_decode = getattr(_iris_rs, "bc45_decode", None)
 
 
 def _strings(d: bytes) -> list[str]:

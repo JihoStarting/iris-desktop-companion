@@ -551,11 +551,18 @@ def _arm_hash_scan(execs, L: dict, a32: bool, deadline: float) -> list[tuple[int
     for secva, _o, code, _nm in execs:
         n4 = len(code) // 4
         words = struct.unpack("<%dI" % n4, code[:n4 * 4])
-        for i, w in enumerate(words):                      # (a) kata literal sejajar 4-byte
-            if w in tab:
+        _rsh = globals().get("_rs_u32_hits")
+        if _rsh is not None:                               # (a) versi Rust: hasil dan urutan sama dengan perulangan di bawah
+            for i, w in _rsh(bytes(code[:n4 * 4]), {k for k in tab if 0 <= k <= 0xFFFFFFFF}):
                 add(secva + i * 4, w, "literal")
-            if i & 0x3FFFF == 0x3FFFF and time.monotonic() > deadline:
+            if time.monotonic() > deadline:
                 return hits
+        else:
+            for i, w in enumerate(words):                  # (a) kata literal sejajar 4-byte
+                if w in tab:
+                    add(secva + i * 4, w, "literal")
+                if i & 0x3FFFF == 0x3FFFF and time.monotonic() > deadline:
+                    return hits
         if a32:
             for lo, hi, kind in _arm_regions(L, secva, len(code)):
                 seg = code[lo:hi]

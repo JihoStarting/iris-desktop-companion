@@ -251,6 +251,9 @@ def _sha256(d) -> str:
 def _as_entropy(b) -> float:
     if not b:
         return 0.0
+    _rs = globals().get("_rs_entropy")
+    if _rs is not None:
+        return _rs(bytes(b))
     n = len(b)
     return -sum((v / n) * math.log2(v / n) for v in collections.Counter(b).values())
 

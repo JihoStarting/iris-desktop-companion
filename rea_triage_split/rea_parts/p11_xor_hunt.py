@@ -38,7 +38,8 @@ def _xor_hunt(d: bytes, budget: float = 3.0) -> list[dict]:
             pos, tries = xd.find(pat, pos + 1), tries + 1
     del xd
     if time.monotonic() - t0 < budget:
-        ad = bytes((b - a) & 255 for a, b in zip(samp, samp[1:]))
+        _rsd = globals().get("_rs_add_diff")
+        ad = _rsd(bytes(samp)) if _rsd is not None else bytes((b - a) & 255 for a, b in zip(samp, samp[1:]))
         for w in words:
             pat = bytes((w[i + 1] - w[i]) & 255 for i in range(len(w) - 1))
             pos, tries = ad.find(pat), 0

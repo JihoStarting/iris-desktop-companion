@@ -516,10 +516,15 @@ def _re_lab(d: bytes, pe: dict | None, t0: float | None = None, L: dict | None =
         _RELAB_HASH_RE = re.compile(b"|".join(re.escape(struct.pack("<I", h)) for h in _RELAB_HASH), re.S)
     hashes: dict[str, int] = {}
     scan_len = min(len(d), 8 * 1024 * 1024)
-    for m in _RELAB_HASH_RE.finditer(d, 0, scan_len):
-        nm = _RELAB_HASH.get(struct.unpack("<I", m.group(0))[0])
+    _rsf = globals().get("_rs_u32_find")
+    if _rsf is not None:                                   # versi Rust: hasil dan urutan sama dengan regex
+        found_ = _rsf(bytes(d[:scan_len]), set(_RELAB_HASH))
+    else:
+        found_ = ((m.start(), struct.unpack("<I", m.group(0))[0]) for m in _RELAB_HASH_RE.finditer(d, 0, scan_len))
+    for off_, h_ in found_:
+        nm = _RELAB_HASH.get(h_)
         if nm and nm not in hashes:
-            hashes[nm] = m.start()
+            hashes[nm] = off_
     ror_hits = len(anti.get("ROR 13 (kandidat API hashing)", []))
     hash_valid = len(hashes) >= 2
     # ---- anti-analisis -> fungsi ----

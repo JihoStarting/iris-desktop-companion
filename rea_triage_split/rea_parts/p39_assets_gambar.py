@@ -375,6 +375,9 @@ def _dxt_decode(d, off, w, h, kind):
     bs = 8 if kind == "DXT1" else 16
     if off + bw * bh * bs > len(d):
         raise ValueError("data DDS terpotong")
+    _rsx = globals().get("_rs_dxt_decode")
+    if _rsx is not None:
+        return bytearray(_rsx(bytes(d), off, w, h, int(kind[-1])))
     out = bytearray(w * h * 4)
     for by in range(bh):
         for bx in range(bw):
@@ -433,6 +436,9 @@ def _bc45_decode(d, off, w, h, two: bool, signed: bool):
     bs = 16 if two else 8
     if off + bw * bh * bs > len(d):
         raise ValueError("data DDS terpotong")
+    _rsb = globals().get("_rs_bc45_decode")
+    if _rsb is not None:
+        return bytearray(_rsb(bytes(d), off, w, h, two, signed))
     out = bytearray(w * h * 4)
     for by in range(bh):
         for bx in range(bw):

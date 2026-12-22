@@ -202,7 +202,7 @@ Hanya chat dan karakter yang wajib. Sisanya gagal sendiri-sendiri, dengan pesan 
 | Terjemah layar dan `/ocr` | Pillow, OCR (`winocr` atau Tesseract), model yang bisa membaca gambar (`NINEROUTER_VISION_MODEL`) | Terjemahan tidak muncul; cek `/health` |
 | CCTV | `ffmpeg`; opsional model YOLOX lewat `node electron/cctv/cctv-alat.js siapkan` | Jendela CCTV tidak membuka siaran; hitung kendaraan mati |
 | `/rea` | Pustaka standar Python; folder `rea_triage_split/` harus ada | `/rea` tidak tersedia |
-| `/rea` lebih cepat | Opsional: modul Rust `iris_rs` yang kamu kompilasi sendiri | Otomatis memakai pemindai Python, hasil sama, lebih lambat pada berkas besar |
+| `/rea` lebih cepat | Opsional: modul Rust `iris_rs` yang kamu kompilasi sendiri | Otomatis memakai kode Python, hasil sama, lebih lambat pada berkas besar |
 | Mini-browser (`/chrome`) | Bawaan Electron | Bukan masalah |
 
 <a id="cctv"></a>
@@ -761,12 +761,12 @@ Urutannya bebas, tiap langkah boleh dilewati.
 `HERMES_WIN_HOME` penting karena Hermes berjalan di WSL: `~/Downloads` miliknya adalah folder Linux, bukan Download di Windows.
 
 <details>
-<summary><b>Opsional: pemindai string Rust (<code>iris_rs</code>)</b></summary>
+<summary><b>Opsional: akselerator Rust (<code>iris_rs</code>)</b></summary>
 <br>
 
-Modul kecil (PyO3 + maturin) pengganti `_strings`, pemindai string ASCII dan UTF-16LE yang dipakai `/rea`. Hasilnya sama dengan versi Python; hanya kecepatan pada berkas besar yang berubah. Belum dikompilasi? `_strings` otomatis memakai Python, jadi langkah ini boleh dilewati.
+Modul kecil (PyO3 + maturin) untuk `/rea`: `strings` (pemindai string ASCII dan UTF-16LE), `entropy`, `add_diff` (pemburu ADD di `_xor_hunt`), `u32_hits` (kata literal API-hash ARM), `spamsum` (hash fuzzy CTPH), `u32_find` (literal API-hash x86), `lz4_block`, `dxt_decode`, `bc45_decode` (aset game), dan `zstd_frame` (Zstd tanpa dictionary, lewat crate `ruzstd`). Hasilnya sama dengan versi Python; hanya kecepatan pada berkas besar yang berubah. Ukur dengan `tools/dev/bench_rs.py`; tes kesamaan ada di `tests/test_iris_rs_*.py` (dilewati bila modul belum dikompilasi ulang). Belum dikompilasi? `_strings` otomatis memakai Python, jadi langkah ini boleh dilewati.
 
-**Prasyarat:** Rust 1.85 atau lebih baru ([rustup](https://rustup.rs)), Python 3.9 atau lebih baru (syarat `pyo3` 0.30), dan Build Tools for Visual Studio 2022 dengan komponen *Desktop development with C++*. VS Code saja tidak cukup karena Rust di Windows memakai `link.exe` milik Microsoft.
+**Prasyarat:** Rust 1.87 atau lebih baru (syarat `ruzstd` 0.9.1) ([rustup](https://rustup.rs)), Python 3.9 atau lebih baru (syarat `pyo3` 0.30), dan Build Tools for Visual Studio 2022 dengan komponen *Desktop development with C++*. VS Code saja tidak cukup karena Rust di Windows memakai `link.exe` milik Microsoft.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install maturin
@@ -1423,7 +1423,7 @@ Bahan yang paling membantu, tanpa membocorkan rahasia:
 | **YOLOX** | Model deteksi objek lokal untuk menghitung kendaraan di CCTV |
 | **`/rea`** | Triase statis file mencurigakan tanpa menjalankannya |
 | **Asset Explorer** | Bagian `/rea` untuk isi arsip dan aset game, dengan plugin parser |
-| **`iris_rs`** | Modul Rust opsional yang mempercepat pemindai string `/rea` |
+| **`iris_rs`** | Modul Rust opsional yang mempercepat `/rea`: pemindai string, entropi, pemburu ADD, API-hash ARM, dan hash fuzzy CTPH |
 
 </details>
 

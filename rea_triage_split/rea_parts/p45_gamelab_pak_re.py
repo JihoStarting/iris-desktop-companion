@@ -359,6 +359,9 @@ class Target:
 def entropy(data):
     if not data:
         return 0.0
+    _rs = globals().get("_rs_entropy")
+    if _rs is not None:
+        return _rs(bytes(data))
     c = collections.Counter(data)
     n = len(data)
     return -sum((v / n) * math.log2(v / n) for v in c.values())

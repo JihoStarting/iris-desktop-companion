@@ -6,6 +6,10 @@ CTPH_SAMPLE = 1024 * 1024
 
 
 def _spamsum(data: bytes, bs: int) -> tuple[str, str]:
+    _rs = globals().get("_rs_spamsum")
+    if _rs is not None:                                    # versi Rust: hasil identik, jauh lebih cepat
+        a, b = _rs(bytes(data), bs)
+        return "".join(_B64C[i] for i in a), "".join(_B64C[i] for i in b)
     h1 = h2 = h3 = 0
     win = [0] * 7
     n = 0

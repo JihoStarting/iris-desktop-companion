@@ -733,6 +733,7 @@ def _zstd_dicts(dictionary) -> dict:
 def _zstd_frame(d, pos: int, out: bytearray, max_out: int, deadline: float, verify: bool, info: dict | None = None, head: int | None = None, dicts: dict | None = None) -> int:
     """Satu frame Zstd di d[pos:] -> ditambahkan ke out; mengembalikan pos setelah frame (-1 bila berhenti dini karena `head` tercapai)."""
     n = len(d)
+    fstart = pos
     if pos + 5 > n:
         raise ValueError("Zstd: frame terpotong")
     fd = d[pos + 4]
@@ -769,6 +770,12 @@ def _zstd_frame(d, pos: int, out: bytearray, max_out: int, deadline: float, veri
         raise ValueError("Zstd: ukuran isi frame (%d) melebihi batas keluaran" % fcs)
     if info is not None:
         info.update({"window": window, "content_size": fcs, "checksum": bool(csum), "dict_id": did})
+    _rsz = globals().get("_rs_zstd_frame")
+    if _rsz is not None and zd is None and head is None:           # versi Rust; None -> lanjut ke dekoder Python di bawah
+        r = _rsz(d[fstart:], max(0, max_out - len(out)), max(0.0, deadline - time.time()), verify)
+        if r is not None and (fcs is None or len(r[1]) == fcs):
+            out += r[1]
+            return fstart + r[0]
     st = {"rep": [1, 4, 8], "huf": None}
     real_out, base_len = out, 0
     if zd is not None:                                               # v99.51: konten dictionary menjadi riwayat sebelum keluaran; offset boleh menunjuk ke sana

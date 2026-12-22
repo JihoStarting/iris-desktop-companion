@@ -227,6 +227,11 @@ def _lz4_block(src, usize: int) -> bytes:
     if usize < 0 or usize > MAX_OUT_FILE:
         raise ValueError("ukuran keluaran LZ4 tidak wajar")
     s = bytes(src)
+    _rsl = globals().get("_rs_lz4_block")
+    if _rsl is not None:
+        r = _rsl(s, usize)
+        if r is not None:                                  # None = data rusak: ulangi di Python untuk pesan galat
+            return r
     n = len(s)
     out = bytearray()
     i = 0
