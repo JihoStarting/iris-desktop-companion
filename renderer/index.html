@@ -48,7 +48,7 @@
 <meta charset="utf-8">
 <title>AI Companion</title>
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'sha256-E3sRi+DXTmf1wvLutJ6zE26xScmI1TMhrrhE1aiMCIk='; style-src 'self' 'unsafe-inline'; media-src data: blob:; img-src 'self' data: blob:; connect-src 'self' blob: data: ws://localhost:8765; object-src 'none'; base-uri 'none'; form-action 'none'">
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-E3sRi+DXTmf1wvLutJ6zE26xScmI1TMhrrhE1aiMCIk='; style-src 'self' 'unsafe-inline'; media-src data: blob:; img-src 'self' data: blob:; connect-src 'self' blob: data: ws://localhost:8765; object-src 'none'; base-uri 'none'; form-action 'none'">
 <script type="importmap">
 {
   "imports": {
@@ -2533,7 +2533,7 @@
   html:root[data-theme="bsod"] #log { background:
       linear-gradient(90deg, rgba(4, 12, 104, .5), rgba(4, 12, 104, .1) 62%, transparent),
       linear-gradient(rgba(2, 6, 60, .6), transparent 84px),
-      url("/assets/bsod_wallpaper.jpg") 72% 50% / cover no-repeat,
+      url("/assets/wallpapers/bsod_wallpaper.jpg") 72% 50% / cover no-repeat,
       rgb(var(--pb)); }
   html[data-theme="bsod"] .q-plane { opacity: .5; }
 
@@ -2551,7 +2551,7 @@
       repeating-linear-gradient(0deg, rgba(255, 255, 255, .05) 0 1px, transparent 1px 3px),
       radial-gradient(70% 160% at 0% 0%, rgba(61, 220, 255, .32), transparent 70%),
       linear-gradient(90deg, rgba(10, 40, 200, .62), rgba(31, 91, 255, .2) 66%, rgba(4, 12, 104, .42)),
-      url("/assets/bsod_wallpaper.jpg") 80% 97% / 150% auto no-repeat,
+      url("/assets/wallpapers/bsod_wallpaper.jpg") 80% 97% / 150% auto no-repeat,
       rgb(var(--pb)); }
   html[data-theme="bsod"] #input { color: #fff; }
   /* ===== v171: bar input + kartu widget HUD (chip + popover) tema bsod disamakan dengan kartu menu v165: kaca biru listrik (bukan navy hampir hitam), tepi putih, garis diagonal putih di sudut potong,
@@ -2570,7 +2570,7 @@
       repeating-linear-gradient(90deg, rgba(61, 220, 255, .75) 0 1px, transparent 1px 5px) left 14px bottom 2px / 38% 3px no-repeat,
       repeating-linear-gradient(0deg, rgba(255, 255, 255, .05) 0 1px, transparent 1px 3px),
       linear-gradient(90deg, rgba(10, 40, 200, .6), rgba(4, 12, 104, .5)),
-      url("/assets/bsod_wallpaper.jpg") 82% 92% / 440px auto no-repeat,
+      url("/assets/wallpapers/bsod_wallpaper.jpg") 82% 92% / 440px auto no-repeat,
       rgb(var(--pb)); }
   /* chip ikut "bergeser" sesaat seperti latar panel chat (qGlitch 6 dtk), tiap chip dengan jeda sendiri; hanya properti translate (tidak bentrok dengan hover) */
   html:root[data-theme="bsod"] #root:not(.lite):not(.nofx) #cxRail .cxChip:not(.ping):not(:hover) { animation: bsChip 7s steps(1) infinite; }
@@ -2589,7 +2589,7 @@
       linear-gradient(90deg, #ff46d6, rgba(255, 70, 214, 0)) left 0 top 0 / 40% 1px no-repeat,
       linear-gradient(90deg, rgba(61, 220, 255, 0), #3ddcff) right 0 bottom 0 / 34% 1px no-repeat,
       linear-gradient(180deg, rgba(4, 12, 104, .5), rgba(4, 12, 104, .88)),
-      url("/assets/bsod_wallpaper.jpg") 86% 40% / cover no-repeat,
+      url("/assets/wallpapers/bsod_wallpaper.jpg") 86% 40% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="bsod"] #root #cxPop .cxh b { color: #fff; }
   html:root[data-theme="bsod"] #root #cxPop .cxh { background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .55) 0 1px, transparent 1px 6px) left 0 bottom 1px / 100% 3px no-repeat; }
@@ -2601,7 +2601,7 @@
      kekhususan supaya menang atas v147 / v112 tanpa !important. CSS saja, hanya aktif di tema bsod. ===== */
   html:root[data-theme="bsod"] #root :is(#menu:not(.mind), .pop) { background:
       linear-gradient(180deg, rgba(4, 12, 104, .5), rgba(4, 12, 104, .86)),
-      url("/assets/bsod_wallpaper.jpg") 86% 40% / cover no-repeat,
+      url("/assets/wallpapers/bsod_wallpaper.jpg") 86% 40% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="bsod"] #root #menu:not(.mind) .mi:not(.mmode) { --ln: rgba(255, 255, 255, .6); background:
       linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right top / var(--fr-cut) var(--fr-cut) no-repeat,
@@ -2643,7 +2643,7 @@
       linear-gradient(90deg, #ff46d6, rgba(255, 70, 214, 0)) left 18px top 0 / 34% 1px no-repeat,
       linear-gradient(90deg, rgba(61, 220, 255, 0), #3ddcff) right 18px bottom 0 / 34% 1px no-repeat,
       linear-gradient(180deg, rgba(4, 12, 104, .6), rgba(4, 12, 104, .9)),
-      url("/assets/bsod_wallpaper.jpg") 86% 40% / cover no-repeat,
+      url("/assets/wallpapers/bsod_wallpaper.jpg") 86% 40% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="bsod"] #palette #palBox::before { background: linear-gradient(90deg, transparent, #fff, rgba(61, 220, 255, .9), transparent); background-size: 60% 100%; background-repeat: no-repeat; }
   html:root[data-theme="bsod"] #palette #palTop { border-bottom-color: rgba(255, 255, 255, .35); }
@@ -2693,7 +2693,7 @@
       linear-gradient(90deg, #ff46d6, rgba(255, 70, 214, 0)) left 18px top 0 / 34% 1px no-repeat,
       linear-gradient(90deg, rgba(61, 220, 255, 0), #3ddcff) right 18px bottom 0 / 34% 1px no-repeat,
       linear-gradient(180deg, rgba(4, 12, 104, .55), rgba(4, 12, 104, .9)),
-      url("/assets/bsod_wallpaper.jpg") 86% 40% / cover no-repeat,
+      url("/assets/wallpapers/bsod_wallpaper.jpg") 86% 40% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="bsod"] #root #bubble:not(.error)::after { background: rgb(4, 12, 104); }
   html:root[data-theme="bsod"] #root #bubble .id { color: #fff; }
@@ -2738,7 +2738,7 @@
   html:root[data-theme="bsodgelap"] #log { background:
       linear-gradient(90deg, rgba(2, 5, 22, .5), rgba(2, 5, 22, .1) 62%, transparent),
       linear-gradient(rgba(1, 3, 20, .6), transparent 84px),
-      url("/assets/bsod_dark_wallpaper.jpg") 90% 50% / cover no-repeat,
+      url("/assets/wallpapers/bsod_dark_wallpaper.jpg") 90% 50% / cover no-repeat,
       rgb(var(--pb)); }
   html[data-theme="bsodgelap"] .q-plane { opacity: .3; }
   html:root[data-theme="bsodgelap"] #bar { --c: rgba(255, 255, 255, .9);
@@ -2753,7 +2753,7 @@
       repeating-linear-gradient(0deg, rgba(255, 255, 255, .05) 0 1px, transparent 1px 3px),
       radial-gradient(70% 160% at 0% 0%, rgba(98, 200, 255, .32), transparent 70%),
       linear-gradient(90deg, rgba(8, 24, 100, .62), rgba(24, 66, 205, .2) 66%, rgba(2, 5, 22, .42)),
-      url("/assets/bsod_dark_wallpaper.jpg") 80% 97% / 150% auto no-repeat,
+      url("/assets/wallpapers/bsod_dark_wallpaper.jpg") 80% 97% / 150% auto no-repeat,
       rgb(var(--pb)); }
   html[data-theme="bsodgelap"] #input { color: #fff; }
   html:root[data-theme="bsodgelap"] #root #bar { border-color: rgba(190, 220, 255, .5); box-shadow: 0 0 16px -4px rgba(24, 66, 205, .9), inset 0 0 0 1px rgba(98, 200, 255, .25); }
@@ -2770,7 +2770,7 @@
       repeating-linear-gradient(90deg, rgba(98, 200, 255, .75) 0 1px, transparent 1px 5px) left 14px bottom 2px / 38% 3px no-repeat,
       repeating-linear-gradient(0deg, rgba(255, 255, 255, .05) 0 1px, transparent 1px 3px),
       linear-gradient(90deg, rgba(8, 24, 100, .6), rgba(2, 5, 22, .5)),
-      url("/assets/bsod_dark_wallpaper.jpg") 82% 92% / 440px auto no-repeat,
+      url("/assets/wallpapers/bsod_dark_wallpaper.jpg") 82% 92% / 440px auto no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="bsodgelap"] #root:not(.lite):not(.nofx) #cxRail .cxChip:not(.ping):not(:hover) { animation: bsChip 7s steps(1) infinite; }
   html:root[data-theme="bsodgelap"] #cxRail .cxChip:nth-child(2) { animation-delay: -2.3s !important; }
@@ -2787,7 +2787,7 @@
       linear-gradient(90deg, #b04dff, rgba(176, 77, 255, 0)) left 0 top 0 / 40% 1px no-repeat,
       linear-gradient(90deg, rgba(98, 200, 255, 0), #62c8ff) right 0 bottom 0 / 34% 1px no-repeat,
       linear-gradient(180deg, rgba(2, 5, 22, .5), rgba(2, 5, 22, .88)),
-      url("/assets/bsod_dark_wallpaper.jpg") 90% 45% / cover no-repeat,
+      url("/assets/wallpapers/bsod_dark_wallpaper.jpg") 90% 45% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="bsodgelap"] #root #cxPop .cxh b { color: #fff; }
   html:root[data-theme="bsodgelap"] #root #cxPop .cxh { background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .55) 0 1px, transparent 1px 6px) left 0 bottom 1px / 100% 3px no-repeat; }
@@ -2795,7 +2795,7 @@
   html:root[data-theme="bsodgelap"] #sysHud { background: linear-gradient(90deg, rgba(2, 5, 22, .96), rgba(6, 16, 72, .88)); box-shadow: inset 0 0 0 1px rgba(98, 200, 255, .6), inset 0 -14px 16px -14px rgba(98, 200, 255, .6); }
   html:root[data-theme="bsodgelap"] #root :is(#menu:not(.mind), .pop) { background:
       linear-gradient(180deg, rgba(2, 5, 22, .5), rgba(2, 5, 22, .86)),
-      url("/assets/bsod_dark_wallpaper.jpg") 90% 45% / cover no-repeat,
+      url("/assets/wallpapers/bsod_dark_wallpaper.jpg") 90% 45% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="bsodgelap"] #root #menu:not(.mind) .mi:not(.mmode) { --ln: rgba(255, 255, 255, .6); background:
       linear-gradient(to bottom left, transparent calc(50% - .7px), var(--ln) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right top / var(--fr-cut) var(--fr-cut) no-repeat,
@@ -2818,7 +2818,7 @@
       linear-gradient(90deg, #b04dff, rgba(176, 77, 255, 0)) left 18px top 0 / 34% 1px no-repeat,
       linear-gradient(90deg, rgba(98, 200, 255, 0), #62c8ff) right 18px bottom 0 / 34% 1px no-repeat,
       linear-gradient(180deg, rgba(2, 5, 22, .6), rgba(2, 5, 22, .9)),
-      url("/assets/bsod_dark_wallpaper.jpg") 90% 45% / cover no-repeat,
+      url("/assets/wallpapers/bsod_dark_wallpaper.jpg") 90% 45% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="bsodgelap"] #palette #palBox::before { background: linear-gradient(90deg, transparent, #fff, rgba(98, 200, 255, .9), transparent); background-size: 60% 100%; background-repeat: no-repeat; }
   html:root[data-theme="bsodgelap"] #palette #palTop { border-bottom-color: rgba(255, 255, 255, .35); }
@@ -2862,7 +2862,7 @@
       linear-gradient(90deg, #b04dff, rgba(176, 77, 255, 0)) left 18px top 0 / 34% 1px no-repeat,
       linear-gradient(90deg, rgba(98, 200, 255, 0), #62c8ff) right 18px bottom 0 / 34% 1px no-repeat,
       linear-gradient(180deg, rgba(2, 5, 22, .55), rgba(2, 5, 22, .9)),
-      url("/assets/bsod_dark_wallpaper.jpg") 90% 45% / cover no-repeat,
+      url("/assets/wallpapers/bsod_dark_wallpaper.jpg") 90% 45% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="bsodgelap"] #root #bubble:not(.error)::after { background: rgb(2, 5, 22); }
   html:root[data-theme="bsodgelap"] #root #bubble .id { color: #fff; }
@@ -3006,8 +3006,8 @@
   /* ===== v180 (by: KangJiho): "Mini Console". Menggantikan v179. Kartu menu radial tema bsod / bsodgelap dibuat seperti panel chat (#log) tema yang sama dalam ukuran kecil:
      wallpaper tema tampak jelas di bawah lapisan gelap tipis, kisi titik, kurung sudut tebal 2px (putih kiri-atas, cyan kanan-bawah), potongan kanan-atas + kiri-bawah bergaris diagonal,
      lencana ikon kotak bersudut potong (bukan segi enam), label putih tebal. Tombol Panel ikut. CSS saja, statis. ===== */
-  html[data-theme="bsod"] { --bs-wp: url("/assets/bsod_wallpaper.jpg"); }
-  html[data-theme="bsodgelap"] { --bs-wp: url("/assets/bsod_dark_wallpaper.jpg"); }
+  html[data-theme="bsod"] { --bs-wp: url("/assets/wallpapers/bsod_wallpaper.jpg"); }
+  html[data-theme="bsodgelap"] { --bs-wp: url("/assets/wallpapers/bsod_dark_wallpaper.jpg"); }
   html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #root #menu.mind { --hex: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px)); }
   html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #root #menu.mind :is(.mi:not(.mmode), .mi.mmode) {
     --ln: rgba(var(--acc-rgb), .9); --c1: #fff; --c2: rgb(var(--acc-rgb)); --bs-cut: 10px; --bk: 12px;
@@ -3046,7 +3046,7 @@
       linear-gradient(var(--c), var(--c)) left 4px top 4px / 7px 1px no-repeat, linear-gradient(var(--c), var(--c)) left 4px top 4px / 1px 7px no-repeat,
       linear-gradient(var(--c), var(--c)) right 4px bottom 4px / 7px 1px no-repeat, linear-gradient(var(--c), var(--c)) right 4px bottom 4px / 1px 7px no-repeat,
       linear-gradient(90deg, rgba(4, 12, 104, .6), rgba(4, 12, 104, .22) 62%, rgba(4, 12, 104, 0)),
-      url("/assets/bsod_chip.jpg") var(--bp, 50% 0) / var(--bw, 100%) var(--bh, auto) no-repeat,
+      url("/assets/wallpapers/bsod_chip.jpg") var(--bp, 50% 0) / var(--bw, 100%) var(--bh, auto) no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="bsodgelap"] #root #cxRail .cxChip { --ln: rgba(255, 255, 255, .7); --c: rgba(255, 255, 255, .9); text-shadow: 0 1px 3px rgba(0, 2, 20, .95), 0 0 8px rgba(0, 2, 20, .6);
     background:
@@ -3057,7 +3057,7 @@
       linear-gradient(var(--c), var(--c)) left 4px top 4px / 7px 1px no-repeat, linear-gradient(var(--c), var(--c)) left 4px top 4px / 1px 7px no-repeat,
       linear-gradient(var(--c), var(--c)) right 4px bottom 4px / 7px 1px no-repeat, linear-gradient(var(--c), var(--c)) right 4px bottom 4px / 1px 7px no-repeat,
       linear-gradient(90deg, rgba(2, 5, 22, .55), rgba(2, 5, 22, .15) 62%, rgba(2, 5, 22, 0)),
-      url("/assets/bsod_dark_chip.jpg") var(--bp, 50% 0) / var(--bw, 100%) var(--bh, auto) no-repeat,
+      url("/assets/wallpapers/bsod_dark_chip.jpg") var(--bp, 50% 0) / var(--bw, 100%) var(--bh, auto) no-repeat,
       rgb(var(--pb)); }
   /* garis pindai bawaan kartu dibuat lebih tipis supaya gambar tetap jernih */
   html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #root #cxRail .cxChip::after { background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .02) 0 1px, transparent 1px 3px); }
@@ -3072,7 +3072,7 @@
       linear-gradient(90deg, #ff46d6, transparent) left 0 top 0 / 46% 1px no-repeat,
       linear-gradient(90deg, transparent, #3ddcff) right 0 bottom 0 / 40% 1px no-repeat,
       linear-gradient(90deg, rgba(4, 12, 104, .6), rgba(4, 12, 104, .22) 62%, rgba(4, 12, 104, 0)),
-      url("/assets/bsod_chip.jpg") 50% 40% / cover no-repeat,
+      url("/assets/wallpapers/bsod_chip.jpg") 50% 40% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="bsodgelap"] #root #timerPill { --ln: rgba(255, 255, 255, .7); --c: rgba(255, 255, 255, .9); text-shadow: 0 1px 3px rgba(0, 2, 20, .95), 0 0 8px rgba(0, 2, 20, .6);
     background:
@@ -3081,7 +3081,7 @@
       linear-gradient(90deg, #b04dff, transparent) left 0 top 0 / 46% 1px no-repeat,
       linear-gradient(90deg, transparent, #62c8ff) right 0 bottom 0 / 40% 1px no-repeat,
       linear-gradient(90deg, rgba(2, 5, 22, .55), rgba(2, 5, 22, .15) 62%, rgba(2, 5, 22, 0)),
-      url("/assets/bsod_dark_chip.jpg") 50% 40% / cover no-repeat,
+      url("/assets/wallpapers/bsod_dark_chip.jpg") 50% 40% / cover no-repeat,
       rgb(var(--pb)); }
   html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #root #timerPill #tTxt { color: #fff; }
   /* ===== v213 (by: KangJiho): scrollbar seragam di semua daftar bergulir overlay (panel chat, popover, menu, palet Ctrl+K, panel animasi, daftar slash, popover widget).
@@ -3099,7 +3099,7 @@
   html:root[data-theme="panas"] #log { background:
       linear-gradient(90deg, rgba(10, 8, 0, .66), rgba(10, 8, 0, .34) 62%, rgba(10, 8, 0, .16)),
       linear-gradient(rgba(10, 8, 0, .7), transparent 84px),
-      url("/assets/panas_wallpaper.jpg") 50% 50% / cover no-repeat,
+      url("/assets/wallpapers/panas_wallpaper.jpg") 50% 50% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="panas"] #root #bar { --c: rgba(255, 213, 26, .95); border-color: rgba(255, 213, 26, .75); box-shadow: 0 0 16px -4px rgba(255, 213, 26, .7), inset 0 0 0 1px rgba(0, 0, 0, .4);
     background:
@@ -3110,7 +3110,7 @@
       linear-gradient(var(--c), var(--c)) left 5px bottom 5px / 10px 1px no-repeat, linear-gradient(var(--c), var(--c)) left 5px bottom 5px / 1px 10px no-repeat,
       linear-gradient(var(--c), var(--c)) right 5px bottom 5px / 10px 1px no-repeat, linear-gradient(var(--c), var(--c)) right 5px bottom 5px / 1px 10px no-repeat,
       linear-gradient(90deg, rgba(10, 8, 0, .8), rgba(10, 8, 0, .5) 66%, rgba(10, 8, 0, .62)),
-      url("/assets/panas_wallpaper.jpg") 50% 45% / 140% auto no-repeat,
+      url("/assets/wallpapers/panas_wallpaper.jpg") 50% 45% / 140% auto no-repeat,
       rgb(var(--pb)); }
   html[data-theme="panas"] #input { color: #fff; }
   html[data-theme="panas"] #input::placeholder { color: #e8d9a0; opacity: .85; }
@@ -3121,7 +3121,7 @@
       linear-gradient(90deg, #fff, transparent) left 0 top 0 / 46% 1px no-repeat,
       linear-gradient(90deg, transparent, #ffd51a) right 0 bottom 0 / 40% 1px no-repeat,
       linear-gradient(90deg, rgba(10, 8, 0, .74), rgba(10, 8, 0, .32) 62%, rgba(10, 8, 0, 0)),
-      url("/assets/panas_wallpaper.jpg") var(--cx, 50% 40%) / 300% auto no-repeat,
+      url("/assets/wallpapers/panas_wallpaper.jpg") var(--cx, 50% 40%) / 300% auto no-repeat,
       rgb(var(--pb)); }
   /* v226: tiap kartu widget memotret karakter yang berbeda dari wallpaper (--cx), bukan satu potret untuk seluruh tumpukan */
   html:root[data-theme="panas"] #root #cxRail .cxChip:nth-child(7n+1) { --cx: 34% 46%; }
@@ -3139,7 +3139,7 @@
       linear-gradient(90deg, #fff, transparent) left 0 top 0 / 46% 1px no-repeat,
       linear-gradient(90deg, transparent, #ffd51a) right 0 bottom 0 / 40% 1px no-repeat,
       linear-gradient(90deg, rgba(10, 8, 0, .74), rgba(10, 8, 0, .32) 62%, rgba(10, 8, 0, 0)),
-      url("/assets/panas_wallpaper.jpg") 34% 46% / 300% auto no-repeat,
+      url("/assets/wallpapers/panas_wallpaper.jpg") 34% 46% / 300% auto no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="panas"] #root #timerPill #tTxt { color: #fff; }
   /* ===== v218 (by: KangJiho): palet Ctrl+K tema Musim panas (Persona 4 Golden). Sebelumnya masih panel gelap polos; sekarang: wallpaper P4G di balik kerudung hitam hangat,
@@ -3152,7 +3152,7 @@
     background:
       linear-gradient(180deg, rgba(10, 8, 0, 0) 52%, rgba(10, 8, 0, .88)),
       linear-gradient(90deg, rgba(10, 8, 0, .16), rgba(10, 8, 0, 0) 40%),
-      url("/assets/panas_wallpaper.jpg") 50% 40% / 100% auto no-repeat,
+      url("/assets/wallpapers/panas_wallpaper.jpg") 50% 40% / 100% auto no-repeat,
       #ffd51a; }
   html:root[data-theme="panas"] #palette #palCast::after { content: ''; position: absolute; right: 0; bottom: -1px; width: 38%; height: 6px;
     background: repeating-linear-gradient(135deg, #0a0800 0 5px, #ffd51a 5px 10px); }
@@ -3162,7 +3162,7 @@
       linear-gradient(to bottom right, transparent calc(50% - .7px), rgba(255, 255, 255, .9) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left top / 16px 16px no-repeat,
       linear-gradient(to bottom right, transparent calc(50% - .7px), #ffd51a calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right bottom / 16px 16px no-repeat,
       linear-gradient(180deg, rgba(10, 8, 0, .8), rgba(10, 8, 0, .92)),
-      url("/assets/panas_wallpaper.jpg") 50% 62% / cover no-repeat,
+      url("/assets/wallpapers/panas_wallpaper.jpg") 50% 62% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="panas"] #palette #palBox::before { background: linear-gradient(90deg, transparent, #fff, #ffd51a, transparent); background-size: 60% 100%; background-repeat: no-repeat; z-index: 2; }
   html:root[data-theme="panas"] #palette #palTop { border-bottom-color: rgba(255, 213, 26, .45); background-color: rgba(10, 8, 0, .35); }
@@ -3217,7 +3217,7 @@
       linear-gradient(to bottom right, transparent calc(50% - .7px), rgba(255, 255, 255, .9) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left top / 14px 14px no-repeat,
       linear-gradient(to bottom right, transparent calc(50% - .7px), #ffd51a calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right bottom / 14px 14px no-repeat,
       linear-gradient(180deg, rgba(10, 8, 0, .78), rgba(10, 8, 0, .92)),
-      url("/assets/panas_wallpaper.jpg") 42% 50% / cover no-repeat,
+      url("/assets/wallpapers/panas_wallpaper.jpg") 42% 50% / cover no-repeat,
       rgb(var(--pb)); }
   /* kartu: foto wajah + kerudung (kartu radial dan kartu panel memakai resep foto yang sama) */
   html:root[data-theme="panas"] #root #menu .mi:not(.mmode) { --ln: rgba(255, 213, 26, .8); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .95), 0 0 8px rgba(0, 0, 0, .7);
@@ -3226,7 +3226,7 @@
       var(--hud),
       linear-gradient(90deg, #fff, #ffd51a 60%, rgba(255, 213, 26, 0)) left 12px top 0 / calc(100% - 12px) 2px no-repeat,
       linear-gradient(180deg, rgba(10, 8, 0, .34), rgba(10, 8, 0, .84) 78%),
-      url("/assets/panas_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
+      url("/assets/wallpapers/panas_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
       rgb(var(--pb));
     background-origin: border-box;
     box-shadow: inset 0 0 0 1px rgba(255, 213, 26, .15), inset 0 -12px 14px -12px rgba(255, 213, 26, .6); }
@@ -3235,7 +3235,7 @@
       var(--hud),
       linear-gradient(90deg, #fff, #ffd51a) left 12px top 0 / calc(100% - 12px) 2px no-repeat,
       linear-gradient(180deg, rgba(10, 8, 0, .12), rgba(10, 8, 0, .68) 78%),
-      url("/assets/panas_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
+      url("/assets/wallpapers/panas_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
       rgb(var(--pb));
     background-origin: border-box;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .55), inset 0 -16px 18px -10px rgba(255, 213, 26, .9), 0 0 14px -3px rgba(255, 213, 26, .7); }
@@ -3244,7 +3244,7 @@
       var(--hud),
       linear-gradient(90deg, #fff, #ffd51a) left 12px top 0 / calc(100% - 12px) 2px no-repeat,
       linear-gradient(180deg, rgba(255, 213, 26, .42), rgba(10, 8, 0, .72) 82%),
-      url("/assets/panas_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
+      url("/assets/wallpapers/panas_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
       rgb(var(--pb));
     background-origin: border-box;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6), inset 0 -3px 0 #ffd51a, inset 0 -16px 18px -10px rgba(255, 213, 26, .9); }
@@ -3279,7 +3279,7 @@
       linear-gradient(90deg, #fff, rgba(255, 255, 255, 0)) left 18px top 0 / 34% 1px no-repeat,
       linear-gradient(90deg, rgba(255, 213, 26, 0), #ffd51a) right 18px bottom 0 / 34% 1px no-repeat,
       linear-gradient(90deg, rgba(10, 8, 0, .9), rgba(10, 8, 0, .66) 70%, rgba(10, 8, 0, .5)),
-      url("/assets/panas_wallpaper.jpg") 42% 40% / cover no-repeat,
+      url("/assets/wallpapers/panas_wallpaper.jpg") 42% 40% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="panas"] #root #bubble:not(.error)::after { background: rgb(10, 8, 0); }
   html:root[data-theme="panas"] #root #bubble .id { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
@@ -3290,7 +3290,7 @@
   html:root[data-theme="gugur"] #log { background:
       linear-gradient(90deg, rgba(10, 2, 4, .66), rgba(10, 2, 4, .34) 62%, rgba(10, 2, 4, .16)),
       linear-gradient(rgba(10, 2, 4, .7), transparent 84px),
-      url("/assets/gugur_wallpaper.jpg") 30% 40% / cover no-repeat,
+      url("/assets/wallpapers/gugur_wallpaper.jpg") 30% 40% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="gugur"] #root #bar { --c: rgba(255, 31, 51, .95); border-color: rgba(255, 31, 51, .75); box-shadow: 0 0 16px -4px rgba(255, 31, 51, .7), inset 0 0 0 1px rgba(0, 0, 0, .4);
     background:
@@ -3301,7 +3301,7 @@
       linear-gradient(var(--c), var(--c)) left 5px bottom 5px / 10px 1px no-repeat, linear-gradient(var(--c), var(--c)) left 5px bottom 5px / 1px 10px no-repeat,
       linear-gradient(var(--c), var(--c)) right 5px bottom 5px / 10px 1px no-repeat, linear-gradient(var(--c), var(--c)) right 5px bottom 5px / 1px 10px no-repeat,
       linear-gradient(90deg, rgba(10, 2, 4, .8), rgba(10, 2, 4, .5) 66%, rgba(10, 2, 4, .62)),
-      url("/assets/gugur_wallpaper.jpg") 28% 34% / 140% auto no-repeat,
+      url("/assets/wallpapers/gugur_wallpaper.jpg") 28% 34% / 140% auto no-repeat,
       rgb(var(--pb)); }
   html[data-theme="gugur"] #input { color: #fff; }
   html[data-theme="gugur"] #input::placeholder { color: #e0b4b8; opacity: .85; }
@@ -3312,7 +3312,7 @@
       linear-gradient(90deg, #fff, transparent) left 0 top 0 / 46% 1px no-repeat,
       linear-gradient(90deg, transparent, #ff1f33) right 0 bottom 0 / 40% 1px no-repeat,
       linear-gradient(90deg, rgba(10, 2, 4, .74), rgba(10, 2, 4, .32) 62%, rgba(10, 2, 4, 0)),
-      url("/assets/gugur_wallpaper.jpg") var(--cx, 50% 40%) / 300% auto no-repeat,
+      url("/assets/wallpapers/gugur_wallpaper.jpg") var(--cx, 50% 40%) / 300% auto no-repeat,
       rgb(var(--pb)); }
   /* v226: tiap kartu widget memotret karakter yang berbeda dari wallpaper (--cx), bukan satu potret untuk seluruh tumpukan */
   html:root[data-theme="gugur"] #root #cxRail .cxChip:nth-child(7n+1) { --cx: 21% 32%; }
@@ -3330,7 +3330,7 @@
       linear-gradient(90deg, #fff, transparent) left 0 top 0 / 46% 1px no-repeat,
       linear-gradient(90deg, transparent, #ff1f33) right 0 bottom 0 / 40% 1px no-repeat,
       linear-gradient(90deg, rgba(10, 2, 4, .74), rgba(10, 2, 4, .32) 62%, rgba(10, 2, 4, 0)),
-      url("/assets/gugur_wallpaper.jpg") 21% 32% / 300% auto no-repeat,
+      url("/assets/wallpapers/gugur_wallpaper.jpg") 21% 32% / 300% auto no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="gugur"] #root #timerPill #tTxt { color: #fff; }
   /* ===== v222 (by: KangJiho): palet Ctrl+K tema Musim gugur (Persona 5). Sebelumnya masih panel gelap polos; sekarang: wallpaper P5 di balik kerudung hitam hangat,
@@ -3342,7 +3342,7 @@
     background:
       linear-gradient(180deg, rgba(10, 2, 4, 0) 52%, rgba(10, 2, 4, .88)),
       linear-gradient(90deg, rgba(10, 2, 4, .16), rgba(10, 2, 4, 0) 40%),
-      url("/assets/gugur_wallpaper.jpg") 50% 45% / 100% auto no-repeat,
+      url("/assets/wallpapers/gugur_wallpaper.jpg") 50% 45% / 100% auto no-repeat,
       #ff1f33; }
   html:root[data-theme="gugur"] #palette #palCast::after { content: ''; position: absolute; right: 0; bottom: -1px; width: 38%; height: 6px;
     background: repeating-linear-gradient(135deg, #0a0204 0 5px, #ff1f33 5px 10px); }
@@ -3352,7 +3352,7 @@
       linear-gradient(to bottom right, transparent calc(50% - .7px), rgba(255, 255, 255, .9) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left top / 16px 16px no-repeat,
       linear-gradient(to bottom right, transparent calc(50% - .7px), #ff1f33 calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right bottom / 16px 16px no-repeat,
       linear-gradient(180deg, rgba(10, 2, 4, .8), rgba(10, 2, 4, .92)),
-      url("/assets/gugur_wallpaper.jpg") 72% 50% / cover no-repeat,
+      url("/assets/wallpapers/gugur_wallpaper.jpg") 72% 50% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="gugur"] #palette #palBox::before { background: linear-gradient(90deg, transparent, #fff, #ff1f33, transparent); background-size: 60% 100%; background-repeat: no-repeat; z-index: 2; }
   html:root[data-theme="gugur"] #palette #palTop { border-bottom-color: rgba(255, 31, 51, .45); background-color: rgba(10, 2, 4, .35); }
@@ -3407,7 +3407,7 @@
       linear-gradient(to bottom right, transparent calc(50% - .7px), rgba(255, 255, 255, .9) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left top / 14px 14px no-repeat,
       linear-gradient(to bottom right, transparent calc(50% - .7px), #ff1f33 calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right bottom / 14px 14px no-repeat,
       linear-gradient(180deg, rgba(10, 2, 4, .78), rgba(10, 2, 4, .92)),
-      url("/assets/gugur_wallpaper.jpg") 72% 50% / cover no-repeat,
+      url("/assets/wallpapers/gugur_wallpaper.jpg") 72% 50% / cover no-repeat,
       rgb(var(--pb)); }
   /* kartu: foto wajah + kerudung (kartu radial dan kartu panel memakai resep foto yang sama) */
   html:root[data-theme="gugur"] #root #menu .mi:not(.mmode) { --ln: rgba(255, 31, 51, .8); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .95), 0 0 8px rgba(0, 0, 0, .7);
@@ -3416,7 +3416,7 @@
       var(--hud),
       linear-gradient(90deg, #fff, #ff1f33 60%, rgba(255, 31, 51, 0)) left 12px top 0 / calc(100% - 12px) 2px no-repeat,
       linear-gradient(180deg, rgba(10, 2, 4, .34), rgba(10, 2, 4, .84) 78%),
-      url("/assets/gugur_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
+      url("/assets/wallpapers/gugur_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
       rgb(var(--pb));
     background-origin: border-box;
     box-shadow: inset 0 0 0 1px rgba(255, 31, 51, .15), inset 0 -12px 14px -12px rgba(255, 31, 51, .6); }
@@ -3425,7 +3425,7 @@
       var(--hud),
       linear-gradient(90deg, #fff, #ff1f33) left 12px top 0 / calc(100% - 12px) 2px no-repeat,
       linear-gradient(180deg, rgba(10, 2, 4, .12), rgba(10, 2, 4, .68) 78%),
-      url("/assets/gugur_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
+      url("/assets/wallpapers/gugur_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
       rgb(var(--pb));
     background-origin: border-box;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .55), inset 0 -16px 18px -10px rgba(255, 31, 51, .9), 0 0 14px -3px rgba(255, 31, 51, .7); }
@@ -3434,7 +3434,7 @@
       var(--hud),
       linear-gradient(90deg, #fff, #ff1f33) left 12px top 0 / calc(100% - 12px) 2px no-repeat,
       linear-gradient(180deg, rgba(255, 31, 51, .42), rgba(10, 2, 4, .72) 82%),
-      url("/assets/gugur_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
+      url("/assets/wallpapers/gugur_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
       rgb(var(--pb));
     background-origin: border-box;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6), inset 0 -3px 0 #ff1f33, inset 0 -16px 18px -10px rgba(255, 31, 51, .9); }
@@ -3469,7 +3469,7 @@
       linear-gradient(90deg, #fff, rgba(255, 255, 255, 0)) left 18px top 0 / 34% 1px no-repeat,
       linear-gradient(90deg, rgba(255, 31, 51, 0), #ff1f33) right 18px bottom 0 / 34% 1px no-repeat,
       linear-gradient(90deg, rgba(10, 2, 4, .9), rgba(10, 2, 4, .66) 70%, rgba(10, 2, 4, .5)),
-      url("/assets/gugur_wallpaper.jpg") 64% 40% / cover no-repeat,
+      url("/assets/wallpapers/gugur_wallpaper.jpg") 64% 40% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="gugur"] #root #bubble:not(.error)::after { background: rgb(10, 2, 4); }
   html:root[data-theme="gugur"] #root #bubble .id { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
@@ -3480,7 +3480,7 @@
   html:root[data-theme="semi"] #log { background:
       linear-gradient(90deg, rgba(34, 14, 42, .8), rgba(34, 14, 42, .56) 62%, rgba(34, 14, 42, .42)),
       linear-gradient(rgba(34, 14, 42, .7), transparent 84px),
-      url("/assets/semi_wallpaper.jpg") 72% 40% / cover no-repeat,
+      url("/assets/wallpapers/semi_wallpaper.jpg") 72% 40% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="semi"] #root #bar { --c: rgba(255, 150, 200, .95); border-color: rgba(255, 150, 200, .75); box-shadow: 0 0 16px -4px rgba(255, 150, 200, .7), inset 0 0 0 1px rgba(0, 0, 0, .4);
     background:
@@ -3491,7 +3491,7 @@
       linear-gradient(var(--c), var(--c)) left 5px bottom 5px / 10px 1px no-repeat, linear-gradient(var(--c), var(--c)) left 5px bottom 5px / 1px 10px no-repeat,
       linear-gradient(var(--c), var(--c)) right 5px bottom 5px / 10px 1px no-repeat, linear-gradient(var(--c), var(--c)) right 5px bottom 5px / 1px 10px no-repeat,
       linear-gradient(90deg, rgba(34, 14, 42, .86), rgba(34, 14, 42, .66) 66%, rgba(34, 14, 42, .74)),
-      url("/assets/semi_wallpaper.jpg") 68% 36% / 140% auto no-repeat,
+      url("/assets/wallpapers/semi_wallpaper.jpg") 68% 36% / 140% auto no-repeat,
       rgb(var(--pb)); }
   html[data-theme="semi"] #input { color: #fff; }
   html[data-theme="semi"] #input::placeholder { color: #e6c4dc; opacity: .85; }
@@ -3502,7 +3502,7 @@
       linear-gradient(90deg, #fff, transparent) left 0 top 0 / 46% 1px no-repeat,
       linear-gradient(90deg, transparent, #ee6aa7) right 0 bottom 0 / 40% 1px no-repeat,
       linear-gradient(90deg, rgba(34, 14, 42, .82), rgba(34, 14, 42, .62) 62%, rgba(34, 14, 42, .5)),
-      url("/assets/semi_wallpaper.jpg") var(--cx, 50% 40%) / 300% auto no-repeat,
+      url("/assets/wallpapers/semi_wallpaper.jpg") var(--cx, 50% 40%) / 300% auto no-repeat,
       rgb(var(--pb)); }
   /* v231: tiap kartu widget memotret karakter yang berbeda dari wallpaper (--cx), bukan satu potret untuk seluruh tumpukan */
   html:root[data-theme="semi"] #root #cxRail .cxChip:nth-child(7n+1) { --cx: 65% 26%; }   /* face */
@@ -3520,7 +3520,7 @@
       linear-gradient(90deg, #fff, transparent) left 0 top 0 / 46% 1px no-repeat,
       linear-gradient(90deg, transparent, #ee6aa7) right 0 bottom 0 / 40% 1px no-repeat,
       linear-gradient(90deg, rgba(34, 14, 42, .82), rgba(34, 14, 42, .62) 62%, rgba(34, 14, 42, .5)),
-      url("/assets/semi_wallpaper.jpg") 65% 22% / 300% auto no-repeat,
+      url("/assets/wallpapers/semi_wallpaper.jpg") 65% 22% / 300% auto no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="semi"] #root #timerPill #tTxt { color: #fff; }
   /* ===== v228 (by: KangJiho): palet Ctrl+K tema Musim semi (Iris: A Gentle Sakura Dream). Sebelumnya masih panel gelap polos; sekarang: wallpaper sakura di balik kerudung hitam hangat,
@@ -3532,7 +3532,7 @@
     background:
       linear-gradient(180deg, rgba(34, 14, 42, 0) 52%, rgba(34, 14, 42, .88)),
       linear-gradient(90deg, rgba(34, 14, 42, .16), rgba(34, 14, 42, 0) 40%),
-      url("/assets/semi_wallpaper.jpg") 50% 45% / 100% auto no-repeat,
+      url("/assets/wallpapers/semi_wallpaper.jpg") 50% 45% / 100% auto no-repeat,
       #ee6aa7; }
   html:root[data-theme="semi"] #palette #palCast::after { content: ''; position: absolute; right: 0; bottom: -1px; width: 38%; height: 6px;
     background: repeating-linear-gradient(135deg, #2a1236 0 5px, #ee6aa7 5px 10px); }
@@ -3542,7 +3542,7 @@
       linear-gradient(to bottom right, transparent calc(50% - .7px), rgba(255, 255, 255, .9) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left top / 16px 16px no-repeat,
       linear-gradient(to bottom right, transparent calc(50% - .7px), #ee6aa7 calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right bottom / 16px 16px no-repeat,
       linear-gradient(180deg, rgba(34, 14, 42, .84), rgba(34, 14, 42, .93)),
-      url("/assets/semi_wallpaper.jpg") 72% 50% / cover no-repeat,
+      url("/assets/wallpapers/semi_wallpaper.jpg") 72% 50% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="semi"] #palette #palBox::before { background: linear-gradient(90deg, transparent, #fff, #ee6aa7, transparent); background-size: 60% 100%; background-repeat: no-repeat; z-index: 2; }
   html:root[data-theme="semi"] #palette #palTop { border-bottom-color: rgba(255, 150, 200, .45); background-color: rgba(34, 14, 42, .35); }
@@ -3597,7 +3597,7 @@
       linear-gradient(to bottom right, transparent calc(50% - .7px), rgba(255, 255, 255, .9) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left top / 14px 14px no-repeat,
       linear-gradient(to bottom right, transparent calc(50% - .7px), #ee6aa7 calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right bottom / 14px 14px no-repeat,
       linear-gradient(180deg, rgba(34, 14, 42, .84), rgba(34, 14, 42, .93)),
-      url("/assets/semi_wallpaper.jpg") 72% 50% / cover no-repeat,
+      url("/assets/wallpapers/semi_wallpaper.jpg") 72% 50% / cover no-repeat,
       rgb(var(--pb)); }
   /* kartu: foto wajah + kerudung (kartu radial dan kartu panel memakai resep foto yang sama) */
   html:root[data-theme="semi"] #root #menu .mi:not(.mmode) { --ln: rgba(255, 150, 200, .8); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .95), 0 0 8px rgba(0, 0, 0, .7);
@@ -3606,7 +3606,7 @@
       var(--hud),
       linear-gradient(90deg, #fff, #ee6aa7 60%, rgba(255, 150, 200, 0)) left 12px top 0 / calc(100% - 12px) 2px no-repeat,
       linear-gradient(180deg, rgba(34, 14, 42, .52), rgba(34, 14, 42, .88) 78%),
-      url("/assets/semi_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
+      url("/assets/wallpapers/semi_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
       rgb(var(--pb));
     background-origin: border-box;
     box-shadow: inset 0 0 0 1px rgba(255, 150, 200, .15), inset 0 -12px 14px -12px rgba(255, 150, 200, .6); }
@@ -3615,7 +3615,7 @@
       var(--hud),
       linear-gradient(90deg, #fff, #ee6aa7) left 12px top 0 / calc(100% - 12px) 2px no-repeat,
       linear-gradient(180deg, rgba(34, 14, 42, .3), rgba(34, 14, 42, .76) 78%),
-      url("/assets/semi_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
+      url("/assets/wallpapers/semi_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
       rgb(var(--pb));
     background-origin: border-box;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .55), inset 0 -16px 18px -10px rgba(255, 150, 200, .9), 0 0 14px -3px rgba(255, 150, 200, .7); }
@@ -3624,7 +3624,7 @@
       var(--hud),
       linear-gradient(90deg, #fff, #ee6aa7) left 12px top 0 / calc(100% - 12px) 2px no-repeat,
       linear-gradient(180deg, rgba(255, 150, 200, .42), rgba(34, 14, 42, .72) 82%),
-      url("/assets/semi_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
+      url("/assets/wallpapers/semi_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
       rgb(var(--pb));
     background-origin: border-box;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6), inset 0 -3px 0 #ee6aa7, inset 0 -16px 18px -10px rgba(255, 150, 200, .9); }
@@ -3659,7 +3659,7 @@
       linear-gradient(90deg, #fff, rgba(255, 255, 255, 0)) left 18px top 0 / 34% 1px no-repeat,
       linear-gradient(90deg, rgba(255, 150, 200, 0), #ee6aa7) right 18px bottom 0 / 34% 1px no-repeat,
       linear-gradient(90deg, rgba(34, 14, 42, .9), rgba(34, 14, 42, .8) 70%, rgba(34, 14, 42, .68)),
-      url("/assets/semi_wallpaper.jpg") 62% 36% / cover no-repeat,
+      url("/assets/wallpapers/semi_wallpaper.jpg") 62% 36% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="semi"] #root #bubble:not(.error)::after { background: rgb(48, 26, 58); }
   html:root[data-theme="semi"] #root #bubble .id { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
@@ -3670,7 +3670,7 @@
   html:root[data-theme="dingin"] #log { background:
       linear-gradient(90deg, rgba(6, 14, 34, .8), rgba(6, 14, 34, .56) 62%, rgba(6, 14, 34, .42)),
       linear-gradient(rgba(6, 14, 34, .7), transparent 84px),
-      url("/assets/dingin_wallpaper.jpg") 58% 50% / cover no-repeat,
+      url("/assets/wallpapers/dingin_wallpaper.jpg") 58% 50% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="dingin"] #root #bar { --c: rgba(140, 205, 255, .95); border-color: rgba(140, 205, 255, .75); box-shadow: 0 0 16px -4px rgba(140, 205, 255, .7), inset 0 0 0 1px rgba(0, 0, 0, .4);
     background:
@@ -3681,7 +3681,7 @@
       linear-gradient(var(--c), var(--c)) left 5px bottom 5px / 10px 1px no-repeat, linear-gradient(var(--c), var(--c)) left 5px bottom 5px / 1px 10px no-repeat,
       linear-gradient(var(--c), var(--c)) right 5px bottom 5px / 10px 1px no-repeat, linear-gradient(var(--c), var(--c)) right 5px bottom 5px / 1px 10px no-repeat,
       linear-gradient(90deg, rgba(6, 14, 34, .86), rgba(6, 14, 34, .66) 66%, rgba(6, 14, 34, .74)),
-      url("/assets/dingin_wallpaper.jpg") 55% 50% / 140% auto no-repeat,
+      url("/assets/wallpapers/dingin_wallpaper.jpg") 55% 50% / 140% auto no-repeat,
       rgb(var(--pb)); }
   html[data-theme="dingin"] #input { color: #fff; }
   html[data-theme="dingin"] #input::placeholder { color: #bcd4ec; opacity: .85; }
@@ -3692,7 +3692,7 @@
       linear-gradient(90deg, #fff, transparent) left 0 top 0 / 46% 1px no-repeat,
       linear-gradient(90deg, transparent, #3b8fe0) right 0 bottom 0 / 40% 1px no-repeat,
       linear-gradient(90deg, rgba(6, 14, 34, .82), rgba(6, 14, 34, .62) 62%, rgba(6, 14, 34, .5)),
-      url("/assets/dingin_wallpaper.jpg") var(--cx, 50% 40%) / 300% auto no-repeat,
+      url("/assets/wallpapers/dingin_wallpaper.jpg") var(--cx, 50% 40%) / 300% auto no-repeat,
       rgb(var(--pb)); }
   /* v231: tiap kartu widget memotret karakter yang berbeda dari wallpaper (--cx), bukan satu potret untuk seluruh tumpukan */
   /* v237: tiap kartu widget memotret bagian wallpaper yang berbeda (--cx) */
@@ -3711,7 +3711,7 @@
       linear-gradient(90deg, #fff, transparent) left 0 top 0 / 46% 1px no-repeat,
       linear-gradient(90deg, transparent, #3b8fe0) right 0 bottom 0 / 40% 1px no-repeat,
       linear-gradient(90deg, rgba(6, 14, 34, .82), rgba(6, 14, 34, .62) 62%, rgba(6, 14, 34, .5)),
-      url("/assets/dingin_wallpaper.jpg") 58% 52% / 300% auto no-repeat,
+      url("/assets/wallpapers/dingin_wallpaper.jpg") 58% 52% / 300% auto no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="dingin"] #root #timerPill #tTxt { color: #fff; }
   /* ===== v234 (by: KangJiho): palet Ctrl+K tema Musim dingin (Lucy di bulan, Cyberpunk: Edgerunners). Sebelumnya masih panel gelap polos; sekarang: wallpaper bulan di balik kerudung hitam hangat,
@@ -3723,7 +3723,7 @@
     background:
       linear-gradient(180deg, rgba(6, 14, 34, 0) 52%, rgba(6, 14, 34, .88)),
       linear-gradient(90deg, rgba(6, 14, 34, .16), rgba(6, 14, 34, 0) 40%),
-      url("/assets/dingin_wallpaper.jpg") 50% 50% / 100% auto no-repeat,
+      url("/assets/wallpapers/dingin_wallpaper.jpg") 50% 50% / 100% auto no-repeat,
       #3b8fe0; }
   html:root[data-theme="dingin"] #palette #palCast::after { content: ''; position: absolute; right: 0; bottom: -1px; width: 38%; height: 6px;
     background: repeating-linear-gradient(135deg, #071428 0 5px, #3b8fe0 5px 10px); }
@@ -3733,7 +3733,7 @@
       linear-gradient(to bottom right, transparent calc(50% - .7px), rgba(255, 255, 255, .9) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left top / 16px 16px no-repeat,
       linear-gradient(to bottom right, transparent calc(50% - .7px), #3b8fe0 calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right bottom / 16px 16px no-repeat,
       linear-gradient(180deg, rgba(6, 14, 34, .84), rgba(6, 14, 34, .93)),
-      url("/assets/dingin_wallpaper.jpg") 60% 50% / cover no-repeat,
+      url("/assets/wallpapers/dingin_wallpaper.jpg") 60% 50% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="dingin"] #palette #palBox::before { background: linear-gradient(90deg, transparent, #fff, #3b8fe0, transparent); background-size: 60% 100%; background-repeat: no-repeat; z-index: 2; }
   html:root[data-theme="dingin"] #palette #palTop { border-bottom-color: rgba(140, 205, 255, .45); background-color: rgba(6, 14, 34, .35); }
@@ -3788,7 +3788,7 @@
       linear-gradient(to bottom right, transparent calc(50% - .7px), rgba(255, 255, 255, .9) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) left top / 14px 14px no-repeat,
       linear-gradient(to bottom right, transparent calc(50% - .7px), #3b8fe0 calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)) right bottom / 14px 14px no-repeat,
       linear-gradient(180deg, rgba(6, 14, 34, .84), rgba(6, 14, 34, .93)),
-      url("/assets/dingin_wallpaper.jpg") 60% 50% / cover no-repeat,
+      url("/assets/wallpapers/dingin_wallpaper.jpg") 60% 50% / cover no-repeat,
       rgb(var(--pb)); }
   /* kartu: foto wajah + kerudung (kartu radial dan kartu panel memakai resep foto yang sama) */
   html:root[data-theme="dingin"] #root #menu .mi:not(.mmode) { --ln: rgba(140, 205, 255, .8); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .95), 0 0 8px rgba(0, 0, 0, .7);
@@ -3797,7 +3797,7 @@
       var(--hud),
       linear-gradient(90deg, #fff, #3b8fe0 60%, rgba(140, 205, 255, 0)) left 12px top 0 / calc(100% - 12px) 2px no-repeat,
       linear-gradient(180deg, rgba(6, 14, 34, .52), rgba(6, 14, 34, .88) 78%),
-      url("/assets/dingin_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
+      url("/assets/wallpapers/dingin_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
       rgb(var(--pb));
     background-origin: border-box;
     box-shadow: inset 0 0 0 1px rgba(140, 205, 255, .15), inset 0 -12px 14px -12px rgba(140, 205, 255, .6); }
@@ -3806,7 +3806,7 @@
       var(--hud),
       linear-gradient(90deg, #fff, #3b8fe0) left 12px top 0 / calc(100% - 12px) 2px no-repeat,
       linear-gradient(180deg, rgba(6, 14, 34, .3), rgba(6, 14, 34, .76) 78%),
-      url("/assets/dingin_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
+      url("/assets/wallpapers/dingin_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
       rgb(var(--pb));
     background-origin: border-box;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .55), inset 0 -16px 18px -10px rgba(140, 205, 255, .9), 0 0 14px -3px rgba(140, 205, 255, .7); }
@@ -3815,7 +3815,7 @@
       var(--hud),
       linear-gradient(90deg, #fff, #3b8fe0) left 12px top 0 / calc(100% - 12px) 2px no-repeat,
       linear-gradient(180deg, rgba(140, 205, 255, .42), rgba(6, 14, 34, .72) 82%),
-      url("/assets/dingin_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
+      url("/assets/wallpapers/dingin_wallpaper.jpg") var(--cast, 50% 40%) / 520% auto no-repeat,
       rgb(var(--pb));
     background-origin: border-box;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6), inset 0 -3px 0 #3b8fe0, inset 0 -16px 18px -10px rgba(140, 205, 255, .9); }
@@ -3850,7 +3850,7 @@
       linear-gradient(90deg, #fff, rgba(255, 255, 255, 0)) left 18px top 0 / 34% 1px no-repeat,
       linear-gradient(90deg, rgba(140, 205, 255, 0), #3b8fe0) right 18px bottom 0 / 34% 1px no-repeat,
       linear-gradient(90deg, rgba(6, 14, 34, .9), rgba(6, 14, 34, .8) 70%, rgba(6, 14, 34, .68)),
-      url("/assets/dingin_wallpaper.jpg") 58% 50% / cover no-repeat,
+      url("/assets/wallpapers/dingin_wallpaper.jpg") 58% 50% / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="dingin"] #root #bubble:not(.error)::after { background: rgb(10, 20, 48); }
   html:root[data-theme="dingin"] #root #bubble .id { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
@@ -3862,15 +3862,15 @@
       linear-gradient(rgb(var(--acc2-rgb)), rgb(var(--acc2-rgb))) top left / 18px 2px no-repeat, linear-gradient(rgb(var(--acc2-rgb)), rgb(var(--acc2-rgb))) top left / 2px 18px no-repeat,
       linear-gradient(rgb(var(--acc-rgb)), rgb(var(--acc-rgb))) top right / 18px 2px no-repeat, linear-gradient(rgb(var(--acc-rgb)), rgb(var(--acc-rgb))) top right / 2px 18px no-repeat,
       linear-gradient(rgba(4, 12, 104, .48), rgba(4, 12, 104, .48)),
-      url("/assets/bsod_web.jpg") 35% 0 / max(var(--webw, 420px), calc(var(--webh, 520px) * .8636)) auto no-repeat,
-      url("/assets/bsod_wallpaper.jpg") 72% 0 / auto var(--webh, 520px) no-repeat,
+      url("/assets/wallpapers/bsod_web.jpg") 35% 0 / max(var(--webw, 420px), calc(var(--webh, 520px) * .8636)) auto no-repeat,
+      url("/assets/wallpapers/bsod_wallpaper.jpg") 72% 0 / auto var(--webh, 520px) no-repeat,
       rgb(var(--pb)); border-color: rgba(var(--acc-rgb), .35); }
   html:root[data-theme="bsodgelap"] #webbar { background:
       linear-gradient(rgb(var(--acc2-rgb)), rgb(var(--acc2-rgb))) top left / 18px 2px no-repeat, linear-gradient(rgb(var(--acc2-rgb)), rgb(var(--acc2-rgb))) top left / 2px 18px no-repeat,
       linear-gradient(rgb(var(--acc-rgb)), rgb(var(--acc-rgb))) top right / 18px 2px no-repeat, linear-gradient(rgb(var(--acc-rgb)), rgb(var(--acc-rgb))) top right / 2px 18px no-repeat,
       linear-gradient(rgba(2, 5, 22, .45), rgba(2, 5, 22, .45)),
-      url("/assets/bsod_dark_web.jpg") 35% 0 / max(var(--webw, 420px), calc(var(--webh, 520px) * .8636)) auto no-repeat,
-      url("/assets/bsod_dark_wallpaper.jpg") 90% 0 / auto var(--webh, 520px) no-repeat,
+      url("/assets/wallpapers/bsod_dark_web.jpg") 35% 0 / max(var(--webw, 420px), calc(var(--webh, 520px) * .8636)) auto no-repeat,
+      url("/assets/wallpapers/bsod_dark_wallpaper.jpg") 90% 0 / auto var(--webh, 520px) no-repeat,
       rgb(var(--pb)); border-color: rgba(var(--acc-rgb), .35); }
   html:root:is([data-theme="bsod"], [data-theme="bsodgelap"]) #webbar::before { background: rgba(255, 255, 255, .14); }
   /* v207: wallpaper di bilah alat terang (permukaan air) -> alamat situs tidak terbaca. Kotak alamat diberi kaca gelap + bayangan teks, kerudung bilah sedikit lebih tebal. */
@@ -3897,7 +3897,7 @@
       linear-gradient(90deg, transparent, #ffd51a) right 0 bottom 0 / 40% 1px no-repeat,
       repeating-linear-gradient(0deg, rgba(255, 255, 255, .025) 0 1px, transparent 1px 3px),
       linear-gradient(90deg, rgba(var(--pb), .95), rgba(var(--pb), .86) 55%, rgba(var(--pb), .66)),
-      url("/assets/panas_wallpaper.jpg") var(--pcx) / cover no-repeat,
+      url("/assets/wallpapers/panas_wallpaper.jpg") var(--pcx) / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="panas"] #root #cxPop .cxh { background: repeating-linear-gradient(90deg, rgba(255, 213, 26, .6) 0 1px, transparent 1px 6px) left 0 bottom 1px / 100% 3px no-repeat; }
   html:root[data-theme="panas"] #root #cxPop .cxh b { color: #ffd51a; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
@@ -3909,7 +3909,7 @@
       linear-gradient(90deg, transparent, #ff1f33) right 0 bottom 0 / 40% 1px no-repeat,
       repeating-linear-gradient(0deg, rgba(255, 255, 255, .025) 0 1px, transparent 1px 3px),
       linear-gradient(90deg, rgba(var(--pb), .95), rgba(var(--pb), .86) 55%, rgba(var(--pb), .66)),
-      url("/assets/gugur_wallpaper.jpg") var(--pcx) / cover no-repeat,
+      url("/assets/wallpapers/gugur_wallpaper.jpg") var(--pcx) / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="gugur"] #root #cxPop .cxh { background: repeating-linear-gradient(90deg, rgba(255, 31, 51, .6) 0 1px, transparent 1px 6px) left 0 bottom 1px / 100% 3px no-repeat; }
   html:root[data-theme="gugur"] #root #cxPop .cxh b { color: #ff1f33; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
@@ -3921,7 +3921,7 @@
       linear-gradient(90deg, transparent, #a8e4ff) right 0 bottom 0 / 40% 1px no-repeat,
       repeating-linear-gradient(0deg, rgba(255, 255, 255, .025) 0 1px, transparent 1px 3px),
       linear-gradient(90deg, rgba(var(--pb), .95), rgba(var(--pb), .86) 55%, rgba(var(--pb), .66)),
-      url("/assets/dingin_wallpaper.jpg") var(--pcx) / cover no-repeat,
+      url("/assets/wallpapers/dingin_wallpaper.jpg") var(--pcx) / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="dingin"] #root #cxPop .cxh { background: repeating-linear-gradient(90deg, rgba(168, 228, 255, .6) 0 1px, transparent 1px 6px) left 0 bottom 1px / 100% 3px no-repeat; }
   html:root[data-theme="dingin"] #root #cxPop .cxh b { color: #a8e4ff; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
@@ -3933,7 +3933,7 @@
       linear-gradient(90deg, transparent, #ff96c8) right 0 bottom 0 / 40% 1px no-repeat,
       repeating-linear-gradient(0deg, rgba(255, 255, 255, .025) 0 1px, transparent 1px 3px),
       linear-gradient(90deg, rgba(var(--pb), .95), rgba(var(--pb), .86) 55%, rgba(var(--pb), .66)),
-      url("/assets/semi_wallpaper.jpg") var(--pcx) / cover no-repeat,
+      url("/assets/wallpapers/semi_wallpaper.jpg") var(--pcx) / cover no-repeat,
       rgb(var(--pb)); }
   html:root[data-theme="semi"] #root #cxPop .cxh { background: repeating-linear-gradient(90deg, rgba(255, 150, 200, .6) 0 1px, transparent 1px 6px) left 0 bottom 1px / 100% 3px no-repeat; }
   html:root[data-theme="semi"] #root #cxPop .cxh b { color: #ff96c8; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
@@ -3967,12 +3967,12 @@
 <style>
   /* panel /ingatan dan /papan: latar ikut wallpaper tema */
   .irisPanel { background: var(--panel); }
-  html[data-theme="semi"] .irisPanel { background: linear-gradient(rgba(var(--pb), .78), rgba(var(--pb), .9)), url("/assets/semi_wallpaper.jpg") center / cover, var(--panel); }
-  html[data-theme="panas"] .irisPanel { background: linear-gradient(rgba(var(--pb), .78), rgba(var(--pb), .9)), url("/assets/panas_wallpaper.jpg") center / cover, var(--panel); }
-  html[data-theme="gugur"] .irisPanel { background: linear-gradient(rgba(var(--pb), .78), rgba(var(--pb), .9)), url("/assets/gugur_wallpaper.jpg") center / cover, var(--panel); }
-  html[data-theme="dingin"] .irisPanel { background: linear-gradient(rgba(var(--pb), .78), rgba(var(--pb), .9)), url("/assets/dingin_wallpaper.jpg") center / cover, var(--panel); }
-  html[data-theme="bsod"] .irisPanel { background: linear-gradient(rgba(var(--pb), .78), rgba(var(--pb), .9)), url("/assets/bsod_wallpaper.jpg") center / cover, var(--panel); }
-  html[data-theme="bsodgelap"] .irisPanel { background: linear-gradient(rgba(var(--pb), .78), rgba(var(--pb), .9)), url("/assets/bsod_dark_wallpaper.jpg") center / cover, var(--panel); }
+  html[data-theme="semi"] .irisPanel { background: linear-gradient(rgba(var(--pb), .78), rgba(var(--pb), .9)), url("/assets/wallpapers/semi_wallpaper.jpg") center / cover, var(--panel); }
+  html[data-theme="panas"] .irisPanel { background: linear-gradient(rgba(var(--pb), .78), rgba(var(--pb), .9)), url("/assets/wallpapers/panas_wallpaper.jpg") center / cover, var(--panel); }
+  html[data-theme="gugur"] .irisPanel { background: linear-gradient(rgba(var(--pb), .78), rgba(var(--pb), .9)), url("/assets/wallpapers/gugur_wallpaper.jpg") center / cover, var(--panel); }
+  html[data-theme="dingin"] .irisPanel { background: linear-gradient(rgba(var(--pb), .78), rgba(var(--pb), .9)), url("/assets/wallpapers/dingin_wallpaper.jpg") center / cover, var(--panel); }
+  html[data-theme="bsod"] .irisPanel { background: linear-gradient(rgba(var(--pb), .78), rgba(var(--pb), .9)), url("/assets/wallpapers/bsod_wallpaper.jpg") center / cover, var(--panel); }
+  html[data-theme="bsodgelap"] .irisPanel { background: linear-gradient(rgba(var(--pb), .78), rgba(var(--pb), .9)), url("/assets/wallpapers/bsod_dark_wallpaper.jpg") center / cover, var(--panel); }
 </style>
 </head>
 <body>
@@ -4049,6 +4049,10 @@
     <label class="dup row sw" title="Mood Iris naik turun menurut interaksi dan bertahan antarhari">Mood Iris <input type="checkbox" id="sMood"></label>
     <label class="dup row" title="Kualitas gambar. Otomatis menurunkan sendiri kalau laptop lag (juga lewat /kualitas)">Kualitas <select id="sQual" class="num sel"><option value="auto">Otomatis</option><option value="tinggi">Tinggi</option><option value="normal">Normal</option><option value="hemat">Hemat</option></select></label>
     <label class="dup row" title="Setengah badan = dari pinggang ke atas (karakter besar, seperti dulu). Tubuh penuh = sampai kaki (juga lewat /badan)">Tampilan <select id="sBody" class="num sel"><option value="half">Setengah badan</option><option value="full">Tubuh penuh</option></select></label>
+    <label class="dup row" title="Juga lewat /2d dan /3d">Gaya karakter <select id="sView" class="num sel"><option value="3d">3D (VRM)</option><option value="2d">2D (Live2D / sprite)</option></select></label>
+    <div class="dup row">Impor <span><button type="button" class="pill" data-impor="vrm">3D (.vrm)</button> <button type="button" class="pill" data-impor="live2d">Live2D</button> <button type="button" class="pill" data-impor="sprite">Gambar 2D</button></span></div>
+    <label class="dup row">Model Live2D <select id="sL2d" class="num sel"></select></label>
+    <div class="dup row">Model yang sedang dipakai <button type="button" class="pill" id="sHapus">Hapus…</button></div>
     <label class="dup row sw" title="Iris sesekali menyebut satu fun fact di waktu acak">Fun fact acak <input type="checkbox" id="sFun"></label>
     <label class="dup row sw" title="Fakta dibuat model lewat server (9Router), bukan dari daftar bawaan. Server mati atau gagal = otomatis memakai fakta bawaan">Fakta dibuat model <input type="checkbox" id="sFunGen"></label>
     <label class="dup row" title="Topik fakta, mis. game, luar angkasa, hewan. Kosong = bebas (juga lewat /funfact topik ...)">Topik <input type="text" id="sFunTopic" class="num txt" maxlength="60" placeholder="bebas"></label>

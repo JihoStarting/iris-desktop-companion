@@ -1,0 +1,1 @@
+Taruh live2dcubismcore.min.js di folder ini (dari "Cubism SDK for Web", folder Core, situs live2d.com).
