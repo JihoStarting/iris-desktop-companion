@@ -44,7 +44,6 @@ vv-engine/
 jahat.html
 tes-injeksi/
 
-
 iris_tl_debug.json
 iris_tl_last.txt
 tests/Iris-config_*.json
@@ -65,34 +64,14 @@ cek-9router.txt
 
 rea_triage_single.py
 
-
-.env
 Downloads.lnk
 
 _cadangan/
 
 *.bak-*/
 
-.env
-node_modules/
-.venv/
-__pycache__/
-_cadangan/
-vv-engine.bak-*/
-
-iris-history.json
-iris_tl_debug.json
-*.log.old
-vv-engine.bak-*/
-rea-reports/
-node_modules/
 ~/
-.env
-.venv/
-node_modules/
-__pycache__/
 models/
-vv-engine.bak-*/
 iris-usage.json
 
 storage/

@@ -257,8 +257,30 @@ function animateWebGrow(grow, ms, done, ease) {
     if (k >= 1) { clearInterval(webAnimIv); webAnimIv = null; try { syncWebIgnore(); } catch { /* abaikan */ } if (done) done(); }
   }, 16);
 }
+// kartu widget dibuka: jendela dilebarkan ke KIRI (karakter menempel di kanan, jadi tidak bergeser), supaya kartu tidak menimpa chip atau karakter
+const CARD_ROOM = 280;
+let cardExtra = 0;
+function cardRoom(on) {
+  if (!win || win.isDestroyed()) { cardExtra = 0; return; }
+  const b = win.getBounds();
+  if (!on) {
+    if (!cardExtra) return;
+    const ex = cardExtra; cardExtra = 0;
+    win.setBounds({ x: b.x + ex, y: b.y, width: b.width - ex, height: b.height });
+    return;
+  }
+  if (cardExtra || webExtra || dragIv || sit.on || peek.out || peek.anim) return;
+  const wa = screen.getDisplayMatching(b).workArea;
+  const dw = Math.min(CARD_ROOM, b.x - wa.x);
+  if (dw < 40) return;   // karakter mepet kiri layar: tidak ada ruang
+  cardExtra = dw;
+  win.setBounds({ x: b.x - dw, y: b.y, width: b.width + dw, height: b.height });
+}
+ipcMain.on('card-room', (e, on) => { if (fromOverlay(e)) cardRoom(!!on); });
+
 function webWiden() {
   if (webExtra || !win || win.isDestroyed()) return;
+  cardRoom(false);
   sitRelease('instant'); peekShow(true);   // tidak boleh sedang duduk atau bersembunyi di tepi layar
   const b = win.getBounds(), wa = screen.getDisplayMatching(b).workArea;
   const extra = webW() + WEB_MARGIN;
@@ -1067,7 +1089,7 @@ var f=a.form||(a.closest&&a.closest('form')),tag=a.tagName.toLowerCase();
 var tx=function(e){return String(e.innerText||e.value||e.getAttribute('aria-label')||'').replace(/\\s+/g,' ').trim().slice(0,60)};
 var lab='';if(f){var b=f.querySelector('button[type=submit],input[type=submit],button:not([type])');if(b)lab=tx(b);}
 var btn=(tag==='button'||tag==='a'||t==='submit'||a.getAttribute('role')==='button')?tx(a):'';
-return{ed:!!(a.isContentEditable||/^(input|textarea)$/i.test(a.tagName)),secret:(t==='password'||/cc-|one-time-code|current-password|new-password/.test(ac)),pw:!!(f&&f.querySelector('input[type=password]')),lab:lab,btn:btn}}catch(e){return{ed:false}}})()`;
+return{ed:!!(a.isContentEditable||/^(input|textarea)$/i.test(a.tagName)),secret:(t==='password'||/cc-|one-time-code|current-password|new-password/.test(ac)),pw:!!(f&&f.querySelector('input[type=password]')),lab:lab,btn:btn}}catch(e){return null}})()`;
 const webScrollJs = (dir) => `(function(){try{var d=${dir > 0 ? 1 : -1};var e=document.elementFromPoint(innerWidth/2,innerHeight/2);
 while(e&&e!==document.body&&e!==document.documentElement){var s=getComputedStyle(e);if(/(auto|scroll)/.test(s.overflowY)&&e.scrollHeight>e.clientHeight+4)break;e=e.parentElement}
 if(!e||e===document.body||e===document.documentElement)e=document.scrollingElement||document.documentElement;
@@ -1462,8 +1484,8 @@ async function webAct(verb, args) {
     if (verb === 'enter' || verb === 'tab' || verb === 'esc') {
       try { wc.focus(); } catch { /* abaikan */ }
       if (verb === 'enter') {   // Enter bisa mengirim form / menekan tombol yang sedang fokus: periksa seperti klik sensitif
-        let a = null; try { a = await withTimeout(wc.executeJavaScript(WEB_ENTER_JS), 3000); } catch { /* anggap tidak sensitif */ }
-        const why = !a ? '' : (a.secret || a.pw) ? 'form login / kolom sandi' : WEB_SENSITIVE_RE.test(a.lab || '') ? 'form "' + a.lab + '"' : WEB_SENSITIVE_RE.test(a.btn || '') ? 'tombol "' + a.btn + '"' : '';
+        let a = null; try { a = await withTimeout(wc.executeJavaScript(WEB_ENTER_JS), 3000); } catch { /* gagal diperiksa: minta konfirmasi */ }
+        const why = !a ? 'halaman yang tidak bisa diperiksa' : (a.secret || a.pw) ? 'form login / kolom sandi' : WEB_SENSITIVE_RE.test(a.lab || '') ? 'form "' + a.lab + '"' : WEB_SENSITIVE_RE.test(a.btn || '') ? 'tombol "' + a.btn + '"' : '';
         if (why) {
           webConfirm = { until: Date.now() + 30000, desc: 'enter (' + why + ')', run: async () => { try { wc.focus(); } catch { /* abaikan */ } webKey(wc, 'Enter'); webLog(wc, 'enter'); return { ok: true }; } };
           return { ok: true, msg: '⚠ Enter di ' + why + ' tampak sensitif (kirim / bayar / hapus / login). Ketik /web ya dalam 30 detik untuk melanjutkan, atau /web tidak untuk batal.' };
@@ -1709,7 +1731,7 @@ function savePos() {
   let b = (peek.out && peek.home) ? peek.home : win.getBounds();   // v21: saat bersembunyi simpan posisi ASAL, bukan posisi di tepi layar
   if (sit.on) { const wa = screen.getDisplayMatching(b).workArea; b = { x: b.x, y: wa.y + wa.height - b.height }; }   // v22: saat duduk simpan posisi lantai, bukan posisi di atas jendela lain
   // simpan posisi saat chat tertutup, supaya buka-tutup chat tidak menggeser posisi tersimpan
-  try { fs.writeFileSync(stateFile(), JSON.stringify({ x: b.x + webLeftExtra(), y: b.y + chatShift })); } catch { /* abaikan */ }
+  try { fs.writeFileSync(stateFile(), JSON.stringify({ x: b.x + webLeftExtra() + cardExtra, y: b.y + chatShift })); } catch { /* abaikan */ }
 }
 
 /* ---------- tampil / sembunyi (tanpa merebut fokus dari game) ---------- */
@@ -2187,6 +2209,7 @@ function peekAnimate(to, size, done) {
 const webPanelUp = () => !!webExtra && !!webPanel && !webClosing && !webOpenT;
 const webFreeEdge = () => (webSide === 'right' ? 'left' : 'right');
 function peekHide(reason, forceEdge) {
+  cardRoom(false);
   if (!win || win.isDestroyed() || chatGrow || dragIv) return false;
   const panelUp = webPanelUp();
   if (webExtra && !webIdleWide() && !panelUp) return false;
@@ -2349,7 +2372,7 @@ function sitReject(rects, i, cx, charBottom, wa) {
 }
 // force = true: dipanggil saat /duduk nyala. Iris langsung naik ke tepi atas jendela terdekat yang layak (tanpa harus dilepas dekat tepi atasnya).
 async function sitSnap(force) {
-  if (!sit.enabled || !win || win.isDestroyed() || sit.on || (webExtra && !webIdleWide())) return false;
+  if (!sit.enabled || !win || win.isDestroyed() || sit.on || cardExtra || (webExtra && !webIdleWide())) return false;
   webIdleNarrow();
   const rects = await sitRects();
   if (!rects || !rects.length || !win || win.isDestroyed() || !sit.enabled || sit.on) return false;
@@ -3150,6 +3173,7 @@ function stopDrag() {
 }
 let dragBounds = null;
 function startDrag() {
+  cardRoom(false);
   if (!win || win.isDestroyed()) return;
   webIdleNarrow();   // jendela lebar dari panel yang tersembunyi: sempit dulu supaya karakter bisa menempel di tepi layar
   peekShow(true);   // diseret dari tepi layar: kembali ke posisi asal dulu
@@ -3551,7 +3575,7 @@ const DEFAULT_LOCAL_APPS = {   // v37: dipersingkat jadi 3 aplikasi dulu; tambah
   'task manager': 'taskmgr', 'pengelola tugas': 'taskmgr',
 };
 const LOCAL_APPS_FILE = () => path.join(app.getPath('userData'), 'local-apps.json');
-// v114: skrip / pemasang tidak boleh diluncurkan lewat local-apps.json (file itu bisa ditulis proses lokal lain). Aplikasi biasa (.exe, .lnk, folder) tetap boleh.
+// v114: skrip / pemasang tidak boleh diluncurkan lewat local-apps.json (file itu bisa ditulis proses lokal lain). Pintasan (.lnk, .url) juga ditolak karena bisa menunjuk ke skrip atau membawa argumen. Aplikasi biasa (.exe) dan folder tetap boleh.
 const RISKY_APP_EXT = /\.(bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|scr|msi|msp|reg|com|cpl|jar|pif|lnk|url|appref-ms)$/i;
 function allLocalApps() {
   const apps = Object.assign({}, DEFAULT_LOCAL_APPS);
@@ -3758,3 +3782,29 @@ app.on('will-quit', () => {
   if (tray) { tray.destroy(); tray = null; }
 });
 app.on('window-all-closed', () => app.quit());
+
+/* by: KangJiho - pantau folder Downloads: file baru yang sudah selesai diunduh dikirim ke renderer ('download-new'). Hanya nama, ukuran, dan waktu yang dibaca. */
+function watchDownloads(dir, emit, waitMs = 1500) {
+  const temp = /\.(crdownload|part|partial|tmp|download|opdownload)$/i, pending = new Set(), seen = new Set();
+  try { fs.readdirSync(dir).forEach((n) => seen.add(n)); } catch { return null; }
+  const stat = (p) => { try { return fs.statSync(p); } catch { return null; } };
+  const check = (name, last) => setTimeout(() => {
+    const p = path.join(dir, name), st = stat(p);
+    if (!st || !st.isFile()) { pending.delete(name); return; }
+    if (!st.size || st.size !== last) { check(name, st.size); return; }   // masih ditulis
+    pending.delete(name); seen.add(name); emit({ path: p, name });
+  }, waitMs);
+  try {
+    return fs.watch(dir, (_e, f) => {
+      const name = f && String(f);
+      if (!name) return;
+      if (!stat(path.join(dir, name))) { seen.delete(name); return; }   // dihapus / dipindah
+      if (temp.test(name) || name.startsWith('~') || seen.has(name) || pending.has(name)) return;
+      pending.add(name); check(name, -1);
+    }).on('error', () => {});
+  } catch { return null; }
+}
+app.whenReady().then(() => {
+  if (!gotLock) return;
+  watchDownloads(app.getPath('downloads'), (d) => { if (win && !win.isDestroyed()) win.webContents.send('download-new', d); });
+});

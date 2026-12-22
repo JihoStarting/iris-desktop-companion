@@ -1623,6 +1623,7 @@ function connect() {
     else if (m.type === 'confirm_end') onConfirmEnd(m);
     else if (m.type === 'approval') onApproval(m);
     else if (m.type === 'approval_end') onApprovalEnd(m);
+    else if (m.type === 'memory') onMemoryPanel(m);
     else if (m.type === 'stt_result') onSttResult(m.text);
     else if (m.type === 'health') onHealth(m);
     else if (m.type === 'status') onStatus(m);
@@ -1730,6 +1731,7 @@ function startThinking() {
 function stopThinking() { clearInterval(thinkIv); thinkIv = null; thinkHold = false; }
 function onStatus(m) {
   clearTimeout(statusHide);
+  prosesNow = m.busy ? String(m.text || 'Memproses...') : ''; setTimeout(boardRender, 0);
   if (m.busy) {
     busyStart = performance.now() - (Number(m.elapsed) || 0) * 1000;
     busyText = m.text || 'Memproses...';
@@ -3102,6 +3104,7 @@ function interactHook(e) {
   if (patJust) { patJust = false; return true; }
   const now = performance.now();
   if (now < sulkUntil) { playGesture('huff'); sayLine('hmph', 1500); return true; }
+  if (e.detail === 2 || e.detail === 3) return false;   // bagian dari klik tiga kali (menu cepat): tidak dihitung colekan
   pokes = pokes.filter((t) => now - t < 6000); pokes.push(now);
   const n = pokes.length;
   if (n >= moodSulkAt()) { moodAdd('sulk', -5, 15); sulkUntil = now + 10000; pokes = []; playGesture('huff'); fx('💢', 2); sayLine('ngambek', 3500); return true; }
@@ -3160,14 +3163,15 @@ function suitPlay(you) {
 }
 function suitChips() { return SUIT.map((n, i) => [`${SUIT_ICON[i]} ${n}`, () => suitPlay(i)]); }
 
-/* ---- klik dua kali karakter = menu cepat ---- */
+/* ---- klik tiga kali karakter = menu cepat ---- */
 function quickCommand(cmd) {
   const draft = input.value;              // tulisan yang belum dikirim jangan hilang
   input.value = cmd; sendBtn.click();
   input.value = draft;
 }
-charBox.addEventListener('dblclick', (e) => {
-  if (e.target !== renderer.domElement || asleep || now_sulk()) return;
+charBox.addEventListener('click', (e) => {
+  if (e.detail !== 3 || e.target !== renderer.domElement || asleep || now_sulk()) return;   // e.detail = jumlah klik beruntun
+  pokes.pop();   // batalkan colekan dari klik pertama
   openOfferPop('Mau apa?', [
     ['Ngobrol', () => input.focus()],
     ['Jam berapa', () => quickCommand('/jam')],
@@ -3177,6 +3181,156 @@ charBox.addEventListener('dblclick', (e) => {
   ], 8000, 'Menu cepat');
 });
 
+
+/* ---- by: KangJiho - tawaran untuk file baru di Downloads (/unduhan mati untuk berhenti) ---- */
+function offerDownload(d) {
+  if (SET.dlWatch === false || quiet || asleep || !d || !d.path) return;
+  const q = '"' + d.path + '"', ext = (d.name.split('.').pop() || '').toLowerCase();
+  const run = (cmd) => () => { openChat(); slashCmd(cmd); };
+  let chips = null;
+  if (['pdf', 'docx', 'txt', 'md'].includes(ext)) chips = [['Rangkum', run('/rangkum ' + q)]];
+  else if (['jpg', 'jpeg', 'png', 'webp', 'bmp'].includes(ext)) chips = [['Jadikan PDF', run('/pdf ' + q)], ['Baca teks', run('/ocr ' + q)]];
+  else if (['exe', 'msi', 'dll', 'apk', 'jar', 'zip', 'bat', 'ps1'].includes(ext)) chips = [['Cek dengan REA', () => { openChat(); reaCmd('cepat ' + q); }]];
+  if (chips) openOfferPop('File baru: ' + d.name, [...chips, ['Abaikan', () => {}]], 20000, 'Unduhan');
+}
+if (window.companion && typeof window.companion.onDownload === 'function') window.companion.onDownload(offerDownload);
+
+/* ---- by: KangJiho - seret teks / link ke karakter: Rangkum, Terjemahkan, Simpan ke catatan ---- */
+const hasText = (e) => { const t = Array.from((e.dataTransfer && e.dataTransfer.types) || []); return !t.includes('Files') && (t.includes('text/plain') || t.includes('text/uri-list')); };
+for (const ev of ['dragenter', 'dragover']) charBox.addEventListener(ev, (e) => { if (hasText(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+charBox.addEventListener('drop', (e) => {
+  if (!hasText(e)) return;
+  e.preventDefault(); lastInteract = performance.now();
+  if (asleep) wakeUp(false);
+  const uri = (e.dataTransfer.getData('text/uri-list') || '').split(/\r?\n/).find((l) => l && !l.startsWith('#')) || '';
+  const text = (uri || e.dataTransfer.getData('text/plain') || '').trim();
+  if (!text) return;
+  const save = ['Simpan ke catatan', () => { openChat(); logAdd('task', notesCmd('tambah ' + text)); }];
+  const ask = (label, q) => [label, () => sendClipAsk(q, text)];
+  const chips = /^https?:\/\/\S+$/i.test(text)
+    ? [['Rangkum', () => { openChat(); slashCmd('/rangkum ' + text); }], save]
+    : [ask('Rangkum', 'Rangkum teks ini dengan singkat.'), ask('Terjemahkan', 'Terjemahkan teks ini ke bahasa Indonesia (kalau sudah berbahasa Indonesia, terjemahkan ke Inggris).'), save];
+  openOfferPop(text.length > 120 ? text.slice(0, 120) + '…' : text, chips, 20000, 'Mau diapakan?');
+});
+
+/* ---- by: KangJiho - panel /ingatan: lihat, ubah, hapus ingatan Iris ---- */
+let memBox = null;
+/* panel /ingatan dan /papan menempel di dekat karakter, tetap di bagian layar yang terlihat, dan menghindari bubble, chip, serta bar input */
+function sidePos(w, h, ch, vis, obs) {
+  const G = 8, cx = (v) => Math.max(vis.L + 6, Math.min(v, vis.R - w - 6)), cy = (v) => Math.max(vis.T + 6, Math.min(v, vis.B - h - 6));
+  const xs = [ch.left - w - G, ch.right + G], ys = [ch.top + 40, ch.top, ch.bottom - h];
+  for (const o of obs) { xs.push(o.left - w - G, o.right + G); ys.push(o.bottom + G, o.top - h - G); }
+  const over = (x, y, o) => Math.max(0, Math.min(x + w, o.right) - Math.max(x, o.left)) * Math.max(0, Math.min(y + h, o.bottom) - Math.max(y, o.top));
+  let best = null;
+  for (const rx of xs) for (const ry of ys) {
+    const x = cx(rx), y = cy(ry);
+    let hit = over(x, y, ch); for (const o of obs) hit += over(x, y, o);
+    const jauh = Math.hypot(x + w / 2 - (ch.left + ch.right) / 2, y + h / 2 - (ch.top + 100));
+    const skor = hit * 10 + jauh;
+    if (!best || skor < best.skor) best = { x, y, skor };
+  }
+  return best;
+}
+function sidePlace(box) {
+  const c = gid('char'); if (!box || !c) return;
+  const menuEl = gid('menu');   // menu melingkar mengisi sekeliling karakter: panel disembunyikan dulu
+  box.style.visibility = menuEl && menuEl.classList.contains('open') ? 'hidden' : '';
+  const r = c.getBoundingClientRect(), pad = r.width * 0.12;
+  const ch = { left: r.left + pad, right: r.right - pad, top: r.top, bottom: r.bottom };
+  const v = palVis && palVis.right - palVis.left > 320 ? palVis : null;
+  const vis = { L: v ? Math.max(0, v.left) : 0, T: v ? Math.max(0, v.top || 0) : 0, R: v ? Math.min(window.innerWidth, v.right) : window.innerWidth, B: v && v.bottom > 240 ? Math.min(window.innerHeight, v.bottom) : window.innerHeight };
+  // panel /chrome digambar di atas overlay: kolomnya tidak boleh dipakai
+  const rootEl = gid('root');
+  if (rootEl.classList.contains('webopen')) {
+    if (rootEl.classList.contains('webright')) vis.R = Math.min(vis.R, 432);
+    else vis.L = Math.max(vis.L, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--webx')) || 0);
+  }
+  box.style.maxHeight = Math.round(Math.min(window.innerHeight * 0.7, vis.B - vis.T - 12)) + 'px';
+  const obs = [];
+  for (const e of document.querySelectorAll('#bubble, #bar, .cxChip, #cxPop')) {
+    const s = getComputedStyle(e), q = e.getBoundingClientRect();
+    if (q.width && q.height && (s.visibility !== 'hidden' || e.classList.contains('irisTabrak')) && s.display !== 'none' && Number(s.opacity) > 0.05) obs.push(q);
+  }
+  const p = sidePos(box.offsetWidth || 300, box.offsetHeight || 120, ch, vis, obs);
+  box.style.left = Math.round(p.x) + 'px'; box.style.top = Math.round(p.y) + 'px';
+}
+let sideTimer = null;
+function sideFollow() {
+  const step = () => {
+    if (!memBox && !boardBox) { clearInterval(sideTimer); sideTimer = null; return; }
+    palVisRefresh(); sidePlace(memBox); sidePlace(boardBox);
+  };
+  if (!sideTimer) sideTimer = setInterval(step, 200);
+  step();
+}
+
+
+function memoryOpen() {
+  if (boardBox) { boardBox.remove(); boardBox = null; }
+  if (!ws || ws.readyState !== 1) { openChat(); addStamp(logAdd('err', 'Server belum tersambung.')); return; }
+  if (!memBox) {
+    memBox = document.createElement('div'); memBox.className = 'interactive irisPanel';
+    memBox.style.cssText = 'position:fixed;left:8px;top:8px;width:300px;max-height:70vh;overflow:auto;z-index:60;padding:10px;border-radius:var(--rad,10px);color:var(--ink,#eee);border:1px solid var(--acc,#7da0ee);box-shadow:0 0 14px var(--glow,transparent);font-size:13px';
+    memBox.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') memoryClose(); });
+    document.body.appendChild(memBox);
+  }
+  memBox.textContent = 'Memuat…'; setIgnore(false);
+  send({ type: 'memory', op: 'list' });
+  sideFollow();
+}
+function memoryClose() { if (memBox) { memBox.remove(); memBox = null; } }
+function onMemoryPanel(m) {
+  if (!memBox) return;
+  const el = (tag, text, css) => { const x = document.createElement(tag); if (text) x.textContent = text; if (css) x.style.cssText = css; return x; };
+  const btn = (text, fn) => { const b = el('button', text); b.className = 'pill'; if (fn) b.addEventListener('click', fn); return b; };
+  const items = Array.isArray(m.items) ? m.items : [];
+  memBox.textContent = '';
+  memBox.append(el('div', 'Ingatan Iris (' + items.length + ')', 'font-weight:700;margin-bottom:6px'), btn('Tutup', memoryClose));
+  if (m.note) memBox.append(el('div', m.note, 'margin-top:6px;color:var(--acc,#7da0ee)'));
+  if (!items.length) memBox.append(el('div', 'Belum ada. Tambah dengan /ingat <hal>.', 'margin-top:8px'));
+  items.forEach((old, i) => {
+    const row = el('div', '', 'margin-top:8px'), box = el('textarea', '', 'width:100%;box-sizing:border-box;background:var(--panel-2,#242a3e);color:var(--ink,#eee);border:1px solid var(--line,#444);border-radius:6px;padding:4px;resize:vertical');
+    box.value = old; box.maxLength = 200; box.rows = 2;
+    const del = btn('Hapus');
+    twoStep(del, 'Yakin? Klik lagi', () => send({ type: 'memory', op: 'delete', i, old }));
+    row.append(box, btn('Simpan', () => send({ type: 'memory', op: 'edit', i, old, text: box.value })), del);
+    memBox.append(row);
+  });
+}
+
+/* ---- by: KangJiho - panel /papan: tugas, jadwal, dan proses yang sedang berjalan ---- */
+var boardBox = null, prosesNow = '';
+function boardOpen() {
+  memoryClose();
+  if (!boardBox) {
+    boardBox = document.createElement('div'); boardBox.className = 'interactive irisPanel';
+    boardBox.style.cssText = 'position:fixed;left:8px;top:8px;width:300px;max-height:70vh;overflow:auto;z-index:60;padding:10px;border-radius:var(--rad,10px);color:var(--ink,#eee);border:1px solid var(--acc,#7da0ee);box-shadow:0 0 14px var(--glow,transparent);font-size:13px';
+    document.body.appendChild(boardBox);
+  }
+  setIgnore(false); boardRender(); sideFollow();
+}
+function boardRender() {
+  if (!boardBox) return;
+  const el = (tag, text, css) => { const x = document.createElement(tag); if (text) x.textContent = text; if (css) x.style.cssText = css; return x; };
+  const btn = (text, fn) => { const b = el('button', text); b.className = 'pill'; if (fn) b.addEventListener('click', () => { fn(); boardRender(); }); return b; };
+  const head = (t) => el('div', t, 'margin-top:10px;font-weight:700;color:var(--acc,#7da0ee)');
+  const row = (text, ...btns) => { const r = el('div', '', 'margin-top:6px'); r.append(el('div', text), ...btns); return r; };
+  const ctx = window.irisCtx, T = (ctx && ctx.state && ctx.state.todos) || [];
+  boardBox.textContent = '';
+  boardBox.append(el('div', 'Papan tugas', 'font-weight:700'), btn('Segarkan', () => {}), btn('Tutup', () => { boardBox.remove(); boardBox = null; }));
+  boardBox.append(head('Sedang berjalan'), prosesNow ? row(prosesNow, btn('Hentikan', () => { gid('stop').click(); prosesNow = ''; })) : el('div', 'Tidak ada.'));
+  const list = T.slice().sort((a, b) => a.done - b.done);
+  boardBox.append(head('Tugas (' + T.filter((t) => !t.done).length + ' belum selesai)'));
+  if (!list.length) boardBox.append(el('div', 'Belum ada. Tambah dengan /todo <teks>.'));
+  for (const t of list) boardBox.append(row((t.done ? '☑ ' : '☐ ') + t.t, btn(t.done ? 'Batal centang' : 'Selesai', () => ctx.toggleTodo(t.id))));
+  boardBox.append(head('Jadwal' + (SET.jadwalOn === false ? ' (saklar MATI)' : '')));
+  if (!jadwal.length) boardBox.append(el('div', 'Belum ada. Tambah dengan /jadwal.'));
+  for (const e of jadwal) {
+    const del = btn('Hapus');
+    twoStep(del, 'Yakin? Klik lagi', () => { jadwal = jadwal.filter((x) => x.id !== e.id); jadwalQ = jadwalQ.filter((x) => x.e.id !== e.id); jadwalSave(); boardRender(); });
+    boardBox.append(row(pad2(e.hh) + ':' + pad2(e.mm) + ' ' + e.task + ' (' + JADWAL_REP[e.rep || ''] + ')', del));
+  }
+}
 
 /* ---- v23: dipentokkan ke pojok layar = kesakitan ----
    main.js mendeteksi kursor (saat Iris diseret) masuk pojok layar dengan kencang atau tertahan di sana, lalu mengirim 'corner-hit'.
@@ -5420,10 +5574,22 @@ function stripLead(raw) {   // buang sapaan di depan dan pengisi di belakang, hu
 }
 const VOICE_AGENT_VERBS = /^(buka|bukain|bukakan|cari|carikan|cariin|telusuri|temukan|cek|cekkan|periksa|kirim|kirimkan|buatkan|bikin|bikinkan|simpan|simpankan|unduh|download|tulis|tuliskan|jalankan|tutup|tutupkan|ringkaskan|rangkum|salin|salinkan|pindahkan|hapus|hapuskan|install|instal|perbarui|update|screenshot|ambil|ambilkan|catatkan|bacakan|kerjakan|lakukan)\b/i;
 const VOICE_QUESTION = /^(apa|apakah|siapa|kenapa|mengapa|gimana|bagaimana|kapan|dimana|di mana|berapa|mana|kok|masa|bisakah|bukannya)\b/i;
+// by: KangJiho - kalimat biasa untuk perintah baru. Pola diapit ^...$ supaya obrolan biasa tidak ikut tertangkap.
+function newIntent(n, body) {
+  const d = String(n).replace(/[?.!]+$/, '').replace(/ (?:dong|ya|yuk|deh|sih)$/, '');
+  let m;
+  if (/^(?:(?:buat|buatkan|bikin|kasih|tampilkan|lihat) )?rekap (?:sore|hari ini)$/.test(d) || /^apa (?:saja |aja )?yang (?:sudah |udah )?(?:selesai|beres) hari ini$/.test(d)) return '/sore';
+  if (/^(?:buka|atur|edit|kelola) (?:panel )?(?:ingatan|memori)(?: kamu)?$/.test(d)) return '/ingatan';
+  if (/^(?:buka|lihat|tampilkan) (?:papan(?: tugas)?|panel tugas)$/.test(d)) return '/papan';
+  if ((m = d.match(/^(matikan|nyalakan|hidupkan) (?:tawaran |pantauan |pantau )?(?:unduhan|download)$/))) return '/unduhan ' + (m[1] === 'matikan' ? 'mati' : 'nyala');
+  m = String(body).replace(/[?.!]+$/, '').replace(/ (?:dong|ya|yuk|deh|sih)$/i, '').match(/^(?:tolong )?cari(?:kan)? (?:(?:di )?(?:dalam )?isi (?:dokumen|file|berkas)|(?:dokumen|file|berkas) yang (?:isinya|berisi|membahas)) (?:tentang )?(.+)$/i);
+  return m ? '/cariisi ' + m[1].trim() : '';
+}
 function voiceRoute(raw) {
   const body = stripLead(raw);
   const bodyF = body || String(raw || '').trim();   // "Iya." habis dibuang sebagai pengisi; tetap dipakai untuk jawaban lanjutan
   if (!bodyF) return null;
+  const baru = newIntent(normLocal(raw).n, bodyF); if (baru) return { slash: baru };   // by: KangJiho - diperiksa sebelum ctx.nl supaya tidak tertelan pola tugas
   try { const ic = window.irisCtx, cr = ic && typeof ic.nl === 'function' ? ic.nl(raw) : null; if (cr) return cr; } catch (e) { console.warn('nl:', e); }   // v245: tugas, agenda, kartu sistem lewat suara juga
   const { n } = normLocal(raw);
   const d = digitize(n);
@@ -6404,6 +6570,23 @@ function pagiText(now = new Date()) {
   out.push('📊 Fokus kemarin: ' + (num(k.n) ? fmtMin(num(k.min)) + ' (' + num(k.n) + ' sesi)' : 'belum ada sesi') + '. 7 hari terakhir: ' + (ses ? fmtMin(tot) + ' dalam ' + ses + ' sesi.' : 'belum ada sesi (/pomodoro).'));
   return out.join('\n');
 }
+// by: KangJiho - /sore: yang selesai hari ini, yang belum, dan agenda besok. Hanya membaca data lokal.
+function soreText(now = new Date()) {
+  const besok = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const on = (x, d) => new Date(x).toDateString() === d.toDateString();
+  const cut = (s) => (String(s).length > 60 ? String(s).slice(0, 59) + '…' : String(s));
+  const list = (a) => (a.length ? '\n' + a.slice(0, 10).map((x) => '  • ' + x).join('\n') + (a.length > 10 ? '\n  • dan ' + (a.length - 10) + ' lagi' : '') : ' tidak ada.');
+  const ctx = window.irisCtx, T = (ctx && ctx.state && ctx.state.todos) || [], E = ctx && ctx.events ? ctx.events() : [];
+  const hm = (at) => pad2(new Date(at).getHours()) + ':' + pad2(new Date(at).getMinutes());
+  const agenda = E.filter((e) => on(e.at, besok)).map((e) => ({ t: e.allDay ? '00:00' : hm(e.at), s: (e.allDay ? 'seharian' : hm(e.at)) + ' ' + cut(e.title) }))
+    .concat(jadwal.filter((e) => on(e.at, besok) || e.rep === 'harian' || (e.rep === 'kerja' && besok.getDay() % 6 !== 0)).map((e) => ({ t: pad2(e.hh) + ':' + pad2(e.mm), s: pad2(e.hh) + ':' + pad2(e.mm) + ' ' + cut(e.task) + ' (jadwal)' })))
+    .concat(alarms.filter((e) => on(e.at, besok)).map((e) => ({ t: pad2(e.hh) + ':' + pad2(e.mm), s: pad2(e.hh) + ':' + pad2(e.mm) + ' alarm' + (e.label ? ' ' + cut(e.label) : '') })))
+    .sort((a, b) => a.t.localeCompare(b.t)).map((x) => x.s);
+  return ['🌇 Rekap sore, ' + HARI_PANJANG[now.getDay()] + ' ' + now.getDate() + ' ' + BULAN_ID[now.getMonth()],
+    '✅ Selesai hari ini:' + list(T.filter((t) => t.done && t.doneAt && on(t.doneAt, now)).map((t) => cut(t.t))),
+    '☐ Belum selesai:' + list(T.filter((t) => !t.done).map((t) => cut(t.t) + (t.due && t.due < now.getTime() ? ' (terlambat)' : ''))),
+    '📅 Besok:' + list(agenda)].join('\n');
+}
 function pagiCmd() {   // v168: /rekap ikut di sini: fokus hari ini, tugas terbuka (ctx.js), lalu daftar usulan memori dari server
   openChat();
   let extra = '';
@@ -6726,6 +6909,11 @@ const HELP = [
   '/clip             tanya isi clipboard (teks atau gambar)',
   '/tawar [nyala|mati]  tawarkan Terjemah / Rangkum / Perbaiki saat kamu menyalin teks (bawaan mati; kata sandi dan token diabaikan)',
   '/salinan [nyala|mati|hapus]  riwayat 20 salinan teks terakhir, dicari lewat Ctrl+K tab Klip (bawaan mati; hanya di memori; kata sandi dan token diabaikan)',
+  '/unduhan [nyala|mati]  tawaran otomatis saat ada file baru di Downloads',
+  '/sore  rekap sore: tugas selesai hari ini, yang belum, dan agenda besok',
+  '/ingatan  panel untuk melihat, mengubah, dan menghapus ingatan Iris',
+  '/papan  satu panel untuk tugas, jadwal, dan proses yang sedang berjalan',
+  '/cariisi <kata> [.docx|.pdf|.txt] [di "folder"]  cari di dalam isi dokumen (lokal, tidak dikirim ke model)',
   '/ekspor           simpan percakapan sebagai HTML ke Downloads',
   '/salin            salin balasan Iris terakhir ke clipboard',
   '/ulang            kirim ulang pesan chat terakhir (mis. setelah model galat)',
@@ -6834,7 +7022,7 @@ const HELP = [
   '',
   'Klik kanan karakter = menu aksi cepat.',
   'Tahan klik di kepala = elus. Colek berkali-kali = ngambek.',
-  'Goyang kursor di atas kepala = elus. Klik dua kali = menu cepat (ada suit).',
+  'Goyang kursor di atas kepala = elus. Klik tiga kali = menu cepat (ada suit).',
   'Tekan lalu geser karakter = pindahkan jendela (tombol ✥ di bar juga bisa).',
   'Seret Iris keras-keras ke pojok layar = dia kesakitan (tiga kali dalam semenit = ngambek).',
 ].join('\n');
@@ -7014,6 +7202,10 @@ function slashCmd(text) {
       const n = parseFloat(String(arg).replace(',', '.'));   // "/timer 1,5" dulu terbaca 1
       if (!n) { addStamp(logAdd('err', 'Format: /timer 10 [nama]')); return true; }
       startTimer(n, arg.replace(/^[\d.,]+\s*(?:menit|mnt|m)?\b\s*/i, '')); return true;
+    }
+    case 'unduhan': {
+      if (/^(nyala|on|mati|off)$/i.test(arg)) { SET.dlWatch = /^(nyala|on)$/i.test(arg); saveSet(); }
+      addStamp(logAdd('task', 'Tawaran file baru di Downloads: ' + (SET.dlWatch === false ? 'MATI' : 'NYALA') + '. Ubah dengan /unduhan nyala|mati.')); return true;
     }
     case 'pomodoro': case 'pomo': startTimer(25, 'Fokus', 'work'); return true;
     case 'statistik': case 'stat': case 'stats': {
@@ -7307,6 +7499,18 @@ function slashCmd(text) {
     case 'funfact': case 'ff': case 'tahukah': setFun(arg); return true;
     case 'jadwal': jadwalCmd(arg); return true;   // v128
     case 'uji': ujiCmd(arg); return true;   // v129
+    case 'ingatan': memoryOpen(); return true;
+    case 'papan': boardOpen(); return true;
+    case 'cariisi': {
+      const o = berkasParse(arg);
+      openChat();
+      if (!requireWs()) return true;
+      if (o.bad || !o.words.length) { addStamp(logAdd('iris', 'Cari apa di dalam dokumen? Contoh: /cariisi anggaran, /cariisi rapat dpl di "D:\\\\kuliah" .docx')); return true; }
+      addStamp(logAdd('task', 'Mencari di dalam isi dokumen, bisa sampai setengah menit…'));
+      send({ type: 'find_files', content: true, query: o.words.join(' '), exts: o.exts, folder: o.folder || undefined, limit: o.limit });
+      return true;
+    }
+    case 'sore': case 'rekapsore': openChat(); logAdd('task', soreText()); return true;
     case 'pagi': case 'ringkasan': case 'rekap': case 'recap': pagiCmd(); return true;   // v168: /rekap digabung ke /pagi   // v130
     case 'alarm': {
       const a = arg.toLowerCase();
@@ -7789,7 +7993,7 @@ function onFindFiles(m) {
     const nm = document.createElement('div'); nm.textContent = f.name;   // textContent: nama file tidak pernah jadi HTML
     const dir = String(f.path).slice(0, Math.max(0, String(f.path).length - f.name.length - 1));
     const meta = document.createElement('div'); meta.style.cssText = 'opacity:.7;font-size:.85em;word-break:break-all;';
-    meta.textContent = dir + '  ·  ' + fmtBytes(f.size || 0) + '  ·  ' + new Date((f.mtime || 0) * 1000).toLocaleDateString('id-ID');
+    meta.textContent = dir + '  ·  ' + fmtBytes(f.size || 0) + '  ·  ' + new Date((f.mtime || 0) * 1000).toLocaleDateString('id-ID') + (f.snippet ? '  ·  “' + f.snippet + '”' : '');
     const bar = document.createElement('div'); bar.style.cssText = 'display:flex;gap:6px;margin-top:3px;flex-wrap:wrap;';
     const mk = (label, fn) => { const b = document.createElement('button'); b.className = 'pill'; b.textContent = label; b.addEventListener('click', () => fn(b)); bar.appendChild(b); };
     mk('Tampilkan', () => { try { window.companion.revealFile(f.path); } catch { /* abaikan */ } });
@@ -9008,3 +9212,29 @@ import('/ctx.js').then((m) => m.init({
   state: () => ({ quiet, asleep, playing, muted, peeking, translating, rec: !!rec,
     typing: document.activeElement === input && !!input.value.trim(), chatOpen: logEl.classList.contains('open') }),
 })).catch((e) => console.warn('ctx.js gagal dimuat:', e));
+
+/* penjaga tabrakan: urutan = prioritas. Yang menimpa elemen berprioritas lebih tinggi disembunyikan sementara. Daftar perintah / dan palet selalu menang. */
+const TABRAK_URUT = ['#slashPop', '#palette.open #palBox', '#menu.open .mi', '#setPop.open', '#timerPop.open', '#outfitPop.open', '#clipPop.open', '#animPanel', '#cxPop.open', '.irisPanel', '#bar', '#bubble.show', '.cxChip', '#sysHud.open', '#timerPill'];
+function tabrakPilih(daftar) {
+  const kena = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+  const pakai = [], sembunyi = new Set();
+  daftar.forEach((d, i) => {
+    if (pakai.some((p) => p.grup !== d.grup && kena(p.r, d.r))) sembunyi.add(i);
+    else pakai.push(d);
+  });
+  return sembunyi;
+}
+function tabrakJaga() {
+  const daftar = [];
+  TABRAK_URUT.forEach((sel, grup) => {
+    for (const el of document.querySelectorAll(sel)) {
+      const s = getComputedStyle(el), r = el.getBoundingClientRect(), kami = el.classList.contains('irisTabrak');
+      if (r.width < 4 || r.height < 4 || s.display === 'none' || Number(s.opacity) < 0.05 || (s.visibility === 'hidden' && !kami)) { el.classList.remove('irisTabrak'); continue; }
+      daftar.push({ el, r, grup });
+    }
+  });
+  const sembunyi = tabrakPilih(daftar);
+  daftar.forEach((d, i) => d.el.classList.toggle('irisTabrak', sembunyi.has(i)));
+}
+document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '.irisTabrak, .irisTabrak * { visibility: hidden !important; pointer-events: none !important; }' }));
+setInterval(tabrakJaga, 200);

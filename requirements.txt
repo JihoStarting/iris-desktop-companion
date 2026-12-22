@@ -11,3 +11,4 @@ pypdf>=4.0   # /gabung, /pisah, /rotasi, /kompres, /pdf2img, dan /konversi (baca
 python-docx>=1.0   # /docx ke "file.docx" dan /konversi (baca .docx)
 openpyxl>=3.1   # /konversi (baca dan tulis .xlsx)
 reportlab>=4.0   # /surat ... pdf dan /konversi (tulis PDF)
+defusedxml>=0.7.1   # parsing XML yang aman untuk berkas .xlsx

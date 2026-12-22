@@ -3938,6 +3938,41 @@
   html:root[data-theme="semi"] #root #cxPop .cxh { background: repeating-linear-gradient(90deg, rgba(255, 150, 200, .6) 0 1px, transparent 1px 6px) left 0 bottom 1px / 100% 3px no-repeat; }
   html:root[data-theme="semi"] #root #cxPop .cxh b { color: #ff96c8; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
   html:root[data-theme="semi"] #root #cxPop .cxrow, html:root[data-theme="semi"] #root #cxPop .cxcfg, html:root[data-theme="semi"] #root #cxPop .cxseg { background-color: rgba(var(--pb), .55); }
+  /* ===== Tema Ungu Iris, poles "kaca kristal" (by: KangJiho). Statis, tanpa animasi / blur baru, hanya tema violet. ===== */
+  html:root[data-theme="violet"] { --rad: 18px; --line: rgba(160, 148, 255, 0.26); --bub1: #7562f0; --bub2: #4433ad; }
+  /* bubble: tepi atas tersorot, kilau emosi di pojok, ekor ikut warna dasar */
+  html:root[data-theme="violet"] #bubble:not(.error) {
+    background: radial-gradient(75% 90% at 100% 0%, color-mix(in srgb, var(--emo) 20%, transparent), transparent 70%),
+      linear-gradient(165deg, #211a55, #0e0b28 70%);
+    box-shadow: 0 12px 30px rgba(4, 3, 18, .55), 0 0 26px -8px var(--glow), inset 0 1px 0 rgba(214, 208, 255, .22); }
+  html:root[data-theme="violet"] #bubble:not(.error)::after { background: #0f0c2a; }
+  /* bilah input: kapsul dengan bingkai gradasi violet ke teal */
+  html:root[data-theme="violet"] #bar { border: 1px solid transparent;
+    background: linear-gradient(#120e31, #0d0a26) padding-box, linear-gradient(100deg, #8b7cff, rgba(139, 124, 255, .25) 50%, #3dd6c6) border-box;
+    box-shadow: 0 10px 26px rgba(4, 3, 18, .55), 0 0 24px -8px var(--glow); }
+  html:root[data-theme="violet"] #bar:focus-within { box-shadow: 0 10px 26px rgba(4, 3, 18, .55), 0 0 0 3px rgba(139, 124, 255, .28), 0 0 26px -6px var(--glow); }
+  /* isi chat */
+  html:root[data-theme="violet"] .msg.user { box-shadow: 0 4px 14px -6px var(--bubsh), inset 0 1px 0 rgba(255, 255, 255, .2); }
+  html:root[data-theme="violet"] .msg.iris { background: linear-gradient(160deg, rgba(44, 34, 100, .92), rgba(22, 17, 58, .92)); box-shadow: inset 2px 0 0 #3dd6c6; }
+  /* menu, popover, dan kartu widget: satu bahasa visual */
+  html:root[data-theme="violet"] :is(.pop, #menu:not(.mind), #cxPop) {
+    background: radial-gradient(90% 60% at 100% 0%, rgba(139, 124, 255, .18), transparent 65%), linear-gradient(165deg, #181244, #0a0820);
+    box-shadow: 0 16px 36px rgba(4, 3, 18, .6), inset 0 1px 0 rgba(214, 208, 255, .18); }
+  html:root[data-theme="violet"] #root #cxRail .cxChip {
+    background: linear-gradient(150deg, rgba(36, 27, 88, .96), rgba(12, 10, 34, .96)); border-color: rgba(160, 148, 255, .32); }
+  html:root[data-theme="violet"] #root #cxRail .cxChip:hover { border-color: #3dd6c6; }
+  html:root[data-theme="violet"] :is(#logBody, .pop)::-webkit-scrollbar-thumb { background: rgba(139, 124, 255, .45); border-radius: 8px; }
+
+</style>
+<style>
+  /* panel /ingatan dan /papan: latar ikut wallpaper tema */
+  .irisPanel { background: var(--panel); }
+  html[data-theme="semi"] .irisPanel { background: linear-gradient(rgba(var(--pb), .78), rgba(var(--pb), .9)), url("/assets/semi_wallpaper.jpg") center / cover, var(--panel); }
+  html[data-theme="panas"] .irisPanel { background: linear-gradient(rgba(var(--pb), .78), rgba(var(--pb), .9)), url("/assets/panas_wallpaper.jpg") center / cover, var(--panel); }
+  html[data-theme="gugur"] .irisPanel { background: linear-gradient(rgba(var(--pb), .78), rgba(var(--pb), .9)), url("/assets/gugur_wallpaper.jpg") center / cover, var(--panel); }
+  html[data-theme="dingin"] .irisPanel { background: linear-gradient(rgba(var(--pb), .78), rgba(var(--pb), .9)), url("/assets/dingin_wallpaper.jpg") center / cover, var(--panel); }
+  html[data-theme="bsod"] .irisPanel { background: linear-gradient(rgba(var(--pb), .78), rgba(var(--pb), .9)), url("/assets/bsod_wallpaper.jpg") center / cover, var(--panel); }
+  html[data-theme="bsodgelap"] .irisPanel { background: linear-gradient(rgba(var(--pb), .78), rgba(var(--pb), .9)), url("/assets/bsod_dark_wallpaper.jpg") center / cover, var(--panel); }
 </style>
 </head>
 <body>

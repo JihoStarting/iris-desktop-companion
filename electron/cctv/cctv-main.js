@@ -114,7 +114,7 @@ return { count, close };
 module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
   ipcMain = ipcMain || _ipc;
   const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
-  let cfg = { cams: [], ffmpeg: '', quality: 'normal', last: '', sources: [], portals: [], lastCity: '', pos: {}, marks: [], favs: [], mprefs: {} }, loaded = false;
+  let cfg = { cams: [], ffmpeg: '', quality: 'normal', last: '', sources: [], portals: [], lastCity: '', pos: {}, marks: [], favs: [], mprefs: {} };
   let win = null, proc = null, gen = 0, cur = '', lastFrame = null, lastFrameAt = 0, startedAt = 0, frames = 0, retry = 0, retryTimer = null, dog = null, errTail = '', stalled = false;
 
   // ---------- penyimpanan ----------
@@ -133,11 +133,14 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
       try { fs.copyFileSync(file, file + '.' + Date.now() + '.rusak'); console.warn('JSON rusak, disalin ke .rusak:', file); } catch { /* abaikan */ }
     }
   }
-  const canEnc = () => { try { return !!(safeStorage && safeStorage.isEncryptionAvailable()); } catch { return false; } };
-  function load() {
-    if (loaded) return; loaded = true;
+  const canEnc = async () => { try { return !!(safeStorage && await safeStorage.isAsyncEncryptionAvailable()); } catch { return false; } };
+  let locked = [];   // sandi yang belum bisa didekripsi: ditulis kembali apa adanya supaya tidak hilang
+  let loading = null, saving = Promise.resolve();
+  const load = () => (loading || (loading = readCfg()));   // semua pemanggil menunggu pembacaan yang sama
+  async function readCfg() {
     try {
       const o = JSON.parse(fs.readFileSync(cfgFile(), 'utf8'));
+      const enc = await canEnc();
       if (o && typeof o === 'object') {
         if (typeof o.ffmpeg === 'string') cfg.ffmpeg = o.ffmpeg.slice(0, 400);
         if (core.QUALITY[o.quality]) cfg.quality = o.quality;
@@ -155,16 +158,24 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
           if (!c || !core.validName(c.name) || cfg.cams.length >= core.MAX_CAMS) continue;
           let url = '';
           if (typeof c.url === 'string') url = c.url;   // boleh ditulis tangan di cctv.json; disimpan terenkripsi pada penyimpanan berikutnya
-          else if (typeof c.enc === 'string' && canEnc()) { try { url = safeStorage.decryptString(Buffer.from(c.enc, 'base64')); } catch { /* tidak bisa didekripsi di akun ini */ } }
+          else if (typeof c.enc === 'string') {
+            try { if (!enc) throw new Error('enkripsi tidak tersedia'); url = (await safeStorage.decryptStringAsync(Buffer.from(c.enc, 'base64'))).result; }
+            catch { locked.push({ name: c.name, enc: c.enc }); continue; }
+          }
           if (core.parseCamUrl(url).ok) cfg.cams.push({ name: c.name, url });
         }
       }
     } catch { keepBroken(cfgFile()); /* belum ada berkas, atau rusak */ }
-    if (canEnc() && cfg.cams.length) save();   // ubah sandi teks polos (kalau ada) jadi terenkripsi
+    if (cfg.cams.length && await canEnc()) await save();   // ubah sandi teks polos (kalau ada) jadi terenkripsi
   }
-  function save() {
+  // Penulisan diantrekan: dua save() beruntun tidak boleh selesai terbalik urutan.
+  const save = () => (saving = saving.then(writeCfg));
+  async function writeCfg() {
     try {
-      const cams = cfg.cams.map((c) => { if (canEnc()) { try { return { name: c.name, enc: safeStorage.encryptString(c.url).toString('base64') }; } catch { /* jatuh ke teks polos */ } } return { name: c.name, url: c.url }; });
+      const enc = await canEnc();
+      const cams = await Promise.all(cfg.cams.map(async ({ name, url }) => { if (enc) { try { return { name, enc: (await safeStorage.encryptStringAsync(url)).toString('base64') }; } catch { /* jatuh ke teks polos */ } } return { name, url }; }));
+      const used = new Set(cams.map((c) => c.name.toLowerCase()));
+      cams.push(...locked.filter((c) => !used.has(c.name.toLowerCase())));
       writeAtomic(cfgFile(), JSON.stringify({ cams, ffmpeg: cfg.ffmpeg, quality: cfg.quality, last: cfg.last, sources: cfg.sources, portals: cfg.portals, lastCity: cfg.lastCity, pos: cfg.pos, marks: cfg.marks, favs: cfg.favs, mprefs: cfg.mprefs }, null, 2));
     } catch (e) { console.warn('cctv.json gagal ditulis:', e && e.message); }
   }
@@ -817,7 +828,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     return out;
   }
   async function openCityWall(q) {
-    load();
+    await load();
     q = String(q || '').trim().slice(0, 40);
     if (!q) return { ok: false, msg: 'Nama kota kosong.' };
     const every = /^(semua|all)$/i.test(q);
@@ -853,7 +864,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     } catch (err) { note(city + ': gagal memperbarui dari portal', false, true); }
   }
   async function portalAdd(city, url) {
-    load();
+    await load();
     city = String(city || '').trim().slice(0, 40);
     const pu = core.parseCamUrl(url);
     if (!city) return { ok: false, msg: 'Nama kota kosong.' };
@@ -877,9 +888,9 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     for (const x of res) { const k = core.norm(x.p.city); if (!x.ok) pst.set(k, 'err'); else if (pst.get(k) === 'err') pst.delete(k); }
     return { ok: !bad.length, msg: (res.length - bad.length) + ' dari ' + res.length + ' portal terbuka' + (bad.length ? ', ' + bad.length + ' mati' : '') + '\n' + res.map((x) => (x.ok ? 'OK    ' : 'MATI  ') + x.p.city + (x.ok ? '' : '  ' + x.why)).join('\n') };
   }
-  ipcMain.handle('cctv-cities', (e) => {
+  ipcMain.handle('cctv-cities', async (e) => {
     if (!fromCctv(e)) return [];
-    load();
+    await load();
     const rows = new Map();
     for (const c of catAll()) { const r = rows.get(c.cityN) || { city: c.city, n: 0, portal: '' }; r.n++; rows.set(c.cityN, r); }
     for (const p of portals()) { const k = core.norm(p.city), r = rows.get(k) || { city: p.city, n: 0, portal: '' }; r.portal = p.url; rows.set(k, r); }
@@ -1158,9 +1169,9 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     if (/^s:/.test(id)) return findSaved(id.slice(2));
     return null;
   };
-  ipcMain.handle('cctv-map', (e) => {
+  ipcMain.handle('cctv-map', async (e) => {
     if (!fromCctv(e)) return { pts: [], none: 0 };
-    load();
+    await load();
     const out = []; let none = 0;
     for (const c of catAll()) {
       const g = geoOf(c); if (!g) { none++; continue; }
@@ -1173,18 +1184,18 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     return { pts: out, none };
   });
   ipcMain.handle('cctv-tile', (e, style, z, x, y) => (fromCctv(e) ? tileGet(String(style), z, x, y) : null));
-  ipcMain.on('cctv-map-open', (e, id) => {
+  ipcMain.on('cctv-map-open', async (e, id) => {
     if (!fromCctv(e)) return;
-    load();
+    await load();
     const c = camById(id); if (!c) return;
     wallOff();
     cur = c.name; if (!c.tmp && cfg.last !== c.name) { cfg.last = c.name; save(); }
     sendCams(); startStream();
   });
   ipcMain.on('cctv-map-idle', (e) => { if (!fromCctv(e)) return; stopStream(); setState('idle', 'Peta dibuka: pilih titik kamera.'); });   // peta tanpa kamera terpilih: tidak ada ffmpeg yang jalan
-  ipcMain.on('cctv-map-wall', (e, ids) => {   // dinding dari titik-titik terpilih di peta (maks 12)
+  ipcMain.on('cctv-map-wall', async (e, ids) => {   // dinding dari titik-titik terpilih di peta (maks 12)
     if (!fromCctv(e) || !Array.isArray(ids)) return;
-    load();
+    await load();
     const L = [], order = [];
     for (const id of ids.slice(0, WALL_PER)) {
       if (typeof id !== 'string') continue;
@@ -1196,31 +1207,31 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     openWall(0, order.map((n) => (n === null ? tmp[k++].name : n)));
   });
   // penanda & favorit (disimpan di cctv.json)
-  ipcMain.handle('cctv-marks', (e) => { if (!fromCctv(e)) return { marks: [], favs: [], prefs: {} }; load(); return { marks: cfg.marks, favs: cfg.favs, prefs: cfg.mprefs }; });
-  ipcMain.handle('cctv-mark-set', (e, m) => {
+  ipcMain.handle('cctv-marks', async (e) => { if (!fromCctv(e)) return { marks: [], favs: [], prefs: {} }; await load(); return { marks: cfg.marks, favs: cfg.favs, prefs: cfg.mprefs }; });
+  ipcMain.handle('cctv-mark-set', async (e, m) => {
     if (!fromCctv(e)) return { ok: false, msg: 'ditolak' };
-    load(); const c = cleanMark(m); if (!c) return { ok: false, msg: 'Data penanda tidak valid.' };
+    await load(); const c = cleanMark(m); if (!c) return { ok: false, msg: 'Data penanda tidak valid.' };
     const i = cfg.marks.findIndex((x) => x.id === c.id);
     if (i >= 0) cfg.marks[i] = c; else if (cfg.marks.length >= 500) return { ok: false, msg: 'Terlalu banyak penanda (maks 500).' }; else cfg.marks.push(c);
     save(); return { ok: true };
   });
-  ipcMain.handle('cctv-mark-del', (e, id) => { if (!fromCctv(e)) return { ok: false }; load(); cfg.marks = cfg.marks.filter((x) => x.id !== String(id)); save(); return { ok: true }; });
-  ipcMain.handle('cctv-fav', (e, id) => {
+  ipcMain.handle('cctv-mark-del', async (e, id) => { if (!fromCctv(e)) return { ok: false }; await load(); cfg.marks = cfg.marks.filter((x) => x.id !== String(id)); save(); return { ok: true }; });
+  ipcMain.handle('cctv-fav', async (e, id) => {
     if (!fromCctv(e)) return null;
-    load(); id = String(id || ''); if (!POS_KEY.test(id)) return null;
+    await load(); id = String(id || ''); if (!POS_KEY.test(id)) return null;
     const i = cfg.favs.indexOf(id);
     if (i >= 0) cfg.favs.splice(i, 1); else if (cfg.favs.length >= 200) return null; else cfg.favs.push(id);
     save(); return cfg.favs.slice();
   });
-  ipcMain.on('cctv-pref', (e, k, v) => {
-    if (!fromCctv(e)) return; load();
+  ipcMain.on('cctv-pref', async (e, k, v) => {
+    if (!fromCctv(e)) return; await load();
     if (k === 'style' && ['dark', 'osm', 'sat', 'hyb', 'topo'].includes(v)) cfg.mprefs.style = v; else if (k === 'lite') cfg.mprefs.lite = !!v; else return;
     save();
   });
   ipcMain.handle('cctv-setpos', (e, id, lat, lng) => (fromCctv(e) ? setPos(String(id || ''), Number(lat), Number(lng)) : { ok: false, msg: 'ditolak' }));
   ipcMain.handle('cctv-fill', async (e, q) => {   // ambil kamera dari portal (satu kota, atau semua bila q kosong) tanpa membuka dinding
     if (!fromCctv(e)) return { ok: false, msg: 'ditolak' };
-    load();
+    await load();
     q = String(q || '').trim().slice(0, 40);
     const list = q ? [portalFor(q)].filter(Boolean) : portals();
     if (!list.length) return { ok: false, msg: 'Belum ada portal untuk "' + q.slice(0, 24) + '". Tambahkan lewat + PORTAL.' };
@@ -1232,8 +1243,8 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
   });
   let mapBoot = null;
   const flushMap = () => { if (mapBoot) { sendWin('cctv-map-cmd', mapBoot); mapBoot = null; } };
-  function openMap(q) {
-    load();
+  async function openMap(q) {
+    await load();
     const fresh = ensureWindow();
     const qq = String(q || '').trim().slice(0, 40);
     mapBoot = { q: qq };
@@ -1316,7 +1327,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     } catch (e) { return { ok: false, msg: 'Gagal mengecek ' + cam.name + ': ' + core.maskUrl(String((e && e.message) || e)).slice(0, 160) }; }
   }
   async function handle(line) {
-    load();
+    await load();
     const s = String(line == null ? '' : line).trim().slice(0, 700);
     const m = s.match(/^(\S+)\s*(.*)$/s), sub = m ? m[1].toLowerCase() : '', rest = m ? m[2].trim() : '';
     switch (sub) {
@@ -1366,7 +1377,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
         tmp = tmp.filter((x) => x.name.toLowerCase() !== mm[1].toLowerCase());
         if (!old && cfg.cams.length >= core.MAX_CAMS) return { ok: false, msg: 'Maksimal ' + core.MAX_CAMS + ' kamera. Hapus dulu: /cctv hapus <nama>' };
         if (old) { old.url = pu.url; } else cfg.cams.push({ name: mm[1], url: pu.url });
-        save(); sendCams();
+        await save(); sendCams();
         const nm = (old || findSaved(mm[1])).name;
         if (win && !win.isDestroyed() && cur.toLowerCase() === nm.toLowerCase()) startStream();
         return { ok: true, msg: 'Kamera "' + nm + '" disimpan (' + core.maskUrl(pu.url) + '). Buka: /cctv ' + nm };
@@ -1518,10 +1529,10 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
     }
   }
   // saran untuk menu slash di overlay: kamera tersimpan + katalog yang cocok dengan teks yang sedang diketik. Alamat tidak pernah dikirim; hanya label dan perintah.
-  ipcMain.handle('cctv-suggest', (e, q) => {
+  ipcMain.handle('cctv-suggest', async (e, q) => {
     if (fromOverlay && !fromOverlay(e)) return { ok: false, items: [] };
     try {
-      load(); maybeRefresh();
+      await load(); maybeRefresh();
       const s = String(q == null ? '' : q).slice(0, 60).trim().toLowerCase(), items = [];
       if (s.length < 2) return { ok: true, items };
       for (const c of cfg.cams) if (c.name.toLowerCase().includes(s)) items.push({ label: c.name, sub: '', tag: 'kamera tersimpan', run: '/cctv ' + c.name });
@@ -1540,7 +1551,7 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
 
   // pintasan global Ctrl+Alt+X (main.js): tutup jendela CCTV bila sedang di depan, tampilkan bila tertutup / tertimbun, buka dinding kota terakhir bila belum ada
   async function toggleWindow() {
-    load();
+    await load();
     if (win && !win.isDestroyed()) {
       if (win.isMinimized()) { win.restore(); win.focus(); return; }
       if (!win.isFocused()) { win.show(); win.focus(); return; }

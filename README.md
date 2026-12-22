@@ -376,6 +376,22 @@ Ketik di kotak input overlay, atau tekan `Ctrl+K` untuk mencari. `/help` (alias 
 
 <p align="center"><img src="docs/img/palette.svg" width="100%" alt="Palet perintah Ctrl+K"></p>
 
+<a id="perintah-baru"></a>
+
+### Tambahan 21 Desember 2026 *(belum diuji di overlay)*
+
+| Fitur | Cara pakai | Kalimat biasa |
+|---|---|---|
+| Menu cepat | Klik karakter 3 kali (sebelumnya 2 kali); klik pembukanya tidak dihitung colekan | |
+| Pantau folder Downloads | File baru memunculkan tawaran: rangkum, jadikan PDF, baca teks, atau cek dengan REA. `/unduhan nyala\|mati` | "matikan pantau unduhan" |
+| Seret teks / link | Lepas di karakter: Rangkum, Terjemahkan (teks), Simpan ke catatan | |
+| Rekap sore | `/sore`: selesai hari ini, belum selesai, dan agenda besok | "rekap sore" |
+| Panel ingatan | `/ingatan`: lihat, ubah, hapus | "buka ingatan" |
+| Papan tugas | `/papan`: proses berjalan, `/todo`, dan `/jadwal` | "buka papan tugas" |
+| Cari isi dokumen | `/cariisi <kata>`: TXT, MD, CSV, DOCX, PDF. Dibaca lokal, tidak dikirim ke model. PDF hasil pindai tidak terbaca; batas 10 MB per file dan sekitar 25 detik | "cari isi dokumen anggaran" |
+
+Kalimat biasa butuh `/alami nyala`. *by: KangJiho*
+
 <a id="perintah-chat"></a>
 
 | Kelompok | Perintah |
@@ -383,10 +399,10 @@ Ketik di kotak input overlay, atau tekan `Ctrl+K` untuk mencari. `/help` (alias 
 | **Agen dan web** | `/agen`, `/chrome`, `/rangkum`, `/ringkas` (rangkum video dari link), `/layar`, `/clip` |
 | **Memori** | `/ingat`, `/memori`, `/lupa` |
 | **Terjemah dan teks** | `/terjemah` (`/tl`), `/ocr`, `/pantau`, `/transkrip` (audio atau video jadi teks dan `.srt`) |
-| **Dokumen** | `/pdf`, `/docx`, `/gabung`, `/pisah`, `/rotasi`, `/kompres`, `/pdf2img`, `/kecilkan`, `/ubah`, `/konversi`, `/notulen`, `/surat`, `/berkas` |
+| **Dokumen** | `/pdf`, `/docx`, `/gabung`, `/pisah`, `/rotasi`, `/kompres`, `/pdf2img`, `/kecilkan`, `/ubah`, `/konversi`, `/notulen`, `/surat`, `/berkas`, `/cariisi` |
 | **Bedah file** | `/rea` (`cepat`, `dalam`, `xref`, `disasm`) |
 | **CCTV** | `/cctv` (`wall`, `peta`, `isi`, `kota`, `cari`, `lokasi`, `nama`, `katalog`, `portal`, `daftar`, `tambah`, `cek`, `kualitas`) |
-| **Keseharian** | `/catat`, `/todo`, `/jadwal`, `/alarm`, `/jam`, `/fokus`, `/pagi`, `/timer`, `/pomodoro`, `/statistik` (`minggu`, `llm`, `reset`), `/cadangan`, `/pulihkan` |
+| **Keseharian** | `/catat`, `/todo`, `/jadwal`, `/papan`, `/sore`, `/ingatan`, `/unduhan`, `/alarm`, `/jam`, `/fokus`, `/pagi`, `/timer`, `/pomodoro`, `/statistik` (`minggu`, `llm`, `reset`), `/cadangan`, `/pulihkan` |
 | **Belajar dan hiburan** | `/kana`, `/kartu`, `/belajar`, `/tekateki` (`harian`, `petunjuk`, `lewati`, `skor`, `stop`), `/funfact`, `/sapa` |
 | **Karakter** | `/baju`, `/tema`, `/aura`, `/animasi`, `/gerakan`, `/nari`, `/duduk` |
 | **Suara** | `/stt`, `/vagen`, `/lokal`, `/volume`, `/bisu` (`/mute`), `/vv` |

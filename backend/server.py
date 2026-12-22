@@ -181,7 +181,11 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote, urlparse
-import xml.etree.ElementTree as ET
+try:
+    from defusedxml import ElementTree as ET   # tolak DTD / entity pada XML dari berkas pengguna
+except ImportError:   # paket belum dipasang: tetap jalan, mengandalkan batas ukuran dan proteksi bawaan expat
+    import xml.etree.ElementTree as _stdlib_et
+    ET = _stdlib_et
 
 import contextvars
 import zipfile
@@ -1969,6 +1973,10 @@ def _rea_stage_folder(sp: Path) -> str:
     return str(dest)
 
 
+def _has_reparse(d: Path) -> bool:
+    return any(os.path.lexists(p) and _is_reparse(p) for p in (d.parent, d))
+
+
 async def rea_stage_task(task: str) -> str:
     """Tugas /rea dengan path di luar sandbox: salin filenya ke SANDBOX_WIN dan ganti path di tugas. Selain itu tidak diubah."""
     staging = SANDBOX_ON and REA_STAGE   # v94: dulu seluruh fungsi (termasuk triase) dilewati kalau sandbox mati
@@ -1981,11 +1989,11 @@ async def rea_stage_task(task: str) -> str:
     if staging:
         await asyncio.to_thread(_rea_cleanup)
     in_sandbox = any(_under(src, win) for _mnt, win in SANDBOX_MOUNTS)
-    if in_sandbox and Path(src).is_dir():
+    if in_sandbox and await asyncio.to_thread(Path(src).is_dir):
         in_sandbox = False   # folder di dalam sandbox pun dikemas jadi zip supaya agen menerima satu berkas
-    if in_sandbox and not Path(src).exists():
+    if in_sandbox and not await asyncio.to_thread(Path(src).exists):
         alt = Path(SANDBOX_WIN) / Path(src).name
-        hint = (" Ada file bernama sama di " + str(alt) + "; pakai path itu.") if alt.exists() and alt.is_file() else \
+        hint = (" Ada file bernama sama di " + str(alt) + "; pakai path itu.") if await asyncio.to_thread(alt.is_file) else \
                (" Catatan: salinan otomatis di " + REA_STAGE_SUBDIR + " bernama <hash>_<nama>; beri path file aslinya.")
         raise SandboxPathError("file tidak ditemukan: " + src[:200] + "." + hint)
     if in_sandbox or not staging:
@@ -1994,20 +2002,20 @@ async def rea_stage_task(task: str) -> str:
         dest = await asyncio.to_thread(_rea_stage_copy, src)
         _log("[INFO] /rea: salin %s -> %s" % (src, dest), flush=True)
         note = "\n(Catatan: file asli ada di luar sandbox; yang kamu analisis adalah SALINANNYA di path di atas. Sebut path salinan ini di laporan, bukan path aslinya.)"
-        if dest.lower().endswith(".zip") and Path(src).is_dir():
+        if dest.lower().endswith(".zip") and await asyncio.to_thread(Path(src).is_dir):
             note += "\n(Sumbernya adalah FOLDER yang dikemas jadi zip. Ekstrak ke subfolder kerja di dalam sandbox, lalu analisis isinya; mulai dari berkas terpenting.)"
     # v91: fakta terukur dihitung Python (hash, format, import, string); disisipkan ke tugas dan disimpan untuk kartu hasil
     if _rt is not None:
         # v93: satu kali hitung menghasilkan laporan penuh (untuk kartu / berkas) dan versi muat-anggaran (untuk tugas agen);
         # skor dan PERHATIAN tidak lagi terpotong oleh tri[:5500]. Folder: ringkasan peringkat per berkas ditambahkan di depan.
         carve_dir = (Path(dest).parent / "carved" / Path(dest).stem[:40]) if (REA_CARVE and staging) else None
-        if carve_dir is not None and any(os.path.lexists(p_) and _is_reparse(p_) for p_ in (carve_dir.parent, carve_dir)):
+        if carve_dir is not None and await asyncio.to_thread(_has_reparse, carve_dir):
             carve_dir = None   # v102
-        if Path(dest).is_file():
+        if await asyncio.to_thread(Path(dest).is_file):
             tri, tri_note = await asyncio.to_thread(_rt.triage_bundle, dest, 5500, carve_dir)
         else:
             tri, tri_note = "", ""
-        if Path(src).is_dir() and hasattr(_rt, "triage_dir_text"):
+        if await asyncio.to_thread(Path(src).is_dir) and hasattr(_rt, "triage_dir_text"):
             dsum = await asyncio.to_thread(_rt.triage_dir_text, src, 3500)
             tri = dsum + "\n\n" + tri
             tri_note = dsum + "\n\n" + tri_note[:2200]
@@ -3354,6 +3362,10 @@ async def verify_funfact(client: httpx.AsyncClient, fact: str, timeout: float) -
     return ok, why
 
 
+# fakta yang ditolak pemeriksa (di memori saja) supaya tidak dibuat ulang
+FUNFACT_REJECTED: list[str] = []
+
+
 def clean_funfact_seen(raw) -> list[str]:
     if not isinstance(raw, list):
         return []
@@ -3368,7 +3380,7 @@ async def handle_funfact(ws: WebSocket, client: httpx.AsyncClient, topic: str, s
         topic = re.sub(r"\s+", " ", topic or "").strip()[:60]
         prompt = FUNFACT_PROMPT.format(
             topic=(f" tentang topik: {topic}" if topic and topic.lower() not in ("umum", "bebas", "acak") else " (topik bebas)"),
-            seen=" / ".join(seen) or "(belum ada)",
+            seen=" / ".join(seen + FUNFACT_REJECTED) or "(belum ada)",
         )
         messages = [{"role": "system", "content": "Kamu penulis fun fact yang teliti dan jujur. Kamu tidak pernah mengarang fakta dan selalu memakai istilah baku bahasa Indonesia."},
                     {"role": "user", "content": prompt}]
@@ -3410,6 +3422,8 @@ async def handle_funfact(ws: WebSocket, client: httpx.AsyncClient, topic: str, s
                     if verdict is False:
                         bad = "ditolak pemeriksa: " + (why[:120] or "tanpa alasan")
                 if bad:
+                    FUNFACT_REJECTED.append(idn[:120])
+                    del FUNFACT_REJECTED[:-10]
                     _log(f"[funfact] ditolak ({bad}): {idn[:150]!r}")
                 else:
                     result = {"type": "funfact", "ok": True, "id": idn, "jp": jp}
@@ -5685,6 +5699,50 @@ def _find_files(terms: list, exts: set, roots: list, limit: int, by_name: bool =
     return {"files": hits[:limit], "total": len(hits), "scanned": min(scanned, FIND_MAX_SCAN), "truncated": truncated}
 
 
+CONTENT_EXTS = {"txt", "md", "csv", "docx", "pdf"}
+CONTENT_MAX_BYTES = 10 * 1024 * 1024
+CONTENT_MAX_SEC = 25.0
+
+
+def _doc_text(path: str, ext: str) -> str:
+    """by: KangJiho - teks dari satu berkas untuk /cariisi. Hanya dibaca lokal."""
+    blob = _read_regular(Path(path), CONTENT_MAX_BYTES)
+    if ext == "pdf":
+        from pypdf import PdfReader  # type: ignore
+        return " ".join((pg.extract_text() or "") for pg in PdfReader(io.BytesIO(blob)).pages[:100])
+    if ext == "docx":
+        with zipfile.ZipFile(io.BytesIO(blob)) as z:
+            info = z.getinfo("word/document.xml")
+            if info.file_size > CONTENT_MAX_BYTES:
+                return ""
+            xml = z.read(info).decode("utf-8", "replace")
+        return re.sub(r"<[^>]+>", "", xml.replace("</w:p>", " "))
+    return blob.decode("utf-8", "replace")
+
+
+def _find_content(terms: list, exts: set, roots: list, limit: int) -> dict:
+    """Berkas terbaru dulu; semua kata harus ada di isi. Berhenti di batas jumlah atau waktu."""
+    base = _find_files([], (exts & CONTENT_EXTS) or CONTENT_EXTS, roots, 2000)
+    words = [t.casefold() for t in terms]
+    t0, hits, read, failed, truncated = time.monotonic(), [], 0, 0, base["truncated"]
+    for f in base["files"]:
+        if len(hits) >= limit or time.monotonic() - t0 > CONTENT_MAX_SEC:
+            truncated = True
+            break
+        try:
+            text = " ".join(_doc_text(f["path"], f["ext"]).split())
+            read += 1
+        except Exception:   # noqa: BLE001 - berkas rusak, terkunci, atau terlalu besar dilewati dan dihitung
+            failed += 1
+            continue
+        low = text.casefold()
+        if all(w in low for w in words):
+            at = max(0, low.find(words[0]) - 50)
+            snip = text[at:at + 150]
+            hits.append({**f, "snippet": "" if _has_secret(snip) else snip})
+    return {"files": hits, "total": len(hits), "scanned": read, "failed": failed, "truncated": truncated}
+
+
 async def handle_find_files(ws: WebSocket, msg: dict) -> None:
     """Pesan {"type":"find_files","query":"kata kunci","exts":["pdf"],"folder":"path?","limit":20,"sort":"baru|nama"}. Balasan "find_files_result"."""
     def fail(message: str) -> dict:
@@ -5721,7 +5779,13 @@ async def handle_find_files(ws: WebSocket, msg: dict) -> None:
             await safe_send(ws, fail("Tidak ada folder pengguna yang bisa dicari. Sebut foldernya: /berkas nama di \"D:\\folder\", atau isi IRIS_FIND_ROOTS."))
             return
     t0 = time.time()
-    res = await asyncio.to_thread(_find_files, terms, exts, roots, limit, msg.get("sort") == "nama")
+    if msg.get("content"):
+        if not terms:
+            await safe_send(ws, fail("Sebut kata yang dicari di dalam isi dokumen."))
+            return
+        res = await asyncio.to_thread(_find_content, terms, exts, roots, limit)
+    else:
+        res = await asyncio.to_thread(_find_files, terms, exts, roots, limit, msg.get("sort") == "nama")
     _log(f"[{stamp()}] berkas: {len(res['files'])}/{res['total']} cocok, {res['scanned']} entri diperiksa, {time.time() - t0:.1f} dtk{' (terpotong)' if res['truncated'] else ''}", flush=True)
     await safe_send(ws, {"type": "find_files_result", "ok": True, "query": query, "exts": sorted(exts), "roots": [r.name or str(r) for r in roots][:8],
                          "scope": "folder" if len(roots) == 1 and isinstance(folder, str) and folder.strip() else "umum", **res})
@@ -5784,7 +5848,7 @@ async def handle_agent_task(ws: WebSocket, client: httpx.AsyncClient, history: l
                 tp = tm.group("path").strip().strip("\"'")
                 if tp.startswith("\\\\"):
                     raise SandboxPathError("path jaringan (UNC) tidak diterima")
-                if not Path(tp).is_file():
+                if not await asyncio.to_thread(Path(tp).is_file):
                     raise SandboxPathError("/rea %s butuh satu file yang ada: %s" % (tact, tp[:200]))
                 # v104: rea_api hanya boleh membaca di bawah REA_ROOTS (folder sandbox). File di luar sandbox disalin dulu (jalur yang sama dengan /rea
                 # biasa, jadi .env / kunci / riwayat Iris tetap ditolak); file yang sudah di dalam sandbox dipakai apa adanya.
@@ -5811,15 +5875,15 @@ async def handle_agent_task(ws: WebSocket, client: httpx.AsyncClient, history: l
                 if qp.startswith("\\\\"):
                     raise SandboxPathError("path jaringan (UNC) tidak diterima")
                 qpp = Path(qp)
-                if qpp.is_dir() and hasattr(_rt, "triage_dir_text"):
+                if await asyncio.to_thread(qpp.is_dir) and hasattr(_rt, "triage_dir_text"):
                     # v93: folder: triase tiap berkas (hanya-baca), peringkat skor, duplikat, IOC gabungan
                     raw_result = await asyncio.to_thread(_rt.triage_dir_text, qp)
                     rea_full = raw_result
                     result = raw_result[:max(1000, card_max - 400)]
-                elif qpp.is_file():
+                elif await asyncio.to_thread(qpp.is_file):
                     # v93: kartu memakai versi muat-anggaran (skor dan PERHATIAN tetap ada); berkas laporan memuat versi penuh
                     cdir = (Path(SANDBOX_WIN) / REA_STAGE_SUBDIR / "carved" / re.sub(r"[^A-Za-z0-9._-]", "_", qpp.stem)[:40]) if (REA_CARVE and SANDBOX_ON) else None
-                    if cdir is not None and any(os.path.lexists(p_) and _is_reparse(p_) for p_ in (cdir.parent, cdir)):
+                    if cdir is not None and await asyncio.to_thread(_has_reparse, cdir):
                         cdir = None   # v102
                     rea_full, raw_result = await asyncio.to_thread(_rt.triage_bundle, qp, max(1000, card_max - 400), cdir)
                     result = raw_result
@@ -5844,9 +5908,9 @@ async def handle_agent_task(ws: WebSocket, client: httpx.AsyncClient, history: l
             if is_rea:
                 # v91: laporan penuh disimpan ke berkas supaya tidak terpotong oleh batas kartu
                 try:
-                    REA_REPORT_DIR.mkdir(parents=True, exist_ok=True)
+                    await asyncio.to_thread(REA_REPORT_DIR.mkdir, parents=True, exist_ok=True)
                     rp = REA_REPORT_DIR / ("rea-%s.md" % datetime.now().strftime("%Y%m%d-%H%M%S"))
-                    rp.write_text("# Laporan /rea\n\n```\n" + task[:600] + "\n```\n\n" + (rea_full or result) + "\n", encoding="utf-8")
+                    await asyncio.to_thread(rp.write_text, "# Laporan /rea\n\n```\n" + task[:600] + "\n```\n\n" + (rea_full or result) + "\n", encoding="utf-8")
                     foot = "\n\n[Laporan lengkap: %s]" % rp
                     card_text = result[:max(0, card_max - len(foot))] + (("\n[...dipotong...]" if len(result) > card_max - len(foot) else "") + foot)
                 except OSError as e:
@@ -6306,7 +6370,35 @@ class WsSession:
             days = 7
         await safe_send(self.ws, {"type": "usage_result", "text": usage_report(max(1, min(days, USAGE_DAYS)))})
 
+async def on_memory(session, msg: dict) -> None:
+    """by: KangJiho - panel /ingatan: op list | edit | delete. 'old' wajib cocok supaya nomor yang sudah bergeser tidak menimpa butir lain."""
+    await safe_send(session.ws, {"type": "memory", **memory_panel(msg.get("op"), msg.get("i"), msg.get("old"), msg.get("text"))})
+
+
+def memory_panel(op, i, old, text) -> dict:
+    items, note = mem_load(), ""
+    if op in ("edit", "delete"):
+        if not (type(i) is int and 0 <= i < len(items) and items[i] == old):
+            note = "Daftar sudah berubah, coba lagi."
+        elif op == "delete":
+            items.pop(i)
+            note = "Dihapus." if mem_save(items) else "Gagal menyimpan."
+        else:
+            new = " ".join(_INVIS_RE.sub("", text if isinstance(text, str) else "").split())[:MEMORY_MAX_LEN]
+            if not new:
+                note = "Isi tidak boleh kosong."
+            elif _has_secret(new):
+                note = "Mirip rahasia (sandi, token, nomor penting), tidak disimpan."
+            elif new.lower() in (x.lower() for n, x in enumerate(items) if n != i):
+                note = "Sudah ada butir yang sama."
+            else:
+                items[i] = new
+                note = "Disimpan." if mem_save(items) else "Gagal menyimpan."
+    return {"items": mem_load(), "note": note}
+
+
 WS_HANDLERS = {
+    "memory": on_memory,
     "user": WsSession.on_user,
     "stt": WsSession.on_stt,
     "translate_image": WsSession.on_translate_image,

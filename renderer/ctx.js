@@ -77,7 +77,7 @@ function load() {
     if (typeof o.lat === 'number' && typeof o.lon === 'number' && Math.abs(o.lat) <= 90 && Math.abs(o.lon) <= 180) { d.lat = o.lat; d.lon = o.lon; }
     if (o.wx && typeof o.wx === 'object' && typeof o.wx.at === 'number' && o.wx.data && typeof o.wx.data === 'object' && Array.isArray(o.wx.data.days)) d.wx = o.wx;
     const arr = (x, n) => (Array.isArray(x) ? x : []).filter((e) => e && typeof e === 'object').slice(0, n);
-    d.todos = arr(o.todos, 60).filter((x) => typeof x.t === 'string').map((x) => ({ id: cl(x.id, 16) || uid(), t: cl(x.t, 140), done: !!x.done, due: typeof x.due === 'number' ? x.due : 0, rep: x.rep === 'd' || x.rep === 'w' ? x.rep : '', p: x.p ? 1 : 0, s: Array.isArray(x.s) ? x.s.filter((y) => y && typeof y.t === 'string').slice(0, 8).map((y) => ({ id: cl(y.id, 16) || uid(), t: cl(y.t, 80), d: !!y.d })) : [], n: cl(x.n, 200), g: Array.isArray(x.g) ? x.g.map((w) => cl(w, 16).toLowerCase()).filter(Boolean).slice(0, 3) : [], at: typeof x.at === 'number' ? x.at : Date.now() }));
+    d.todos = arr(o.todos, 60).filter((x) => typeof x.t === 'string').map((x) => ({ id: cl(x.id, 16) || uid(), t: cl(x.t, 140), done: !!x.done, doneAt: typeof x.doneAt === 'number' ? x.doneAt : 0, due: typeof x.due === 'number' ? x.due : 0, rep: x.rep === 'd' || x.rep === 'w' ? x.rep : '', p: x.p ? 1 : 0, s: Array.isArray(x.s) ? x.s.filter((y) => y && typeof y.t === 'string').slice(0, 8).map((y) => ({ id: cl(y.id, 16) || uid(), t: cl(y.t, 80), d: !!y.d })) : [], n: cl(x.n, 200), g: Array.isArray(x.g) ? x.g.map((w) => cl(w, 16).toLowerCase()).filter(Boolean).slice(0, 3) : [], at: typeof x.at === 'number' ? x.at : Date.now() }));
     d.events = arr(o.events, 120).filter((x) => typeof x.at === 'number' && typeof x.title === 'string').map((x) => ({ id: cl(x.id, 16) || uid(), at: x.at, title: cl(x.title, 80), rep: x.rep === 'd' || x.rep === 'w' ? x.rep : undefined }));
     d.ics = arr(o.ics, 400).filter((x) => typeof x.at === 'number' && typeof x.title === 'string').map((x) => ({ at: x.at, end: typeof x.end === 'number' ? x.end : 0, title: cl(x.title, 80), allDay: !!x.allDay }));
     d.icsName = cl(o.icsName, 60);
@@ -1494,6 +1494,22 @@ function placePop() {
       }
     }
   } catch { /* abaikan: pakai posisi lama */ }
+  // kartu detail tidak boleh menutupi deretan chip: coba kiri rel, lalu kanan badan (dipersempit bila perlu, minimal 150 px)
+  try {
+    const ch = A.gid('char'), w0 = width || pw;
+    if (ch && rr.width > 4 && left < rr.right && left + w0 > rr.left) {
+      const r = ch.getBoundingClientRect(), G = 8, webx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--webx')) || 0;
+      const minL = 6 + webx + VE.L, maxR = W - 6, rightX = Math.max(r.right - BODY_M, rr.right) + G;
+      const roomL = rr.left - G - minL, dekat = rr.right + G;
+      if (roomL >= w0) left = rr.left - G - w0;
+      else if (maxR - rightX >= w0) left = rightX;
+      else {
+        // jendela sempit: lebih baik menutupi sebagian karakter daripada menutupi chip
+        const roomR = maxR - dekat, w = Math.floor(Math.min(w0, Math.max(roomL, roomR)));
+        if (w >= 150) { left = roomR >= roomL ? dekat : rr.left - G - w; if (w < pw) width = w; }
+      }
+    }
+  } catch { /* pakai posisi di atas */ }
   if (width) pop.style.width = width + 'px';
   const usedW = width || pw, ph = pop.offsetHeight || 0;
   let top = c ? c.getBoundingClientRect().top - 6 : rr.top, lim = H - 8;
@@ -1524,11 +1540,12 @@ function openPop(w) {
   if (!VIEWS[w]) return;
   try { A.closePops(); } catch { /* abaikan */ }
   if (popW === w && pop.classList.contains('open')) { closePop(); return; }
-  popW = w; pop.classList.add('open'); renderPop(true); if (w === 'sys') refreshSys(); if (w === 'music') { musKey('warm'); lyEnsure(); if (!lyTimer) lyTimer = setInterval(lyTick, 250); } else if (lyTimer) { clearInterval(lyTimer); lyTimer = null; }   // panggang pekerja tombol media supaya tombol pertama juga instan
+  popW = w; cardRoom(true); pop.classList.add('open'); renderPop(true); if (w === 'sys') refreshSys(); if (w === 'music') { musKey('warm'); lyEnsure(); if (!lyTimer) lyTimer = setInterval(lyTick, 250); } else if (lyTimer) { clearInterval(lyTimer); lyTimer = null; }   // panggang pekerja tombol media supaya tombol pertama juga instan
   try { api().setIgnoreMouse(false); } catch { /* abaikan */ }
   armClose(); try { A.hudSoon(); } catch { /* abaikan */ }
 }
-function closePop() { tEdit = null; pop.classList.remove('open'); popW = null; clearTimeout(popTimer); if (lyTimer) { clearInterval(lyTimer); lyTimer = null; } }
+function cardRoom(on) { try { window.companion.cardRoom(on); } catch { /* preload lama */ } }
+function closePop() { cardRoom(false); tEdit = null; pop.classList.remove('open'); popW = null; clearTimeout(popTimer); if (lyTimer) { clearInterval(lyTimer); lyTimer = null; } }
 function armClose() { clearTimeout(popTimer); popTimer = setTimeout(closePop, 90000); }
 function syncDraft() {   // ambil tanggal / jam yang tampil di kolom (jaga-jaga event change belum terkirim)
   const D = draftOf(), a = pop.querySelector('#cxDd'), b = pop.querySelector('#cxDt'), c = pop.querySelector('#cxNn');
@@ -1541,7 +1558,7 @@ async function popAct(act, el) {
   try {
     if (act === 'close') return closePop();
     if (act === 'hide') { tEdit = null; S.w[el.dataset.w] = false; touch(); save(); applyProbe(); closePop(); tick(true); return; }
-    if (act === 'tg') { const t = S.todos.find((x) => x.id === id); if (t) { if (t.rep && !t.done) { const d = advanceTodo(t); note('Berikutnya ' + dueLabel(d) + ': ' + t.t, 'happy'); } else t.done = !t.done; touch(); save(); } }
+    if (act === 'tg') { const t = S.todos.find((x) => x.id === id); if (t) { if (t.rep && !t.done) { const d = advanceTodo(t); note('Berikutnya ' + dueLabel(d) + ': ' + t.t, 'happy'); } else { t.done = !t.done; t.doneAt = t.done ? Date.now() : 0; } touch(); save(); } }
     else if (act === 'rm') { tOpen.delete(id); delTodos((x) => x.id === id); if (tEdit && tEdit.id === id) tEdit = null; }
     else if (act === 'tpr') { const t = S.todos.find((x) => x.id === id); if (t) { t.p = t.p ? 0 : 1; touch(); save(); } }
     else if (act === 'tundo') undoDel();
@@ -1915,7 +1932,7 @@ function cmd(name, arg) {
       if (/^(selesai|done|centang|beres|buka|undo)$/.test(w1)) {   // v168: beberapa nomor sekaligus (1 3 5); selesai = tandai, buka = batalkan tanda (bukan bolak-balik)
         const val = !/^(buka|undo)$/.test(w1), L = sortTodos(), T = rest.map((x) => L[parseInt(x, 10) - 1]).filter(Boolean);
         if (!T.length) { note('Nomor tugas tidak ada. Lihat /todo daftar.', 'confused'); return true; }
-        for (const t of T) { if (val && t.rep && !t.done) advanceTodo(t); else t.done = val; } touch(); save(); tick(true);
+        for (const t of T) { if (val && t.rep && !t.done) advanceTodo(t); else { if (val && !t.done) t.doneAt = Date.now(); t.done = val; if (!val) t.doneAt = 0; } } touch(); save(); tick(true);
         note((val ? 'Selesai: ' : 'Dibuka lagi: ') + T.map((t) => t.t + (val && t.rep ? ' (berikutnya ' + dueLabel(t.due) + ')' : '')).join(', ').slice(0, 140), 'happy'); return true;
       }
       if (/^(edit|ubah|ganti)$/.test(w1)) {   // /todo edit <no> <teks baru> [!14:30]
@@ -2204,6 +2221,7 @@ export function init(a) {
   const root = document.getElementById('root') || document.body;
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   rail = document.createElement('div'); rail.id = 'cxRail'; rail.className = 'interactive'; root.appendChild(rail);
+  window.addEventListener('resize', () => { visRefresh(); railPlace(); });
   try { new ResizeObserver(() => railBg()).observe(rail); } catch { /* abaikan */ }   // v197: kelas cxtight / cxnarrow mengubah ukuran kartu, hitung ulang irisan gambar
   pop = document.createElement('div'); pop.id = 'cxPop'; pop.className = 'interactive'; root.appendChild(pop);
   rail.addEventListener('click', (e) => { const c = e.target.closest('.cxChip'); if (c) { if (pingW === c.dataset.w) pingW = ''; openPop(c.dataset.w); } });
@@ -2261,7 +2279,7 @@ export function init(a) {
   try {   // v168: /todo dan /tugas disatukan di sini. Daftar lama app.js v160 (localStorage 'iris.todo') dipindah sekali, lalu kuncinya diganti nama (tidak dihapus).
     const old = JSON.parse(localStorage.getItem('iris.todo') || 'null');
     if (Array.isArray(old) && old.length) {
-      for (const x of old) { if (S.todos.length >= 60) break; if (x && typeof x.t === 'string' && x.t.trim()) S.todos.push({ id: uid(), t: cl(x.t, 140), done: !!x.done, due: 0, at: typeof x.at === 'number' ? x.at : Date.now() }); }
+      for (const x of old) { if (S.todos.length >= 60) break; if (x && typeof x.t === 'string' && x.t.trim()) S.todos.push({ id: uid(), t: cl(x.t, 140), done: !!x.done, doneAt: typeof x.doneAt === 'number' ? x.doneAt : 0, due: 0, at: typeof x.at === 'number' ? x.at : Date.now() }); }
       touch(); save(); localStorage.setItem('iris.todo.v160', JSON.stringify(old)); localStorage.removeItem('iris.todo');
     }
   } catch { /* abaikan: daftar lama tetap di tempatnya */ }
@@ -2296,7 +2314,7 @@ export function init(a) {
   try { hudTele(); } catch (e) { console.warn('hudTele:', e); }   // v139: telemetri header chat
   try { hudRing(); } catch (e) { console.warn('hudRing:', e); }   // v140: cincin RAM di dock
   // v157: musicNow() = lagu yang SEDANG diputar ({t, a}) atau null; hanya dibaca app.js (/nari musik), tidak dikirim ke mana pun. null juga bila pembaca lagu mati.
-  window.irisCtx = { cmd, nl, prefix, summary, open: openPop, state: S, micHook, timerInRail, connChanged: () => { try { tick(false); } catch { /* abaikan */ } }, timerChanged: () => { tick(true); railPlace(); timerLive(); }, musicNow: () => ((S.media && S.w.music && mediaPlaying() && media) ? { t: media.t, a: media.a } : null) };
+  window.irisCtx = { cmd, nl, prefix, summary, open: openPop, state: S, events: allEvents, toggleTodo: (id) => { const t = S.todos.find((x) => x.id === id); if (!t) return; if (t.rep && !t.done) advanceTodo(t); else { t.done = !t.done; t.doneAt = t.done ? Date.now() : 0; } touch(); save(); tick(true); }, micHook, timerInRail, connChanged: () => { try { tick(false); } catch { /* abaikan */ } }, timerChanged: () => { tick(true); railPlace(); timerLive(); }, musicNow: () => ((S.media && S.w.music && mediaPlaying() && media) ? { t: media.t, a: media.a } : null) };
 }
 /* v139: telemetri di header kotak chat (gaya panel Iris Launcher): CPU + RAM bersegmen dan jam. Hanya dibaca saat kotak chat TERBUKA dan jendela terlihat
    (poll 3 dtk lewat sysStats yang sudah ada; jam 1 dtk); ditutup = semua pewaktu berhenti. Hanya angka persen CPU / RAM, tidak membaca isi layar atau jendela.

@@ -87,6 +87,7 @@ contextBridge.exposeInMainWorld('companion', {
   onDragVel: (cb) => listen('drag-vel', cb),
   // v23: diseret keras ke pojok layar: {corner: 'tl'|'tr'|'bl'|'br', power: 0..1}
   onHit: (cb) => listen('corner-hit', cb),
+  onDownload: (cb) => listen('download-new', cb),
   // v43: denyut render tiap sekitar 5 detik; main.js memuat ulang halaman kalau denyut berhenti (render macet)
   pulse: () => ipcRenderer.send('render-pulse'),
   // /chrome: mini-browser multi-akun. Satu pintu: main.js yang mengurai perintah ('chrome 2', 'akun tambah ...') dan mengembalikan {ok, msg}
@@ -115,6 +116,7 @@ contextBridge.exposeInMainWorld('companion', {
   onCtxProbe: (cb) => listen('ctx-probe', cb),   // juga menerima {pos:{p,d,u}}: posisi lagu, panjang, umur data (ms)
   // lirik: ctxLyrics({t, a, d, b, s, k, f}) -> {ok, found, synced, instrumental, lines:[{t(ms, -1 bila tanpa waktu), s}], src, meta:{n, a, d}, alt:{i, n}} atau {ok:false, error}; s = pencarian manual, k = nomor versi lain, f = paksa cari ulang
   // v249: romaji / terjemah Indonesia untuk lirik: ctxLyricsTr({mode:'romaji'|'indo', lines:[teks]}) -> {ok, lines:[teks, sejajar dengan masukan]} atau {ok:false, error}
+  cardRoom: (on) => ipcRenderer.send('card-room', !!on),
   ctxLyricsTr: (q) => ipcRenderer.invoke('ctx-lyrics-tr', { mode: q && q.mode === 'indo' ? 'indo' : 'romaji', lines: (q && Array.isArray(q.lines) ? q.lines : []).slice(0, 200).map((x) => String(x == null ? '' : x).slice(0, 200)) }),
   ctxLyrics: (q) => ipcRenderer.invoke('ctx-lyrics', q && typeof q === 'object' ? { t: String(q.t || '').slice(0, 160), a: String(q.a || '').slice(0, 160), d: Number(q.d) || 0, b: q.b ? 1 : 0, s: String(q.s || '').slice(0, 120), k: Number(q.k) || 0, f: q.f ? 1 : 0 } : {}),
   // kalender .ics: ctxPickIcs() = dialog pilih file; ctxIcs() = baca ulang file yang sama; ctxIcs(true) = lepas
