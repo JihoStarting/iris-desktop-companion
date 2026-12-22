@@ -149,6 +149,7 @@ let headTilt = 0;
 
 function setEmotion(name) {
   fxEmotion(baseEmo(name));
+  S2D.emo = EMO_MAP[name] ? name : 'neutral';
   const m = EMO_MAP[name] || EMO_MAP.neutral;
   for (const k of EMO_KEYS) emoTarget[k] = m[k] || 0;
   headTilt = EMO_TILT[name] || 0;
@@ -574,6 +575,7 @@ function buildColliders() {
 }
 window.showColliders = (on = true) => { colMat.visible = !!on; };
 function pickPart(cx, cy) {
+  if (S2D.mesh && S2D.mesh.visible && (L2D.state === 2 || S2D.files)) return pickPart2d(cx, cy);
   if (!colliders.length) return null;
   const r = renderer.domElement.getBoundingClientRect();
   if (!r.width || !r.height) return null;
@@ -684,7 +686,8 @@ function animate(now) {
   }
   const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.elapsedTime;
-  if (!vrm) return;
+  swap2d(now);
+  if (!vrm) { try { frame2d(dt, t); } catch (e) { console.warn('frame 2D:', e); } return; }
   try { frame(dt, t); }
   catch (e) {
     if (!animate.err) { animate.err = 1; console.error('animate error', e); showError('Animasi error: ' + e.message); }
@@ -694,7 +697,7 @@ function animate(now) {
 
 let talk = 0;   // 0..1, naik saat Iris sedang bicara
 // ---- Pengaturan (disimpan di localStorage) + keadaan interaksi; dipakai frame() dan blok 'v6' di bawah ----
-const SET = { tlLang: 'auto', vol: 100, op: 100, follow: true, idle: true, fx: true, sleep: true, sleepMin: 5, sleepMax: 20, arms: false, voiceTimer: true, breakOn: false, breakMin: 60, mood: true, top: true, hourly: false, greetOn: false, shadow: true, sit: false, dragChar: true, dragGrip: true, watchOn: false, watchMin: 5, watchMax: 60, funOn: true, localCmd: true, funMin: 5, funMax: 60, peekHide: 3, fullBody: true, funGen: true, funTopic: '', theme: 'bsod', outfitSeason: false, outfitSituasi: false, seasonFx: true, connPill: false, sysReact: true, persona: 'santai', jadwalOn: true, thoughts: true, clipOffer: false, clipHist: false, menuStyle: 'panel' };
+const SET = { tlLang: 'auto', vol: 100, op: 100, follow: true, idle: true, fx: true, sleep: true, sleepMin: 5, sleepMax: 20, arms: false, voiceTimer: true, breakOn: false, breakMin: 60, mood: true, top: true, hourly: false, greetOn: false, shadow: true, sit: false, dragChar: true, dragGrip: true, watchOn: false, watchMin: 5, watchMax: 60, funOn: true, localCmd: true, funMin: 5, funMax: 60, peekHide: 3, fullBody: true, view2d: false, funGen: true, funTopic: '', theme: 'bsod', outfitSeason: false, outfitSituasi: false, seasonFx: true, connPill: false, sysReact: true, persona: 'santai', jadwalOn: true, thoughts: true, clipOffer: false, clipHist: false, menuStyle: 'panel' };
 const SET_DEFAULT = Object.assign({}, SET);
 let clipSelf = '';   // v80: teks yang baru disalin oleh Iris sendiri (tombol salin), tidak ditawarkan lagi
 let peekTalkUntil = 0;   // v35: sampai kapan ucapan otomatis (fun fact, istirahat, jam) boleh keluar dari tepi layar tanpa memunculkan Iris
@@ -1081,6 +1084,7 @@ function frame(dt, t) {
   updateGaze(dt);
   vrm.update(dt);
   if (typeof auraTick === 'function') auraTick(dt, t);   // v104
+  s2dTick(t);   // v259
   renderer.render(scene, camera);
   sampleHit();     // harus langsung setelah render, sebelum buffer ditampilkan
 }
@@ -1358,21 +1362,23 @@ window.playClip = (n) => { if (!findClip(n)) { console.warn('tidak ada klip:', n
 window.clips = () => Object.keys(clipLib);
 
 /* ---------- v25: ganti baju ----------
-   Satu file VRM per baju di assets/. Tambah baju baru = tambah satu baris di OUTFITS (id dipakai untuk /baju dan disimpan di localStorage).
+   Satu file VRM per baju di assets/models/. Tambah baju baru = tambah satu baris di OUTFITS (id dipakai untuk /baju dan disimpan di localStorage).
    Model baru dimuat dulu di latar sementara model lama masih tampil; baru setelah siap keduanya ditukar (tanpa layar kosong). */
 const OUTFITS = [
-  { id: 'maid',   name: 'Maid (bawaan)',   url: '/assets/iris.vrm',        jp: 'メイド服' },
-  { id: 'prom',   name: 'Gaun pesta prom', url: '/assets/Iris_prom.vrm',   jp: 'プロムのドレス' },
-  { id: 'school', name: 'Seragam sekolah', url: '/assets/Iris_school.vrm', jp: '制服' },
+  { id: 'maid',   name: 'Maid (bawaan)',   url: '/assets/models/iris.vrm',        jp: 'メイド服' },
+  { id: 'prom',   name: 'Gaun pesta prom', url: '/assets/models/Iris_prom.vrm',   jp: 'プロムのドレス' },
+  { id: 'school', name: 'Seragam sekolah', url: '/assets/models/Iris_school.vrm', jp: '制服' },
   // v46: baju musiman. 'season' = id tema musim yang dipakai kalau "Baju ikut musim" menyala (lihat THEMES)
-  { id: 'spring', name: 'Baju musim semi',   url: '/assets/Iris_spring.vrm', jp: '春の服',   season: 'semi' },
-  { id: 'summer', name: 'Baju musim panas',  url: '/assets/Iris_summer.vrm', jp: '夏の服',   season: 'panas' },
-  { id: 'fall',   name: 'Baju musim gugur',  url: '/assets/Iris_fall.vrm',   jp: '秋の服',   season: 'gugur' },
-  { id: 'winter', name: 'Baju musim dingin', url: '/assets/Iris_winter.vrm', jp: '冬の服',   season: 'dingin' },
+  { id: 'spring', name: 'Baju musim semi',   url: '/assets/models/Iris_spring.vrm', jp: '春の服',   season: 'semi' },
+  { id: 'summer', name: 'Baju musim panas',  url: '/assets/models/Iris_summer.vrm', jp: '夏の服',   season: 'panas' },
+  { id: 'fall',   name: 'Baju musim gugur',  url: '/assets/models/Iris_fall.vrm',   jp: '秋の服',   season: 'gugur' },
+  { id: 'winter', name: 'Baju musim dingin', url: '/assets/models/Iris_winter.vrm', jp: '冬の服',   season: 'dingin' },
 ];
 const loader = new GLTFLoader();
 loader.register((parser) => new VRMLoaderPlugin(parser));
 let outfitId = '', outfitBusy = false;
+let savedOutfit = '';   // v262: model impor baru diketahui setelah daftar dibaca
+try { savedOutfit = localStorage.getItem('iris.outfit') || ''; } catch { /* abaikan */ }
 try { outfitId = localStorage.getItem('iris.outfit') || ''; } catch { /* abaikan */ }
 if (!OUTFITS.some((o) => o.id === outfitId)) outfitId = OUTFITS[0].id;
 /* v46e: Baju ikut situasi. Baju dasar (pilihan pengguna atau musim) disimpan di userOutfitId dan 'iris.outfitBase', terpisah dari baju situasi,
@@ -1462,6 +1468,265 @@ async function loadOutfit(id, first) {
     }
     return false;
   } finally { outfitBusy = false; }
+}
+/* ---------- v259: mode 2D ----------
+   Sprite digambar sebagai bidang di scene yang sama, jadi klik tembus (baca alpha kanvas), seret, intip, dan tema tetap berlaku.
+   Sumber gambar: (1) assets/2d/<emosi>.png|webp, opsional <emosi>_talk dan <emosi>_blink (neutral wajib);
+   (2) tanpa neutral.png: foto otomatis dari model VRM yang sedang dipakai (bawaan, emosi, mulut, kedip). Live2D tidak termasuk. */
+const S2D = { files: null, probing: false, gen: 0, cache: new Map(), mesh: null, key: '', calmAt: 0, blinkAt: 3, emo: 'neutral' };
+const S2D_KEEP = 3;   // jumlah emosi yang teksturnya disimpan (hemat memori GPU)
+function s2dClear() {
+  S2D.gen++;
+  for (const set of S2D.cache.values()) for (const tx of Object.values(set)) if (tx && tx.dispose) tx.dispose();
+  S2D.cache.clear();
+  if (S2D.mesh) { S2D.mesh.visible = false; S2D.mesh.material.map = null; }
+}
+async function s2dLoad(name) {
+  for (const ext of ['png', 'webp']) {
+    try { const tx = await new THREE.TextureLoader().loadAsync('/assets/2d/' + name + '.' + ext); tx.colorSpace = THREE.SRGBColorSpace; return tx; }
+    catch { /* coba ekstensi berikutnya */ }
+  }
+  return null;
+}
+async function s2dProbe() {
+  if (S2D.probing) return;
+  S2D.probing = true;
+  const tx = await s2dLoad('neutral');
+  S2D.files = !!tx;
+  if (tx) S2D.cache.set('neutral', { base: tx });
+  S2D.probing = false;
+}
+function s2dStore(emo, set) {
+  S2D.cache.set(emo, set);
+  while (S2D.cache.size > S2D_KEEP) {
+    const k = [...S2D.cache.keys()].find((x) => x !== emo && x !== 'neutral');
+    if (!k) break;
+    for (const tx of Object.values(S2D.cache.get(k))) if (tx) tx.dispose();
+    S2D.cache.delete(k);
+  }
+}
+async function s2dFileSet(emo) {
+  const g = S2D.gen;
+  S2D.cache.set(emo, {});   // penanda: sedang dimuat
+  let stem = emo, base = await s2dLoad(emo);
+  if (!base && baseEmo(emo) !== emo) { stem = baseEmo(emo); base = await s2dLoad(stem); }
+  if (!base) stem = 'neutral';
+  const set = { base: base || await s2dLoad('neutral'), talk: await s2dLoad(stem + '_talk'), blink: await s2dLoad(stem + '_blink') };
+  if (g === S2D.gen) s2dStore(emo, set);
+}
+// foto VRM: tiga varian diambil sekaligus supaya posenya sama persis (tidak melompat saat mulut bergerak)
+function s2dShoot(emo) {
+  const em = vrm.expressionManager, face = EMO_MAP[emo] || EMO_MAP.neutral;
+  const rz = peekPivot.rotation.z, pos = peekPivot.position.clone();
+  const hidden = scene.children.filter((o) => o.visible && !o.isLight && o !== peekPivot);
+  const shot = (mouthV, blinkV) => {
+    if (em) {
+      for (const k of EMO_KEYS) em.setValue(k, face[k] || 0);
+      em.setValue('aa', mouthV); em.setValue('blink', blinkV);
+      for (const k of ['ih', 'ou', 'ee', 'oh']) em.setValue(k, 0);
+      em.update();
+    }
+    renderer.render(scene, camera);
+    const cv = document.createElement('canvas');
+    cv.width = renderer.domElement.width; cv.height = renderer.domElement.height;
+    cv.getContext('2d').drawImage(renderer.domElement, 0, 0);
+    const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
+    return tx;
+  };
+  hidden.forEach((o) => { o.visible = false; });
+  if (S2D.mesh) S2D.mesh.visible = false;
+  vrm.scene.visible = true;
+  peekPivot.rotation.z = 0; peekPivot.position.set(0, 0, 0);
+  try { return { base: shot(0, 0), talk: shot(0.6, 0), blink: shot(0, 1) }; }
+  finally { hidden.forEach((o) => { o.visible = true; }); peekPivot.rotation.z = rz; peekPivot.position.copy(pos); }
+}
+/* ---------- v261: Live2D (Cubism 3/4) untuk mode 2D ----------
+   Model: assets/live2d/<folder>/*.model3.json. Core resmi (assets/vendor/live2dcubismcore.min.js) disediakan pengguna.
+   Live2D digambar ke kanvas tersendiri lalu dipakai sebagai tekstur bidang 2D, jadi klik tembus, seret, dan intip tetap berlaku.
+   Tanpa model atau Core, mode 2D jatuh ke sprite / foto. Opsional: iris-emosi.json di folder model, mis. {"happy":"f01"}. */
+const L2D = { state: 0, gen: 0, app: null, model: null, tex: null, emoMap: {}, emo: '', gest: null, last: 0, name: '' };   // state: 0 belum, 1 memuat, 2 siap, 3 tidak ada / gagal
+let l2dScripts = null, l2dPick = '';
+try { l2dPick = localStorage.getItem('iris.live2d') || ''; } catch { /* abaikan */ }
+const l2dScript = (file) => new Promise((ok, no) => {
+  const el = document.createElement('script');
+  el.src = '/assets/vendor/' + file; el.onload = ok; el.onerror = () => { el.remove(); no(new Error('assets/vendor/' + file + ' tidak ada')); };
+  document.head.appendChild(el);
+});
+function l2dLibs() {
+  if (!l2dScripts) l2dScripts = (async () => { for (const f of ['live2dcubismcore.min.js', 'pixi.min.js', 'unsafe-eval.min.js', 'cubism4.min.js']) await l2dScript(f); })()
+    .catch((e) => { l2dScripts = null; throw e; });
+  return l2dScripts;
+}
+const l2dUrl = (rel) => '/assets/live2d/' + rel.split('/').map(encodeURIComponent).join('/');
+async function l2dList() { try { return (await window.companion.listLive2d()) || []; } catch { return []; } }
+function l2dFree() {
+  L2D.gen++;
+  if (L2D.tex) L2D.tex.dispose();
+  if (L2D.app) { try { L2D.app.destroy(false, { children: true, texture: true, baseTexture: true }); } catch (e) { console.warn('live2d destroy:', e.message || e); } }
+  L2D.app = L2D.model = L2D.tex = null; L2D.state = 0; L2D.emo = ''; L2D.gest = null;
+}
+async function l2dLoad() {
+  const g = ++L2D.gen; L2D.state = 1;
+  try {
+    const all = l2dPick === '-' ? [] : await l2dList();   // '-' = pengguna memilih sprite
+    if (g !== L2D.gen) return;
+    if (!all.length) { L2D.state = 3; return; }
+    const rel = all.find((x) => x === l2dPick) || all[0];
+    await l2dLibs();
+    if (g !== L2D.gen) return;
+    const P = window.PIXI;
+    const app = new P.Application({ view: document.createElement('canvas'), width: 768, height: 1008, backgroundAlpha: 0, antialias: true, autoStart: false });
+    L2D.app = app;
+    const model = await P.live2d.Live2DModel.from(l2dUrl(rel), { autoUpdate: false, autoInteract: false });
+    if (g !== L2D.gen) return;
+    let emoMap = {};
+    try { const r = await fetch(l2dUrl(rel.replace(/[^/]*$/, 'iris-emosi.json'))); if (r.ok) emoMap = await r.json(); } catch { /* opsional */ }
+    if (g !== L2D.gen) return;
+    app.stage.addChild(model);
+    const im = model.internalModel;
+    im.on('beforeModelUpdate', () => {   // lip-sync dan tidur ditimpa setelah gerakan, tepat sebelum digambar
+      const core = im.coreModel;
+      if (playing) for (const id of (im.motionManager.lipSyncIds && im.motionManager.lipSyncIds.length ? im.motionManager.lipSyncIds : ['ParamMouthOpenY'])) core.setParameterValueById(id, Math.min(1, mouth * 1.6));
+      if (asleep) { core.setParameterValueById('ParamEyeLOpen', 0); core.setParameterValueById('ParamEyeROpen', 0); }
+    });
+    L2D.model = model; L2D.emoMap = emoMap; L2D.name = rel;
+    L2D.tex = new THREE.CanvasTexture(app.view); L2D.tex.colorSpace = THREE.SRGBColorSpace; L2D.tex.generateMipmaps = false; L2D.tex.minFilter = THREE.LinearFilter;
+    L2D.state = 2;
+  } catch (e) {
+    if (g !== L2D.gen) return;
+    l2dFree(); L2D.state = 3;
+    console.warn('Live2D gagal:', e);
+    try { openChat(); addStamp(logAdd('err', 'Live2D tidak dimuat: ' + String((e && e.message) || e).slice(0, 160) + '. Sementara memakai 2D biasa.')); } catch { /* abaikan */ }
+  }
+}
+function l2dEmotion(emo) {
+  const im = L2D.model.internalModel, ex = im.motionManager.expressionManager;
+  if (!ex) return;
+  const names = (ex.definitions || []).map((d) => String(d.Name || d.name || ''));
+  const find = (k) => names.find((n) => n.toLowerCase().includes(k));
+  const hit = L2D.emoMap[emo] || L2D.emoMap[baseEmo(emo)] || find(emo) || find(baseEmo(emo));
+  if (hit) L2D.model.expression(hit); else ex.resetExpression();
+}
+function l2dFrame(t) {
+  const { app, model } = L2D;
+  const ratio = renderer.domElement.width / renderer.domElement.height, H = Math.min(1280, renderer.domElement.height), W = Math.round(H * ratio);
+  if (app.view.width !== W || app.view.height !== H) { app.renderer.resize(W, H); L2D.tex.dispose(); }
+  if (L2D.emo !== S2D.emo) { L2D.emo = S2D.emo; l2dEmotion(L2D.emo); }
+  if (gest && gest !== L2D.gest) {   // reaksi Iris (klik, sapaan, dll.) ikut memutar satu gerakan non-idle model
+    const groups = Object.keys(model.internalModel.motionManager.definitions || {}).filter((k) => !/idle/i.test(k));
+    if (groups.length) model.motion(groups[Math.floor(Math.random() * groups.length)]);
+  }
+  L2D.gest = gest;
+  const full = SET.fullBody !== false, im = model.internalModel;
+  const k = Math.min(W / im.width, H / im.height) * (full ? 1 : 1.8);
+  model.scale.set(k);
+  model.position.set((W - im.width * k) / 2, full ? H - im.height * k : 0);
+  const r = charBox.getBoundingClientRect();
+  const follow = SET.follow && !asleep && performance.now() - cursor.t < 4000 && Number.isFinite(cursor.x) && r.width;
+  model.focus(follow ? (cursor.x - r.left) / r.width * W : W / 2, follow ? (cursor.y - r.top) / r.height * H : H * 0.3);
+  model.update(Math.min(100, Math.max(0, (t - L2D.last) * 1000))); L2D.last = t;
+  app.renderer.render(app.stage);
+  L2D.tex.needsUpdate = true;
+  return L2D.tex;
+}
+/* v263: mode 2D berdiri sendiri. Begitu Live2D / sprite siap, model VRM dilepas dari memori; dimuat lagi saat kembali ke 3D atau perlu difoto. */
+let vrmReleased = false;
+const s2dOwn = () => SET.view2d === true && (L2D.state === 2 || (L2D.state === 3 && S2D.files === true));
+function swap2d() {
+  if (outfitBusy) return;
+  if (vrm && s2dOwn()) { const old = vrm; vrm = null; resetModelState(); disposeModel(old); vrmReleased = true; }
+  else if (!vrm && vrmReleased && (SET.view2d !== true || (L2D.state === 3 && S2D.files === false))) { vrmReleased = false; loadOutfit(outfitId, false); }
+}
+function frame2d(dt, t) {
+  if (SET.view2d !== true) return;
+  talk += ((playing ? 1 : 0) - talk) * Math.min(1, dt * 3);
+  if (playing) mouth += (mouthTarget() - mouth) * Math.min(1, dt * 18); else mouth = 0;
+  if (gest) { gest.t += dt; if (gest.t >= gest.dur) gest = null; }
+  gestOut = null;
+  dragW += ((dragging ? 1 : 0) - dragW) * Math.min(1, dt * 6);
+  dragVXt *= Math.exp(-dt * 6); dragVX += (dragVXt - dragVX) * Math.min(1, dt * 10);
+  const leanT = peeking ? (peekEdge === 'right' ? 1 : -1) * PEEK_LEAN : 0;
+  peekLean += (leanT - peekLean) * Math.min(1, dt * 5);
+  peekW = PEEK_LEAN ? Math.min(1, Math.abs(peekLean) / PEEK_LEAN) : 0;
+  const wpp = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.z / (charBox.clientHeight || 420);
+  const phi = dragW > 0.01 ? -dragVX * 0.16 * dragW : 0;
+  peekPivot.rotation.z = peekLean + phi;
+  peekPivot.position.x = (peekEdge === 'right' ? 1 : -1) * PEEK_SHIFT * wpp * peekW + headRestY * Math.sin(phi);
+  peekPivot.position.y = headRestY * (1 - Math.cos(phi));
+  s2dTick(t);
+  if (typeof auraTick === 'function') auraTick(dt, t);
+  renderer.render(scene, camera);
+  sampleHit();
+}
+// area sentuh 2D diukur dari piksel yang benar-benar digambar: bagian atas = kepala, sisanya badan
+function pickPart2d(cx, cy) {
+  const hidden = scene.children.filter((o) => o.visible && !o.isLight && o !== peekPivot);
+  hidden.forEach((o) => { o.visible = false; });
+  try {
+    renderer.render(scene, camera);
+    const gl = renderer.getContext(), W = renderer.domElement.width, H = renderer.domElement.height, px = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    let x0 = W, x1 = -1, top = H, bottom = -1;
+    for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 3) {
+      if (px[((H - 1 - y) * W + x) * 4 + 3] < ALPHA_HIT) continue;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < top) top = y; if (y > bottom) bottom = y;
+    }
+    const r = renderer.domElement.getBoundingClientRect();
+    if (x1 < 0 || !r.height) return null;
+    const x = (cx - r.left) * W / r.width, y = (cy - r.top) * H / r.height;
+    if (x < x0 || x > x1 || y < top || y > bottom) return null;
+    return y - top < Math.min((x1 - x0) * 0.5, (bottom - top) * 0.45) ? 'head' : 'body';
+  } finally { hidden.forEach((o) => { o.visible = true; }); renderer.render(scene, camera); }
+}
+// dipanggil dari frame() tepat sebelum render
+function s2dTick(t) {
+  const on = SET.view2d === true;
+  if (!on) { if (vrm) vrm.scene.visible = true; if (S2D.mesh) S2D.mesh.visible = false; return; }
+  if (L2D.state === 0) l2dLoad();
+  if (L2D.state === 1) return;
+  if (L2D.state === 2) {
+    try { s2dShow(l2dFrame(t), t, false); return; }
+    catch (e) { console.warn('Live2D frame:', e); l2dFree(); L2D.state = 3; }
+  }
+  if (S2D.files === null) { s2dProbe(); return; }
+  const key = [outfitId, vrm ? vrm.scene.uuid : '-', renderer.domElement.width, renderer.domElement.height, camera.position.y.toFixed(3), camera.position.z.toFixed(3)].join('|');
+  if (!S2D.files && key !== S2D.key) { s2dClear(); S2D.key = key; S2D.calmAt = t + 1.5; }   // beri waktu pose idle terpasang
+  const emo = S2D.emo;
+  let set = S2D.cache.get(emo);
+  if (!set) {
+    if (S2D.files) s2dFileSet(emo);
+    else if (vrm && t >= S2D.calmAt && !gest && !clipAct && !sitting && !peeking && !dragging) {
+      try { set = s2dShoot(emo); s2dStore(emo, set); } catch (e) { console.warn('foto 2D gagal:', e.message || e); SET.view2d = false; return; }
+    }
+  }
+  if (!set || !set.base) set = S2D.cache.get('neutral') || [...S2D.cache.values()].find((s) => s.base);
+  if (!set || !set.base) { if (vrm) vrm.scene.visible = true; if (S2D.mesh) S2D.mesh.visible = false; return; }   // belum siap: 3D dulu
+  if (t > S2D.blinkAt + 0.14) S2D.blinkAt = t + 2.5 + Math.random() * 4;
+  let tx = set.base;
+  if (playing && mouth > 0.12 && set.talk && Math.floor(t * 9) % 2 === 0) tx = set.talk;
+  else if ((asleep || t >= S2D.blinkAt) && set.blink) tx = set.blink;
+  s2dShow(tx, t, S2D.files);
+}
+function s2dShow(tx, t, breathe) {
+  if (!S2D.mesh) {
+    S2D.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, depthWrite: false }));
+    peekPivot.add(S2D.mesh);
+  }
+  const m = S2D.mesh;
+  if (m.material.map !== tx) { m.material.map = tx; m.material.needsUpdate = true; }
+  const dist = camera.position.z, h = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * dist;
+  const img = tx.image, aspect = img && img.height ? img.width / img.height : camera.aspect;
+  m.scale.set(h * aspect, h * (1 + (breathe ? Math.sin(t * 1.8) * 0.004 : 0)), 1);   // napas halus untuk gambar statis
+  m.quaternion.copy(camera.quaternion);
+  m.position.set(0, 0, -dist).applyQuaternion(camera.quaternion).add(camera.position);
+  m.visible = true;
+  if (vrm) vrm.scene.visible = false;
+}
+function apply2d() { const el = gid('sView'); if (el) el.value = SET.view2d ? '2d' : '3d'; }
+function setView2d(on) {
+  SET.view2d = !!on; saveSet(); apply2d();
+  l2dFree();
+  s2dClear(); S2D.files = null; S2D.key = '';   // baca ulang assets/2d setiap kali diganti
 }
 // cocokkan masukan pengguna: nomor, id, atau potongan nama
 function findOutfit(q) {
@@ -3933,6 +4198,75 @@ gid('outfitChips').addEventListener('click', (e) => {
 refreshOutfitPop();
 function applyBody() { try { document.getElementById('root').classList.toggle('half', SET.fullBody === false); } catch { /* abaikan */ } const el = gid('sBody'); if (el) el.value = SET.fullBody !== false ? 'full' : 'half'; if (vrm) { fitCamera(true); setPeekDrop(); } }
 gid('sBody').addEventListener('change', () => { SET.fullBody = gid('sBody').value === 'full'; saveSet(); applyBody(); });
+gid('sView').addEventListener('change', () => setView2d(gid('sView').value === '2d'));
+/* ---------- v262: impor model ---------- */
+const BUILTIN_VRM = new Set(OUTFITS.map((o) => o.url.split('/').pop().toLowerCase()));
+async function addImportedVrm() {
+  let files = [];
+  try { files = (await window.companion.listVrm()) || []; } catch { return; }
+  for (const f of files) {
+    const url = '/assets/models/' + f;
+    if (BUILTIN_VRM.has(f.toLowerCase()) || OUTFITS.some((o) => o.url === url)) continue;
+    OUTFITS.push({ id: 'impor-' + f.slice(0, -4).toLowerCase(), name: f.slice(0, -4), url, jp: '新しい姿' });
+  }
+  gid('outfitChips').textContent = ''; refreshOutfitPop();
+}
+addImportedVrm().then(() => {   // pakai lagi model impor yang terakhir dipilih
+  if (!savedOutfit.startsWith('impor-')) return;
+  let tries = 0;
+  const id = setInterval(() => { if (++tries > 60) clearInterval(id); else if (vrm && !outfitBusy) { clearInterval(id); changeOutfit(findOutfit(savedOutfit), true); } }, 500);
+});
+async function importModel(kind) {
+  if (!window.companion || !window.companion.importModel) return;
+  const r = await window.companion.importModel(kind).catch((e) => ({ ok: false, error: String(e.message || e) }));
+  if (r.cancelled) return;
+  openChat();
+  if (!r.ok) { addStamp(logAdd('err', 'Impor gagal: ' + r.error)); return; }
+  if (kind === 'vrm') {
+    await addImportedVrm();
+    setView2d(false);
+    const ok = await changeOutfit(OUTFITS.find((o) => o.url === '/assets/models/' + r.file));
+    logAdd('task', ok === false ? 'File disalin ke assets/models/' + r.file + ', tapi belum bisa dimuat.' : 'Model 3D diimpor: ' + r.file);
+    return;
+  }
+  l2dPick = kind === 'live2d' ? r.file : '-';
+  try { localStorage.setItem('iris.live2d', l2dPick); } catch { /* abaikan */ }
+  setView2d(true); refreshL2dSelect();
+  logAdd('task', kind === 'live2d' ? 'Model Live2D diimpor: ' + r.file : 'Gambar 2D diimpor: ' + r.files.join(', ') + (r.skipped.length ? ' | dilewati: ' + r.skipped.join(', ') : ''));
+}
+// v264: pilih model Live2D dan hapus model impor dari Pengaturan
+async function refreshL2dSelect() {
+  const sel = gid('sL2d'), all = await l2dList();
+  sel.textContent = '';
+  for (const [v, label] of [...all.map((x) => [x, x.split('/')[0]]), ['-', 'Tidak dipakai (gambar 2D)']]) { const o = document.createElement('option'); o.value = v; o.textContent = label; sel.appendChild(o); }
+  sel.value = l2dPick === '-' ? '-' : all.includes(l2dPick) ? l2dPick : all[0] || '-';
+}
+function pickL2d(v) { l2dPick = v; try { localStorage.setItem('iris.live2d', v); } catch { /* abaikan */ } }
+gid('sL2d').addEventListener('change', () => { pickL2d(gid('sL2d').value); setView2d(true); });
+gid('sL2d').addEventListener('pointerdown', () => { if (!gid('sL2d').options.length) refreshL2dSelect(); });
+refreshL2dSelect();
+async function deleteCurrent() {
+  if (!window.companion || !window.companion.deleteModel) return;
+  let kind = 'vrm', name = currentOutfit().url.split('/').pop();
+  if (SET.view2d) { kind = L2D.state === 2 ? 'live2d' : 'sprite'; name = kind === 'live2d' ? L2D.name : ''; }
+  const r = await window.companion.deleteModel(kind, name).catch((e) => ({ ok: false, error: String(e.message || e) }));
+  if (r.cancelled) return;
+  openChat();
+  if (!r.ok) { addStamp(logAdd('err', 'Tidak dihapus: ' + r.error)); return; }
+  if (kind === 'vrm') {
+    const i = OUTFITS.findIndex((o) => o.url.endsWith('/' + name));
+    await changeOutfit(OUTFITS[0]);
+    if (i > 0) OUTFITS.splice(i, 1);
+    gid('outfitChips').textContent = ''; refreshOutfitPop();
+  } else {
+    if (kind === 'live2d') pickL2d('');
+    setView2d(true); refreshL2dSelect();
+  }
+  logAdd('task', 'Dipindah ke Recycle Bin: ' + r.label);
+}
+gid('sHapus').addEventListener('click', () => { closePops(); deleteCurrent(); });
+for (const b of document.querySelectorAll('[data-impor]')) b.addEventListener('click', () => { closePops(); importModel(b.dataset.impor); });
+apply2d();
 /* v78: pilihan bahasa sumber Terjemah layar: tiga pil di bawah item "Terjemah layar" di menu (disimpan di Pengaturan lokal 'iris.set'). /terjemah en|ja|auto memakai pilihan itu hanya untuk satu kali jalan. */
 function refreshTlPills() { try { for (const b of menuEl.querySelectorAll('.tlp')) b.classList.toggle('on', b.dataset.tl === (SET.tlLang === 'ja' || SET.tlLang === 'en' ? SET.tlLang : 'auto')); } catch { /* abaikan */ } }
 function setTlLang(v) { SET.tlLang = (v === 'ja' || v === 'en') ? v : 'auto'; saveSet(); refreshTlPills(); }
@@ -5595,6 +5929,7 @@ function voiceRoute(raw) {
   const d = digitize(n);
   let m;
   // 1) perintah slash lewat suara
+  if ((m = d.match(/^(?:(?:ganti|ubah|pakai|pindah) )?(?:ke )?(?:(?:mode|tampilan) )?([23]) ?d$/))) return { slash: '/' + m[1] + 'd' };
   if ((m = d.match(/^(?:pasang |pasangkan |set |setel |atur |aturkan |mulai |buat |buatkan |bikin |bikinkan |nyalakan )?timer (?:selama |untuk )?(.+)$/))) {
     const r = parseDur(m[1]);
     if (r && r.min > 0 && r.min <= 600) { const nm = r.rest.replace(/^lagi\b ?/, ''); return { slash: '/timer ' + r.min + (nm ? ' ' + nm : '') }; }
@@ -6947,6 +7282,8 @@ const HELP = [
   '/fokus            mode fokus (diam dan transparan)',
   '/atas [mati|nyala]  Iris selalu di atas jendela lain (nyala/mati)',
   '/bayangan [mati|nyala]  bayangan karakter di latar',
+  '/2d | /3d         ganti karakter ke 2D (Live2D bila ada) atau model 3D',
+  '/live2d [nomor|nama]  daftar atau pilih model Live2D',
   '/badan [penuh|setengah]  tampilan tubuh penuh (kaki terlihat) atau setengah badan',
   '/kualitas [auto|tinggi|normal|hemat]  kualitas gambar; pilih hemat kalau laptop lag',
   '/baju [nomor|nama]  daftar baju atau ganti baju Iris',
@@ -7328,6 +7665,22 @@ function slashCmd(text) {
       changeOutfit(o); return true;
     }
     case 'status': askConn(); return true;
+    case 'live2d': {   // v261: daftar / pilih model Live2D
+      openChat();
+      l2dList().then((all) => {
+        if (!all.length) { logAdd('task', 'Belum ada model Live2D. Taruh di assets/live2d/<folder>/ (harus ada .model3.json), lalu ketik /2d.'); return; }
+        const pick = /^\d+$/.test(arg) ? all[Number(arg) - 1] : arg && all.find((x) => x.toLowerCase().includes(arg.toLowerCase()));
+        if (!pick) { logAdd('task', 'Model Live2D (/live2d <nomor atau nama>):\n' + all.map((x, i) => (i + 1) + '. ' + x).join('\n')); return; }
+        l2dPick = pick; try { localStorage.setItem('iris.live2d', pick); } catch { /* abaikan */ }
+        setView2d(true); logAdd('task', 'Memuat Live2D: ' + pick);
+      });
+      return true;
+    }
+    case '2d': case '3d': {   // v259
+      setView2d(cmd === '2d'); openChat();
+      logAdd('task', cmd === '2d' ? 'Mode 2D nyala. Gambar sendiri: assets/2d/neutral.png (+ happy.png, neutral_talk.png, neutral_blink.png). Kalau tidak ada, dipakai foto dari model 3D.' : 'Mode 3D nyala.');
+      return true;
+    }
     case 'tema': case 'theme': {
       const q = arg.trim();
       if (!q) {

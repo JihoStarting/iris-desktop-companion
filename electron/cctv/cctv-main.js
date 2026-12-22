@@ -782,8 +782,8 @@ module.exports = function setupCctv({ ipcMain, fromOverlay, spawn }) {
 
   // ---------- jendela ----------
   const fromCctv = (e) => !!(win && !win.isDestroyed() && e && e.sender === win.webContents);
-  function iconPath() {   // ikon jendela: assets/cctv-icon.ico, lalu folder yang sama dengan berkas ini
-    for (const f of [path.join(ROOT, 'assets', 'cctv-icon.ico'), path.join(ROOT, 'cctv-icon.ico')]) { try { if (fs.statSync(f).isFile()) return f; } catch { /* coba berikutnya */ } }
+  function iconPath() {   // ikon jendela: assets/icons/cctv-icon.ico, lalu folder yang sama dengan berkas ini
+    for (const f of [path.join(ROOT, 'assets', 'icons', 'cctv-icon.ico'), path.join(ROOT, 'cctv-icon.ico')]) { try { if (fs.statSync(f).isFile()) return f; } catch { /* coba berikutnya */ } }
     return undefined;
   }
   function ensureWindow() {

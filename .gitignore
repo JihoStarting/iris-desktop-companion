@@ -28,7 +28,10 @@ dist/
 out/
 
 # Aset dan screenshot (cek lisensi dulu sebelum dilepas dari daftar ini)
-assets/
+assets/*
+# pustaka Live2D (MIT) ikut repo; Cubism Core tidak (lisensi Live2D)
+!assets/vendor/
+assets/vendor/live2dcubismcore*
 screens/
 
 # OS / editor

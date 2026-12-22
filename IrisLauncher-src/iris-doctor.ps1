@@ -215,8 +215,8 @@ foreach ($f in $core) {
 if ($missingCore.Count -eq 0) { Say 'OK' ('Berkas inti lengkap (' + ($core -join ', ') + ')') }
 else { Say 'GAGAL' ('Berkas inti hilang: ' + ($missingCore -join ', ')) 'Periksa apakah folder yang dijalankan sudah benar.' }
 
-if (-not (Test-Path -LiteralPath (Join-Path $Proyek 'assets\iris.vrm'))) {
-  Say 'WARN' 'assets\iris.vrm tidak ada' 'Model avatar bawaan tidak ditemukan; overlay mungkin tidak menampilkan karakter.'
+if (-not (Test-Path -LiteralPath (Join-Path $Proyek 'assets\models\iris.vrm'))) {
+  Say 'WARN' 'assets\models\iris.vrm tidak ada' 'Model avatar bawaan tidak ditemukan; overlay mungkin tidak menampilkan karakter.'
 }
 
 $qual = Split-Path -Path $Proyek -Qualifier -ErrorAction SilentlyContinue

@@ -70,7 +70,7 @@ const WIN_W = BASE_W + RIGHT_PAD;
 const WIN_H = 620; // lebih tinggi dari sebelumnya (560) untuk ruang avatar
 const CHAT_EXTRA = 220; // v32: tinggi tambahan maksimum saat kotak chat dipanjangkan (dibatasi ruang di atas jendela)
 const CHAT_GROW = 160; // tinggi tambahan saat panel chat dibuka (panel 150 + jarak 10); samakan dengan #log di index.html
-const TRAY_ICON = path.join(ROOT, 'assets', 'tray.png');
+const TRAY_ICON = path.join(ROOT, 'assets', 'icons', 'tray.png');
 
 // Protokol app:// supaya halaman bisa fetch model .vrm dan memuat modul ES
 // (fetch ke file:// diblokir Chromium). Harus didaftarkan sebelum app ready.
@@ -448,20 +448,20 @@ const WEB_WALL = { bsod: ['bsod_web.jpg', 'bsod_wallpaper.jpg'], bsodgelap: ['bs
 const webWallCache = new Map();
 function webWallpaper(name) {
   const L = WEB_WALL[name]; if (!L) return '';
-  const f = L.find((x) => { try { return fs.existsSync(path.join(ROOT, 'assets', x)); } catch { return false; } }); if (!f) return '';
+  const f = L.find((x) => { try { return fs.existsSync(path.join(ROOT, 'assets', 'wallpapers', x)); } catch { return false; } }); if (!f) return '';
   if (webWallCache.has(f)) return webWallCache.get(f);
   let url = '';
   try {
-    let img = nativeImage.createFromPath(path.join(ROOT, 'assets', f));
+    let img = nativeImage.createFromPath(path.join(ROOT, 'assets', 'wallpapers', f));
     if (!img.isEmpty()) {
       // v201: tidak lagi diperkecil ke 1600 px + JPEG 80 (gambar jadi lembek saat panel tinggi / layar berskala). File asli dipakai apa adanya;
       // hanya gambar raksasa (> 3840 px atau > 6 MB) yang diperkecil, dengan kualitas JPEG 95.
-      const fp = path.join(ROOT, 'assets', f), sz = img.getSize(), bytes = fs.statSync(fp).size;
+      const fp = path.join(ROOT, 'assets', 'wallpapers', f), sz = img.getSize(), bytes = fs.statSync(fp).size;
       if (sz.width > 3840 || bytes > 6 * 1024 * 1024) { if (sz.width > 3840) img = img.resize({ width: 3840, quality: 'best' }); url = 'data:image/jpeg;base64,' + img.toJPEG(95).toString('base64'); }
       else url = 'data:image/jpeg;base64,' + fs.readFileSync(fp).toString('base64');
     }
   } catch { url = ''; }   // file tidak ada / rusak: latar tetap warna tema
-  console.log('Chrome: wallpaper tema ' + name + ' = assets/' + f + (url ? ' (' + Math.round(url.length * 0.75 / 1024) + ' KB)' : ' (GAGAL dibaca)'));   // v202b: kelihatan di log launcher file mana yang benar-benar dipakai
+  console.log('Chrome: wallpaper tema ' + name + ' = assets/wallpapers/' + f + (url ? ' (' + Math.round(url.length * 0.75 / 1024) + ' KB)' : ' (GAGAL dibaca)'));   // v202b: kelihatan di log launcher file mana yang benar-benar dipakai
   webWallCache.set(f, url); return url;
 }
 // v200 (by: KangJiho): latar halaman /chrome mengikuti SEMUA tema, meniru latar panel chat (#log) di index.html:
@@ -2784,7 +2784,7 @@ ipcMain.on('health-state', (e, h) => {
 
 function setupTray() {
   if (!fs.existsSync(TRAY_ICON)) {
-    console.warn('Ikon tray tidak ditemukan (' + TRAY_ICON + '), tray dilewati. Letakkan tray.png di folder assets.');
+    console.warn('Ikon tray tidak ditemukan (' + TRAY_ICON + '), tray dilewati. Letakkan tray.png di folder assets/icons.');
     return;
   }
   try {
@@ -3373,6 +3373,129 @@ ipcMain.handle('sys-stats', (e) => {
 ipcMain.handle('list-anims', (e) => {
   if (!fromOverlay(e)) return [];
   try { return fs.readdirSync(path.join(ROOT, 'assets', 'animations')).filter((f) => /^[\w .-]{1,80}\.vrma$/i.test(f)).slice(0, 300); } catch { return []; }
+});
+// v261: daftar model Live2D (path relatif .model3.json di assets/live2d/<folder>/)
+ipcMain.handle('list-live2d', (e) => {
+  if (!fromOverlay(e)) return [];
+  const base = path.join(ROOT, 'assets', 'live2d'), out = [];
+  const walk = (rel, depth) => {
+    for (const d of fs.readdirSync(path.join(base, rel), { withFileTypes: true })) {
+      if (d.name.startsWith('.') || d.name.includes(':')) continue;
+      const p = rel ? rel + '/' + d.name : d.name;
+      if (d.isDirectory()) { if (depth < 3) walk(p, depth + 1); } else if (/\.model3\.json$/i.test(d.name)) out.push(p);
+    }
+  };
+  try { walk('', 0); } catch { /* folder belum ada */ }
+  return out.slice(0, 50);
+});
+// v262: impor model dari Pengaturan. Path hanya datang dari dialog di sini, tidak dari renderer.
+const ASET = () => path.join(ROOT, 'assets');
+ipcMain.handle('list-vrm', (e) => {
+  if (!fromOverlay(e)) return [];
+  try { return fs.readdirSync(path.join(ASET(), 'models')).filter((f) => /^[\w.-]{1,80}\.vrm$/i.test(f)).slice(0, 100); } catch { return []; }
+});
+const namaAman = (s) => String(s).replace(/[^\w.-]+/g, '_').replace(/^\.+/, '').slice(0, 60) || 'model';
+const EMOSI_2D = /^(neutral|happy|sad|angry|surprised|relaxed|shy|tease|smug|excited|worried|sleepy|confused)(_talk|_blink)?\.(png|webp)$/i;
+ipcMain.handle('import-model', async (e, kind) => {
+  if (!fromOverlay(e)) return { ok: false, error: 'ditolak' };
+  const jenis = { vrm: ['Model 3D (VRM)', ['vrm']], live2d: ['Model Live2D (pilih file .model3.json)', ['json']], sprite: ['Gambar 2D (neutral, happy, neutral_talk, ...)', ['png', 'webp']] }[kind];
+  if (!jenis) return { ok: false, error: 'jenis tidak dikenal' };
+  try {
+    const r = await dialog.showOpenDialog(win && !win.isDestroyed() ? win : undefined, { title: 'Impor ' + jenis[0], defaultPath: app.getPath('downloads'), properties: kind === 'sprite' ? ['openFile', 'multiSelections'] : ['openFile'], filters: [{ name: jenis[0], extensions: jenis[1] }] });
+    if (r.canceled || !r.filePaths[0]) return { ok: false, cancelled: true };
+    const src = r.filePaths[0];
+    if (kind === 'vrm') {
+      if (!/\.vrm$/i.test(src) || fs.statSync(src).size > 300e6) return { ok: false, error: 'harus file .vrm (maks 300 MB)' };
+      const dir = path.join(ASET(), 'models'); fs.mkdirSync(dir, { recursive: true });
+      const stem = namaAman(path.basename(src).replace(/\.vrm$/i, ''));
+      let file = stem + '.vrm';
+      for (let n = 2; fs.existsSync(path.join(dir, file)); n++) file = stem + '_' + n + '.vrm';
+      fs.copyFileSync(src, path.join(dir, file));
+      return { ok: true, file };
+    }
+    if (kind === 'live2d') {
+      if (!/\.model3\.json$/i.test(src)) return { ok: false, error: 'pilih file yang berakhiran .model3.json' };
+      const from = path.dirname(src), refs = JSON.parse(fs.readFileSync(src, 'utf8')).FileReferences;
+      if (!refs || !refs.Moc) return { ok: false, error: 'isi .model3.json tidak dikenal' };
+      // hanya berkas yang dirujuk model yang disalin (bukan seluruh folder sumber)
+      const files = [path.basename(src), 'iris-emosi.json'];
+      const kumpul = (v) => { if (typeof v === 'string') { if (/\.(moc3|png|json|wav|mp3|ogg)$/i.test(v)) files.push(v); } else if (v && typeof v === 'object') Object.values(v).forEach(kumpul); };
+      kumpul(refs);
+      const stem = namaAman(path.basename(src).replace(/\.model3\.json$/i, ''));
+      let folder = stem;
+      for (let n = 2; fs.existsSync(path.join(ASET(), 'live2d', folder)); n++) folder = stem + '_' + n;
+      const to = path.join(ASET(), 'live2d', folder);
+      const salin = [];
+      for (const rel of files) {
+        const a = path.resolve(from, rel), b = path.resolve(to, rel);
+        if (!a.startsWith(path.resolve(from) + path.sep) || !b.startsWith(to + path.sep)) return { ok: false, error: 'model merujuk berkas di luar foldernya' };
+        if (!fs.existsSync(a)) { if (rel === 'iris-emosi.json' || /\.(wav|mp3|ogg)$/i.test(rel)) continue; return { ok: false, error: 'berkas model tidak lengkap: ' + rel }; }
+        salin.push([a, b]);
+      }
+      for (const [a, b] of salin) { fs.mkdirSync(path.dirname(b), { recursive: true }); fs.copyFileSync(a, b); }
+      lengkapiLive2d(from, to, path.basename(src));
+      return { ok: true, file: folder + '/' + path.basename(src) };
+    }
+    const dir = path.join(ASET(), '2d'); fs.mkdirSync(dir, { recursive: true });
+    const masuk = [], lewat = [];
+    for (const f of r.filePaths.slice(0, 60)) {
+      let name = path.basename(f).toLowerCase();
+      if (!EMOSI_2D.test(name) && r.filePaths.length === 1 && /\.(png|webp)$/.test(name)) name = 'neutral' + path.extname(name);
+      if (!EMOSI_2D.test(name) || fs.statSync(f).size > 20e6) { lewat.push(path.basename(f)); continue; }
+      // gambar lama dengan nama sama (png / webp) disimpan sebagai .bak, bukan dihapus
+      for (const x of ['.png', '.webp']) { const old = path.join(dir, name.replace(/\.\w+$/, x)); if (path.resolve(old) !== path.resolve(f) && fs.existsSync(old)) fs.renameSync(old, old + '.bak'); }
+      if (path.resolve(f) !== path.resolve(dir, name)) fs.copyFileSync(f, path.join(dir, name));
+      masuk.push(name);
+    }
+    return masuk.length ? { ok: true, files: masuk, skipped: lewat } : { ok: false, error: 'tidak ada nama yang dikenali (contoh: neutral.png, happy.png, neutral_talk.png)' };
+  } catch (err) { return { ok: false, error: String((err && err.message) || err).slice(0, 160) }; }
+});
+// v264: model VTube Studio sering tidak mencatat ekspresi / gerakan di .model3.json: cari di folder model, salin, lalu catat di salinannya.
+function lengkapiLive2d(from, to, main) {
+  const file = path.join(to, main), json = JSON.parse(fs.readFileSync(file, 'utf8')), refs = json.FileReferences;
+  const perluExp = !(refs.Expressions && refs.Expressions.length), perluGerak = !(refs.Motions && Object.keys(refs.Motions).length);
+  if (!perluExp && !perluGerak) return;
+  const temu = [];
+  let dilihat = 0;
+  const cari = (rel, depth) => {
+    for (const d of fs.readdirSync(path.join(from, rel), { withFileTypes: true })) {
+      if (++dilihat > 2000 || temu.length >= 200) return;
+      const p = rel ? rel + '/' + d.name : d.name;
+      if (d.isDirectory()) { if (depth < 2) cari(p, depth + 1); } else if (d.isFile() && /\.(exp3|motion3)\.json$/i.test(d.name)) temu.push(p);
+    }
+  };
+  cari('', 0);
+  for (const p of temu) {
+    const exp = /\.exp3\.json$/i.test(p);
+    if (exp ? !perluExp : !perluGerak) continue;
+    const tujuan = path.join(to, p);
+    fs.mkdirSync(path.dirname(tujuan), { recursive: true }); fs.copyFileSync(path.join(from, p), tujuan);
+    if (exp) (refs.Expressions || (refs.Expressions = [])).push({ Name: path.basename(p).replace(/\.exp3\.json$/i, ''), File: p });
+    else { const g = /idle/i.test(p) ? 'Idle' : 'Aksi'; refs.Motions = refs.Motions || {}; (refs.Motions[g] || (refs.Motions[g] = [])).push({ File: p }); }
+  }
+  fs.writeFileSync(file, JSON.stringify(json, null, 2));
+}
+// v264: hapus model impor. Selalu minta konfirmasi, dan berkasnya dipindah ke Recycle Bin.
+ipcMain.handle('delete-model', async (e, kind, name) => {
+  if (!fromOverlay(e)) return { ok: false, error: 'ditolak' };
+  try {
+    let targets = [], label = '';
+    if (kind === 'vrm' && /^[\w.-]{1,80}\.vrm$/i.test(name) && !/^(iris|iris_(prom|school|spring|summer|fall|winter))\.vrm$/i.test(name)) { targets = [path.join(ASET(), 'models', name)]; label = name; }
+    else if (kind === 'live2d') {
+      const parts = String(name).split('/');
+      if (parts.length < 2 || !parts[0] || parts[0].startsWith('.') || /[\\:]/.test(parts[0])) return { ok: false, error: 'model ini tidak berada di folder sendiri; hapus manual' };
+      targets = [path.join(ASET(), 'live2d', parts[0])]; label = 'folder assets/live2d/' + parts[0];
+    } else if (kind === 'sprite') {
+      const dir = path.join(ASET(), '2d');
+      targets = (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((f) => EMOSI_2D.test(f)).map((f) => path.join(dir, f)); label = targets.length + ' gambar di assets/2d';
+    }
+    targets = targets.filter((p) => fs.existsSync(p));
+    if (!targets.length) return { ok: false, error: 'tidak ada model impor yang bisa dihapus' };
+    const r = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, { type: 'warning', buttons: ['Batal', 'Hapus'], defaultId: 0, cancelId: 0, message: 'Hapus ' + label + '?', detail: 'Berkas dipindah ke Recycle Bin.' });
+    if (r.response !== 1) return { ok: false, cancelled: true };
+    for (const p of targets) await shell.trashItem(p);
+    return { ok: true, label };
+  } catch (err) { return { ok: false, error: String((err && err.message) || err).slice(0, 160) }; }
 });
 ipcMain.handle('voice-sleep-now', async (e) => {   // v121
   if (!fromOverlay(e)) return { ok: false, error: 'ditolak' };
