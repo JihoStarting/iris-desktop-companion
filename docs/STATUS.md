@@ -59,6 +59,7 @@ Legenda: **Lulus** = dicoba dan berfungsi di PC pengembang · **Sebagian** = ada
 | Tombol putar suara pada ucapan otomatis (v89) | Belum diuji | Uji: `/sapa sekarang`, `/funfact`, `/jam`, buka chat, lalu klik ikon speaker di kotaknya |
 | Mini-browser fase 4 (pil akun, hemat RAM, tab diparkir) | Belum diuji | Belum dites di Electron asli |
 | Jembatan baca-saja untuk Hermes | Belum diuji | Kode ada; belum ada skill Hermes yang memakainya |
+| Karakter 2D, Live2D, dan impor model (v259 sampai v264, 22 Desember 2026) | Belum diuji | Kode ada di `app.js`, `main.js`, dan `preload.js`; `node --check` lulus. Belum diuji di overlay, dan Live2D belum dengan model asli |
 | Tugas `/agen` ringan terasa lambat | Terbuka | Penyebab belum dipastikan |
 | Bubble dengan lampiran dekat tepi atas layar | Belum diuji | |
 | `/rea` v82 dan v83 (bedah satu file lewat Hermes, hasil kartu mentah) | Sebagian | Alur ujung ke ujung berjalan di overlay (10 November 2026): laporan keluar sekitar 4,5 menit untuk file 496 KB, penyebab lambat belum diketahui. Laporan agen memuat klaim yang saling bertentangan, jadi anggap petunjuk. Kartu mentah (v83) belum diuji di server asli |
@@ -140,7 +141,7 @@ Ide yang sudah disetujui atau dicatat, **belum ada kodenya**.
 
 - Terjemah langsung (subtitle) di area layar tertentu, reaksi ke suara sistem, pencarian file bahasa alami (butuh keputusan akses folder untuk agen), dan pengingat berbasis aplikasi aktif (bentrok dengan prinsip privasi)
 - Pencarian catatan (`/cari`, `/indeks`): ditunda
-- Alternatif TTS dan LLM selain VOICEVOX dan 9Router, wake word dan mode hands-free, serta dukungan Live2D, macOS, dan Linux
+- Alternatif TTS dan LLM selain VOICEVOX dan 9Router, wake word dan mode hands-free, serta dukungan macOS dan Linux
 
 ---
 

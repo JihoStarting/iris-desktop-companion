@@ -2,7 +2,7 @@
   <img src="docs/img/banner.svg" alt="IRIS, teman AI di desktop Windows" width="100%">
 </p>
 
-<h3 align="center">Asisten AI yang punya wujud: avatar 3D di desktop, suara hidup, dan tangan yang bisa bekerja di komputermu, dengan pagar berlapis.</h3>
+<h3 align="center">Asisten AI yang punya wujud: avatar 3D atau 2D di desktop, suara hidup, dan tangan yang bisa bekerja di komputermu, dengan pagar berlapis.</h3>
 
 <p align="center">
   <img alt="Versi" src="https://img.shields.io/badge/versi-v1.4.2-8B7CFF?style=for-the-badge&labelColor=0E1022">
@@ -15,7 +15,7 @@
   <img alt="Electron" src="https://img.shields.io/badge/Electron-overlay-8B7CFF?style=flat-square&logo=electron&logoColor=white&labelColor=0E1022">
   <img alt="Python" src="https://img.shields.io/badge/Python-FastAPI-3DD6C6?style=flat-square&logo=python&logoColor=white&labelColor=0E1022">
   <img alt="Rust" src="https://img.shields.io/badge/Rust-opsional%20(PyO3)-E0A458?style=flat-square&logo=rust&logoColor=white&labelColor=0E1022">
-  <img alt="Avatar" src="https://img.shields.io/badge/avatar-three.js%20%2B%20VRM-8B7CFF?style=flat-square&labelColor=0E1022">
+  <img alt="Avatar" src="https://img.shields.io/badge/avatar-VRM%203D%20%2B%20Live2D%202D-8B7CFF?style=flat-square&labelColor=0E1022">
   <img alt="Suara" src="https://img.shields.io/badge/suara-VOICEVOX-3DD6C6?style=flat-square&labelColor=0E1022">
 </p>
 
@@ -32,6 +32,7 @@
   <a href="#mulai-cepat"><b>Mulai cepat</b></a> &nbsp;·&nbsp;
   <a href="#fitur"><b>Fitur</b></a> &nbsp;·&nbsp;
   <a href="#cctv"><b>CCTV</b></a> &nbsp;·&nbsp;
+  <a href="#karakter-2d"><b>2D / Live2D</b></a> &nbsp;·&nbsp;
   <a href="#perintah"><b>Perintah</b></a> &nbsp;·&nbsp;
   <a href="#arsitektur"><b>Arsitektur</b></a> &nbsp;·&nbsp;
   <a href="#keamanan"><b>Keamanan</b></a> &nbsp;·&nbsp;
@@ -41,6 +42,8 @@
   <a href="#status"><b>Status</b></a> &nbsp;·&nbsp;
   <a href="#dokumentasi"><b>Dokumen</b></a>
 </p>
+
+<img src="docs/img/divider.svg" width="100%" alt="">
 
 <p align="center">
   <img src="docs/img/stats.svg" alt="Ringkasan angka proyek IRIS: klip gerak, akun mini-browser, jaringan di sandbox agen" width="100%">
@@ -60,6 +63,7 @@
 |---|---|
 | [Sekilas](#sekilas) · [Prinsip](#tentang) | Gambaran, jalur cepat, prinsip rancangan |
 | [Fitur](#fitur) · [Butuh apa](#fitur-apa-butuh-apa) | Kartu fitur dan matriks kebutuhan |
+| [Karakter 2D dan Live2D](#karakter-2d) | Mode 2D, lokasi model, impor |
 | [CCTV God Eye](#cctv) | Dinding, peta, rekam gerakan, pintasan |
 | [Cara kerja agen](#demo) | Alur `/agen` dan tombol Stop |
 | [Alat unggulan](#alat-unggulan) | Terjemah layar dan bedah file `/rea` langkah demi langkah |
@@ -77,8 +81,10 @@
 </details>
 
 > [!TIP]
-> **Terbaru (18 sampai 21 Desember 2026):**
+> **Terbaru (18 sampai 22 Desember 2026):**
 >
+> - **Karakter 2D dan Live2D (v259 sampai v264)** *(belum diuji di overlay)*: `/2d` dan `/3d`, model Live2D Cubism 3/4, serta impor dan hapus model dari Pengaturan. Lihat [Karakter 2D, Live2D, dan impor model](#karakter-2d).
+> - **`iris_rs` diperluas** dengan entropi, API-hash, spamsum, dekoder aset, dan Zstd; syarat Rust naik ke 1.87.
 > - **Lirik di kartu Lagu (v247 sampai v249b):** lirik berwaktu dari LRCLIB dengan sorotan baris, geseran per lagu, lirik di chip (opsional), pencarian manual dan versi lain, romaji / terjemah Indonesia (opt-in lewat 9Router lokal), serta penanganan video kompilasi YouTube. Perintah `/lagu` kini punya 40 lebih bentuk, lihat [Perintah `/lagu` lengkap](docs/PERINTAH.md#perintah-lagu-lengkap-v249).
 > - **Ketik biasa jadi perintah (v245, v246):** kalimat tanpa `/` dipetakan ke perintah yang sama; kalimat bebas dipahami model lewat `/niat`.
 > - **Pengerasan keamanan (v249c):** path UNC ditolak (cegah bocor hash NTLM; `IRIS_ALLOW_UNC=1` membukanya), pemeriksa kode izin otomatis menolak operasi berukuran raksasa, berkas `/transkrip` yang menyamar sebagai media ditolak, dan LibreOffice yang menggantung dimatikan beserta anak prosesnya.
@@ -97,10 +103,19 @@
 
 <table>
 <tr>
+<td align="center" width="25%"><a href="#mulai-cepat"><b>🚀 Mulai</b></a><br><sub>Lite sekitar 5 menit</sub></td>
+<td align="center" width="25%"><a href="#karakter-2d"><b>🎭 Karakter</b></a><br><sub>3D, 2D, Live2D</sub></td>
+<td align="center" width="25%"><a href="#cctv"><b>📡 God Eye</b></a><br><sub>CCTV, peta, rekam</sub></td>
+<td align="center" width="25%"><a href="#keamanan"><b>🛡️ Keamanan</b></a><br><sub>Lima lapis pengaman</sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
 <td width="33%" valign="top">
 
 **Wajah dan suara**<br>
-Overlay Electron dengan avatar VRM yang melayang di atas aplikasi lain. Suara VOICEVOX, nada mengikuti emosi, lip-sync.
+Overlay Electron dengan avatar 3D (VRM) atau 2D (Live2D / sprite) yang melayang di atas aplikasi lain. Suara VOICEVOX, nada mengikuti emosi, lip-sync.
 
 </td>
 <td width="33%" valign="top">
@@ -121,7 +136,7 @@ Hermes Agent di WSL2, terminalnya di sandbox Docker **tanpa jaringan**. Tindakan
 | | |
 |---|---|
 | **Modular** | Tiap fitur gagal sendiri-sendiri; hanya chat dan avatar yang wajib |
-| **Skala** | Sekitar 36.800 baris di 16 berkas inti, 15 dokumen, 86 saluran IPC `invoke` / `send` di dua jembatan (49 di overlay, 37 di CCTV)|
+| **Skala** | Sekitar 37.800 baris di 16 berkas inti, 15 dokumen, 91 saluran IPC `invoke` / `send` di dua jembatan (54 di overlay, 37 di CCTV)|
 | **Pemantauan** | Pemakaian LLM per hari dan per fitur (`/statistik llm`), RAM (`/sistem`), kesehatan layanan (`/health`) |
 | **Status** | Tiap area berlabel Lulus, Sebagian, atau Belum diuji di [Status](#status) |
 
@@ -155,6 +170,8 @@ Hermes Agent di WSL2, terminalnya di sandbox Docker **tanpa jaringan**. Tindakan
 - Fitur yang belum dicoba di PC diberi label eksperimental, tidak dianggap matang.
 - Yang dicatat hanya angka (pemakaian LLM, RAM, kesehatan layanan), tidak pernah isi percakapan.
 
+<img src="docs/img/divider.svg" width="100%" alt="">
+
 <a id="fitur"></a>
 
 ## Fitur
@@ -167,7 +184,7 @@ Hermes Agent di WSL2, terminalnya di sandbox Docker **tanpa jaringan**. Tindakan
 
 | Kelompok | Fitur | Isinya |
 |---|---|---|
-| **Teman** | Karakter | Ekspresi, mood antarhari, ganti baju, tema musiman, Iris Aura, sekitar 20 klip gerak |
+| **Teman** | Karakter | 3D (VRM) atau 2D (Live2D / sprite), impor model, ekspresi, mood antarhari, ganti baju, tema musiman, Iris Aura, sekitar 20 klip gerak |
 | | Suara | VOICEVOX dengan nada mengikuti emosi, lip-sync, GPU (DirectML), mikrofon |
 | **Alat** | Agen | `/agen` di sandbox Docker tanpa jaringan; tindakan berisiko menunggu kartu izin |
 | | Bedah file | `/rea` untuk exe, dll, apk, jar, firmware tanpa menjalankannya; arsip RPA dan XP3 lewat plugin *(eksperimental)* |
@@ -204,6 +221,8 @@ Hanya chat dan karakter yang wajib. Sisanya gagal sendiri-sendiri, dengan pesan 
 | `/rea` | Pustaka standar Python; folder `rea_triage_split/` harus ada | `/rea` tidak tersedia |
 | `/rea` lebih cepat | Opsional: modul Rust `iris_rs` yang kamu kompilasi sendiri | Otomatis memakai kode Python, hasil sama, lebih lambat pada berkas besar |
 | Mini-browser (`/chrome`) | Bawaan Electron | Bukan masalah |
+
+<img src="docs/img/divider.svg" width="100%" alt="">
 
 <a id="cctv"></a>
 
@@ -404,7 +423,7 @@ Kalimat biasa butuh `/alami nyala`. *by: KangJiho*
 | **CCTV** | `/cctv` (`wall`, `peta`, `isi`, `kota`, `cari`, `lokasi`, `nama`, `katalog`, `portal`, `daftar`, `tambah`, `cek`, `kualitas`) |
 | **Keseharian** | `/catat`, `/todo`, `/jadwal`, `/papan`, `/sore`, `/ingatan`, `/unduhan`, `/alarm`, `/jam`, `/fokus`, `/pagi`, `/timer`, `/pomodoro`, `/statistik` (`minggu`, `llm`, `reset`), `/cadangan`, `/pulihkan` |
 | **Belajar dan hiburan** | `/kana`, `/kartu`, `/belajar`, `/tekateki` (`harian`, `petunjuk`, `lewati`, `skor`, `stop`), `/funfact`, `/sapa` |
-| **Karakter** | `/baju`, `/tema`, `/aura`, `/animasi`, `/gerakan`, `/nari`, `/duduk` |
+| **Karakter** | `/2d`, `/3d`, `/live2d`, `/baju`, `/tema`, `/aura`, `/animasi`, `/gerakan`, `/nari`, `/duduk` |
 | **Suara** | `/stt`, `/vagen`, `/lokal`, `/volume`, `/bisu` (`/mute`), `/vv` |
 | **Sistem** | `/sistem`, `/kualitas` (`/gpu`), `/palet`, `/pengaturan`, `/muatulang`, `/ekspor`, `/uji` |
 
@@ -472,6 +491,30 @@ Terminal Electron mencetak `Pintasan terdaftar: ...` untuk tiap pintasan yang be
 
 </details>
 
+<a id="karakter-2d"></a>
+
+## Karakter 2D, Live2D, dan impor model
+
+<p align="center"><img src="docs/img/karakter.svg" width="100%" alt="Mode 2D: Live2D, lalu gambar 2D, lalu foto dari model VRM"></p>
+
+> [!NOTE]
+> Seluruh bagian ini *(belum diuji di overlay)*; Live2D juga belum diuji dengan model asli.
+
+Ganti gaya lewat `/2d`, `/3d`, atau **Pengaturan → Gaya karakter**.
+
+| Jenis | Lokasi | Keterangan |
+|---|---|---|
+| 3D (VRM) | `assets/models/` | `iris.vrm` model bawaan |
+| Live2D (Cubism 3/4) | `assets/live2d/<folder>/` | Harus ada `.model3.json`; ekspresi, lip-sync, tatapan, gerakan. `/live2d` memilih model |
+| Gambar 2D | `assets/2d/<emosi>.png` atau `.webp` | `neutral` wajib; `_talk` dan `_blink` opsional |
+
+- **Live2D butuh Cubism Core** (`assets/vendor/live2dcubismcore.min.js`) yang kamu sediakan sendiri karena lisensinya milik Live2D. Pustaka lain di `assets/vendor/` ikut repositori.
+- Mode 2D memakai Live2D bila ada model, lalu gambar 2D. Tanpa keduanya, dipakai foto dari model VRM.
+- Dengan Live2D atau sprite, VRM dilepas dari memori.
+- **Pengaturan → Impor** menerima `.vrm` (maks 300 MB), `.model3.json` beserta berkas rujukannya, dan gambar 2D. Model impor bisa dihapus dari Pengaturan; berkasnya dipindah ke Recycle Bin setelah konfirmasi.
+
+<img src="docs/img/divider.svg" width="100%" alt="">
+
 <a id="arsitektur"></a>
 
 ## Arsitektur
@@ -522,35 +565,37 @@ Satu pesan melewati beberapa lapisan sebelum Iris menjawab. Awalan `/agen` membe
 
 | Lapisan | Berkas utama | Baris | Tugas |
 |---|---|--:|---|
-| **Python** | `backend/server.py` | 6.656 | WebSocket, LLM, suara, agen, izin, kesehatan |
+| **Python** | `backend/server.py` | 6.748 | WebSocket, LLM, suara, agen, izin, kesehatan |
 | | `backend/iris_docs.py` | 2.761 | Foto ke PDF / Word, alat PDF, konversi, notulen, surat |
 | | `backend/iris_translate_img.py` | 1.767 | OCR dan penggambar ulang terjemahan layar |
 | | `backend/iris_games.py` | 1.147 | `/tekateki` (なぞなぞ): bank teka-teki, pembuat dan pemeriksa jawaban lewat LLM, tantangan harian, skor |
 | | `backend/iris_web.py` | 396 | Klien baca-saja jembatan mini-browser untuk Hermes (`state`, `text`, `elements`, `shot`) dengan pembersih isi web |
-| **Renderer** | `renderer/app.js` | 8.951 | Avatar VRM, bubble, perintah `/`, palet, monitor |
-| | `renderer/index.html` | 4.113 | Markup dan CSS overlay |
-| | `renderer/ctx.js` | 2.406 | Widget HUD: jam, cuaca, agenda, tugas, timer, lagu, aplikasi, status Iris |
-| **Electron** | `electron/main.js` | 3.760 | Jendela, tray, pintasan, IPC, keamanan jendela |
-| | `electron/cctv/cctv-main.js` | 1.555 | `ffmpeg`, katalog, peta, klip gerakan, hitung kendaraan |
+| **Renderer** | `renderer/app.js` | 9.593 | Avatar VRM, bubble, perintah `/`, palet, monitor |
+| | `renderer/index.html` | 4.152 | Markup dan CSS overlay |
+| | `renderer/ctx.js` | 2.424 | Widget HUD: jam, cuaca, agenda, tugas, timer, lagu, aplikasi, status Iris |
+| **Electron** | `electron/main.js` | 3.933 | Jendela, tray, pintasan, IPC, keamanan jendela |
+| | `electron/cctv/cctv-main.js` | 1.566 | `ffmpeg`, katalog, peta, klip gerakan, hitung kendaraan |
 | | `electron/cctv/cctv-core.js` | 359 | Pengurai portal dan alamat siaran, penyaring alamat lokal |
 | | `electron/ctx-main.js` | 491 | Sisi main widget HUD: cuaca, kalender, sistem, media, lirik |
 | | `electron/cctv/cctv-alat.js` | 119 | Alat CLI: `cek` (diagnosis portal) dan `siapkan` (unduh model) |
-| | `electron/preload.js` | 131 | Jembatan sempit renderer ke main |
+| | `electron/preload.js` | 137 | Jembatan sempit renderer ke main |
 | | `electron/cctv/cctv-preload.js` | 63 | Jembatan sempit jendela CCTV ke main |
 | **Jendela CCTV** | `electron/cctv/cctv.html` | 2.100 | Dinding, peta God Eye, penanda, klip, HUD |
 
-Angka baris dihitung ulang dengan `wc -l` dari berkas yang diunggah pada 21 Desember 2026 (`iris_rs/src/lib.rs` tidak ikut terunggah kali ini). Modul `/rea` dan peluncur tidak termasuk.
+Angka baris dihitung ulang dengan `wc -l` dari berkas yang diunggah pada 24 Desember 2026. Modul `/rea` dan peluncur tidak termasuk.
 
 | Antarmuka | Rincian |
 |---|---|
 | **HTTP** | `/ping`, `/health`, dan `/internal/identity` yang membuktikan identitas server dengan HMAC sebelum token dikirim |
 | **WebSocket** `/ws` | Dijaga `Origin`, penjaga `Host` (melawan DNS rebinding), dan header `X-Iris-Token`; belasan jenis pesan masuk |
-| **IPC Electron** | 34 `invoke` dan 15 `send` di `preload.js`; semua lewat `contextBridge`, tanpa Node di halaman |
+| **IPC Electron** | 38 `invoke` dan 16 `send` di `preload.js`; semua lewat `contextBridge`, tanpa Node di halaman |
 | **IPC CCTV** | 20 `invoke` dan 17 `send` di `cctv-preload.js`; panjang masukan dibatasi di jembatan |
 
 Rincian per rute dan saluran: [docs/API.md](docs/API.md), [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md).
 
 </details>
+
+<img src="docs/img/divider.svg" width="100%" alt="">
 
 <a id="keamanan"></a>
 
@@ -638,6 +683,8 @@ flowchart LR
 | Halaman overlay membaca `.env` atau riwayat | Daftar putih `app://`, jembatan IPC sempit lewat `contextBridge` | Daftar putih baru diuji dengan harness terpisah |
 | Portal CCTV mengalihkan ke jaringan lokal | Penyaring alamat lokal, jendela di sandbox, IPC dengan batas panjang | Pakai hanya kamera milikmu atau siaran publik |
 | Rahasia ikut tersimpan di memori atau riwayat | Saringan pola rahasia (kata sandi, token, `sk-...`, angka 13 sampai 19 digit) | Berkas tetap polos di disk |
+
+<img src="docs/img/divider.svg" width="100%" alt="">
 
 <a id="mulai-cepat"></a>
 
@@ -1072,6 +1119,8 @@ Keduanya menolak menyimpan isi yang mirip rahasia (kata sandi, token, `sk-...`, 
 
 </details>
 
+<img src="docs/img/divider.svg" width="100%" alt="">
+
 <a id="pengembangan"></a>
 
 ## Pengembangan
@@ -1313,21 +1362,15 @@ Percepatan terasa pada berkas besar (puluhan MB ke atas); pada sampel kecil seli
 
 <p align="center"><img src="docs/img/timeline-v142.svg" width="100%" alt="Linimasa proyek IRIS"></p>
 
-Dihitung dari tabel di [docs/STATUS.md](docs/STATUS.md) per 21 Desember 2026, total 73 area:
+Dihitung dari tabel di [docs/STATUS.md](docs/STATUS.md) per 24 Desember 2026, total 74 area:
 
-```mermaid
-pie showData title Status 73 area
-  "Lulus" : 12
-  "Sebagian" : 16
-  "Belum diuji" : 44
-  "Terbuka" : 1
-```
+<p align="center"><a href="docs/STATUS.md"><img src="docs/img/status.svg" width="100%" alt="Status 74 area: 12 lulus, 16 sebagian, 45 belum diuji, 1 terbuka"></a></p>
 
 | Status | Area | Arti |
 |---|--:|---|
 | **Lulus** | 12 | Dicoba dan berfungsi di PC pengembang |
 | **Sebagian** | 16 | Ada bukti, tetapi ada bagian yang belum terbukti |
-| **Belum diuji** | 44 | Lolos pemeriksaan sintaks atau uji sandbox, belum dicoba di overlay |
+| **Belum diuji** | 45 | Lolos pemeriksaan sintaks atau uji sandbox, belum dicoba di overlay |
 | **Terbuka** | 1 | Masalah diketahui, penyebab belum dipastikan (tugas `/agen` ringan terasa lambat) |
 
 Anggap area *Belum diuji* sebagai eksperimental. Yang sudah lulus di PC antara lain jembatan Hermes dan konfirmasi `/agen`, token `/ws`, ganti baju dan tema, peluncur, VOICEVOX di GPU, dan sambung ulang WebSocket.
@@ -1338,7 +1381,7 @@ Anggap area *Belum diuji* sebagai eksperimental. Yang sudah lulus di PC antara l
 | Overlay mulai dikembangkan | 28 Oktober 2026 |
 | Dipublikasikan di GitHub | 5 November 2026 |
 | Versi terbaru | v1.4.2 (peluncur, sesuai `AssemblyVersion` di `IrisLauncher.cs`) |
-| Terakhir diperbarui | 21 Desember 2026 |
+| Terakhir diperbarui | 24 Desember 2026 |
 
 <details>
 <summary><b>Linimasa perkembangan 2026</b></summary>
