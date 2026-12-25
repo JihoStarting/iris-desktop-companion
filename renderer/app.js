@@ -4218,10 +4218,19 @@ function onVoices(m) {
   if (voiceWant === null) return;
   const arg = voiceWant; voiceWant = null;
   if (m.error) { addStamp(logAdd('err', m.error + '. Jalankan VOICEVOX dulu.')); return; }
-  if (!arg) { logAdd('task', 'Suara Iris (sekarang: ' + (voices.find((v) => v.id === m.current)?.name || m.current) + '). Ganti: /suara <nomor atau nama>, /suara reset\n' + voices.map((v, i) => (i + 1) + '. ' + v.name).join('\n')); return; }
-  const hit = /^\d+$/.test(arg) ? voices[Number(arg) - 1] : voices.find((v) => v.name.toLowerCase().includes(arg.toLowerCase()));
+  if (!voices.length) { addStamp(logAdd('err', 'VOICEVOX menjawab, tapi daftar suaranya kosong. Buka http://127.0.0.1:50021/speakers untuk memeriksa.')); return; }
+  if (!arg) { logAdd('task', 'Suara Iris (sekarang: ' + (voices.find((v) => v.id === m.current)?.name || m.current) + '). Ganti: /suara <nomor atau nama>, /suara acak, /suara reset\n' + voices.map((v, i) => (i + 1) + '. ' + v.name).join('\n')); return; }
+  const hit = pickVoice(voices, arg, m.current);
   if (!hit) { addStamp(logAdd('err', 'Suara tidak ditemukan. Ketik /suara untuk daftarnya.')); return; }
   setVoice(hit.id); logAdd('task', 'Suara diganti: ' + hit.name);
+}
+// nomor urut, "acak" (selain suara sekarang), atau kata-kata dari nama dalam urutan bebas
+function pickVoice(list, arg, current, rand = Math.random) {
+  const q = arg.trim().toLowerCase();
+  if (/^\d+$/.test(q)) return list[Number(q) - 1];
+  if (q === 'acak') { const other = list.filter((v) => v.id !== current); return other[Math.floor(rand() * other.length)]; }
+  const words = q.split(/\s+/).filter(Boolean);
+  return words.length ? list.find((v) => words.every((w) => v.name.toLowerCase().includes(w))) : undefined;
 }
 function setVoice(id) {
   try { if (id === null) localStorage.removeItem('iris.voice'); else localStorage.setItem('iris.voice', String(id)); } catch { /* abaikan */ }
@@ -7335,7 +7344,7 @@ const HELP = [
   '/nari musik [mati|nyala]  Iris menari sekali tiap lagu baru mulai diputar (bawaan mati; butuh pembaca lagu: /lagu nyala)',
   '/bisu             bisukan atau nyalakan suara',
   '/volume [0-100|+10|-10]  atur volume suara Iris (juga /vol); tanpa angka = lihat volume sekarang',
-  '/suara [nomor|nama|reset]  pilih suara Iris (VOICEVOX); tanpa argumen = lihat daftarnya',
+  '/suara [nomor|nama|acak|reset]  pilih suara Iris (VOICEVOX); tanpa argumen = lihat daftarnya',
   '/tidur            Iris tidur (bangun: klik dia)',
   '/tidur [5-20|10|mati|nyala]  tidur otomatis di waktu acak antara dua angka itu (menit diam)',
   'Tombol mic atau Ctrl+Alt+G  bicara langsung (klik mulai, klik lagi berhenti)',

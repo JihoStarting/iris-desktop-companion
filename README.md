@@ -80,22 +80,33 @@
 
 </details>
 
-> [!TIP]
-> **Terbaru (18 sampai 22 Desember 2026):**
->
-> - **Karakter 2D dan Live2D (v259 sampai v264)** *(belum diuji di overlay)*: `/2d` dan `/3d`, model Live2D Cubism 3/4, serta impor dan hapus model dari Pengaturan. Lihat [Karakter 2D, Live2D, dan impor model](#karakter-2d).
-> - **`iris_rs` diperluas** dengan entropi, API-hash, spamsum, dekoder aset, dan Zstd; syarat Rust naik ke 1.87.
-> - **Lirik di kartu Lagu (v247 sampai v249b):** lirik berwaktu dari LRCLIB dengan sorotan baris, geseran per lagu, lirik di chip (opsional), pencarian manual dan versi lain, romaji / terjemah Indonesia (opt-in lewat 9Router lokal), serta penanganan video kompilasi YouTube. Perintah `/lagu` kini punya 40 lebih bentuk, lihat [Perintah `/lagu` lengkap](docs/PERINTAH.md#perintah-lagu-lengkap-v249).
-> - **Ketik biasa jadi perintah (v245, v246):** kalimat tanpa `/` dipetakan ke perintah yang sama; kalimat bebas dipahami model lewat `/niat`.
-> - **Pengerasan keamanan (v249c):** path UNC ditolak (cegah bocor hash NTLM; `IRIS_ALLOW_UNC=1` membukanya), pemeriksa kode izin otomatis menolak operasi berukuran raksasa, berkas `/transkrip` yang menyamar sebagai media ditolak, dan LibreOffice yang menggantung dimatikan beserta anak prosesnya.
-> - **README diperluas:** bagian [Alat unggulan](#alat-unggulan) (alur `/rea` dan terjemah layar), [Aliran data](#aliran-data), [Model ancaman](#model-ancaman), [Cek pasca-instal](#cek-pasca-instal), pohon diagnosis masalah, dan [referensi cepat protokol](#protokol).
-> - **Kode tertata ulang** di `backend/`, `electron/`, dan `renderer/`; data dan log runtime pindah ke `storage/data/` dan `storage/logs/`.
-> - **`/statistik llm`**, **model cadangan** opsional (`NINEROUTER_FALLBACK_MODEL`), dan **`/tekateki harian`** (v240).
-> - **CCTV God Eye** didokumentasikan penuh (peta, dinding, rekam gerakan, kiosk), dan **`iris_rs/`** (akselerator Rust opsional untuk pemindai string `/rea`).
->
-> - **Tampilan dan tes (v258):** kartu Lagu, Sistem, dan lainnya dibuat tidak terpotong tepi layar *(belum diuji)*; ditambah tes keamanan `main.js` dan panduan [Tes dan CI](docs/TESTING.md).
->
-> Rinciannya di [Changelog](docs/CHANGELOG.md) dan [docs/CCTV.md](docs/CCTV.md).
+## Sorotan terbaru
+
+<p align="center"><a href="docs/CHANGELOG.md"><img src="docs/img/sorotan.svg" width="100%" alt="Sorotan terbaru: pilih suara Iris, karakter 3D / 2D / Live2D, dan perintah bahasa biasa"></a></p>
+
+<sub>Karakter 2D dan Live2D belum diuji di overlay.</sub>
+
+<details>
+<summary><b>Semua pembaruan 18 sampai 25 Desember 2026</b></summary>
+<br>
+
+- **Pilih suara Iris (v265)**: `/suara` menampilkan daftar suara VOICEVOX, `/suara <nomor atau nama>` menggantinya, `/suara acak` memilih suara lain secara acak, `/suara reset` kembali ke `.env`. Nama boleh diketik sebagian dengan urutan kata bebas. Bisa juga dari Pengaturan.
+- **Perbaikan overlay (25 Desember)**: widget yang saling bertabrakan, berkedip, lalu hilang saat aplikasi dibuka dan saat beralih ke bar input.
+- **Karakter 2D dan Live2D (v259 sampai v264)** *(belum diuji di overlay)*: `/2d` dan `/3d`, model Live2D Cubism 3/4, serta impor dan hapus model dari Pengaturan. Lihat [Karakter 2D, Live2D, dan impor model](#karakter-2d).
+- **`iris_rs` diperluas** dengan entropi, API-hash, spamsum, dekoder aset, dan Zstd; syarat Rust naik ke 1.87.
+- **Lirik di kartu Lagu (v247 sampai v249b):** lirik berwaktu dari LRCLIB dengan sorotan baris, geseran per lagu, lirik di chip (opsional), pencarian manual dan versi lain, romaji / terjemah Indonesia (opt-in lewat 9Router lokal), serta penanganan video kompilasi YouTube. Perintah `/lagu` kini punya 40 lebih bentuk, lihat [Perintah `/lagu` lengkap](docs/PERINTAH.md#perintah-lagu-lengkap-v249).
+- **Ketik biasa jadi perintah (v245, v246):** kalimat tanpa `/` dipetakan ke perintah yang sama; kalimat bebas dipahami model lewat `/niat`.
+- **Pengerasan keamanan (v249c):** path UNC ditolak (cegah bocor hash NTLM; `IRIS_ALLOW_UNC=1` membukanya), pemeriksa kode izin otomatis menolak operasi berukuran raksasa, berkas `/transkrip` yang menyamar sebagai media ditolak, dan LibreOffice yang menggantung dimatikan beserta anak prosesnya.
+- **README diperluas:** bagian [Alat unggulan](#alat-unggulan) (alur `/rea` dan terjemah layar), [Aliran data](#aliran-data), [Model ancaman](#model-ancaman), [Cek pasca-instal](#cek-pasca-instal), pohon diagnosis masalah, dan [referensi cepat protokol](#protokol).
+- **Kode tertata ulang** di `backend/`, `electron/`, dan `renderer/`; data dan log runtime pindah ke `storage/data/` dan `storage/logs/`.
+- **`/statistik llm`**, **model cadangan** opsional (`NINEROUTER_FALLBACK_MODEL`), dan **`/tekateki harian`** (v240).
+- **CCTV God Eye** didokumentasikan penuh (peta, dinding, rekam gerakan, kiosk), dan **`iris_rs/`** (akselerator Rust opsional untuk pemindai string `/rea`).
+
+- **Tampilan dan tes (v258):** kartu Lagu, Sistem, dan lainnya dibuat tidak terpotong tepi layar *(belum diuji)*; ditambah tes keamanan `main.js` dan panduan [Tes dan CI](docs/TESTING.md).
+
+Rinciannya di [Changelog](docs/CHANGELOG.md) dan [docs/CCTV.md](docs/CCTV.md).
+
+</details>
 
 ---
 
@@ -424,7 +435,7 @@ Kalimat biasa butuh `/alami nyala`. *by: KangJiho*
 | **Keseharian** | `/catat`, `/todo`, `/jadwal`, `/papan`, `/sore`, `/ingatan`, `/unduhan`, `/alarm`, `/jam`, `/fokus`, `/pagi`, `/timer`, `/pomodoro`, `/statistik` (`minggu`, `llm`, `reset`), `/cadangan`, `/pulihkan` |
 | **Belajar dan hiburan** | `/kana`, `/kartu`, `/belajar`, `/tekateki` (`harian`, `petunjuk`, `lewati`, `skor`, `stop`), `/funfact`, `/sapa` |
 | **Karakter** | `/2d`, `/3d`, `/live2d`, `/baju`, `/tema`, `/aura`, `/animasi`, `/gerakan`, `/nari`, `/duduk` |
-| **Suara** | `/stt`, `/vagen`, `/lokal`, `/volume`, `/bisu` (`/mute`), `/vv` |
+| **Suara** | `/stt`, `/vagen`, `/lokal`, `/volume`, `/bisu` (`/mute`), `/vv`, `/suara` |
 | **Sistem** | `/sistem`, `/kualitas` (`/gpu`), `/palet`, `/pengaturan`, `/muatulang`, `/ekspor`, `/uji` |
 
 Alias lengkap ada di [docs/PERINTAH.md](docs/PERINTAH.md#alias-perintah).
@@ -868,7 +879,7 @@ Semua pengaturan dibaca dari `.env` (folder proyek atau folder user Windows; `~/
 | `NINEROUTER_VISION_MODEL` | `NINEROUTER_MODEL` | Model pembaca gambar (screenshot, terjemah layar) |
 | `NINEROUTER_FALLBACK_MODEL` | kosong | Model cadangan obrolan; hanya dipakai bila model utama gagal sementara (timeout, 429, 5xx) dan belum ada satu baris balasan pun. Kosong = mati |
 | `NINEROUTER_VISION_FALLBACK_MODEL` | kosong | Padanan cadangan untuk pesan bergambar |
-| `VOICEVOX_URL` / `VOICEVOX_SPEAKER` | `http://127.0.0.1:50021` / `2` | Mesin suara dan pilihan suara |
+| `VOICEVOX_URL` / `VOICEVOX_SPEAKER` | `http://127.0.0.1:50021` / `2` | Mesin suara dan suara bawaan. Pilihan lewat `/suara` menang atas nilai ini, termasuk suara khusus emosi |
 | `HERMES_URL` / `HERMES_API_KEY` | `http://127.0.0.1:8642/v1` / kosong | Agen komputer; kunci = `API_SERVER_KEY` di Hermes |
 | `HERMES_WIN_HOME` | `/mnt/c/Users/<user>` | Home Windows sebagaimana terlihat dari WSL |
 | `HERMES_TIMEOUT` | `900` | Batas tunggu satu tugas agen (detik) |
@@ -1381,7 +1392,7 @@ Anggap area *Belum diuji* sebagai eksperimental. Yang sudah lulus di PC antara l
 | Overlay mulai dikembangkan | 28 Oktober 2026 |
 | Dipublikasikan di GitHub | 5 November 2026 |
 | Versi terbaru | v1.4.2 (peluncur, sesuai `AssemblyVersion` di `IrisLauncher.cs`) |
-| Terakhir diperbarui | 24 Desember 2026 |
+| Terakhir diperbarui | 26 Desember 2026 |
 
 <details>
 <summary><b>Linimasa perkembangan 2026</b></summary>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 230" width="1200" height="230" font-family="Segoe UI, Arial, sans-serif">
+<style>.d{animation:p 2.4s ease-in-out infinite}@keyframes p{50%{opacity:.25}}@media (prefers-reduced-motion:reduce){.d{animation:none}}</style>
+<rect x="1" y="1" width="388" height="228" rx="18" fill="#0E1022" stroke="#8B7CFF" stroke-opacity=".45" stroke-width="2"/>
+<rect x="28" y="0" width="70" height="5" rx="2" fill="#8B7CFF"/><circle class="d" style="animation-delay:0.0s" cx="354" cy="42" r="6" fill="#8B7CFF"/>
+<text x="28" y="48" fill="#8B7CFF" font-size="15" font-weight="700" letter-spacing="3">SUARA</text><text x="28" y="105" fill="#F4F3FF" font-size="29" font-weight="700">Pilih suara Iris</text>
+<text x="28" y="155" fill="#A9ADC9" font-size="19">/suara untuk daftarnya</text>
+<text x="28" y="185" fill="#A9ADC9" font-size="19">/suara acak untuk kejutan</text>
+<rect x="406" y="1" width="388" height="228" rx="18" fill="#0E1022" stroke="#3DD6C6" stroke-opacity=".45" stroke-width="2"/>
+<rect x="433" y="0" width="70" height="5" rx="2" fill="#3DD6C6"/><circle class="d" style="animation-delay:0.8s" cx="759" cy="42" r="6" fill="#3DD6C6"/>
+<text x="433" y="48" fill="#3DD6C6" font-size="15" font-weight="700" letter-spacing="3">KARAKTER</text><text x="433" y="105" fill="#F4F3FF" font-size="29" font-weight="700">3D, 2D, Live2D</text>
+<text x="433" y="155" fill="#A9ADC9" font-size="19">/2d dan /3d</text>
+<text x="433" y="185" fill="#A9ADC9" font-size="19">Impor model dari Pengaturan</text>
+<rect x="811" y="1" width="388" height="228" rx="18" fill="#0E1022" stroke="#E0A458" stroke-opacity=".45" stroke-width="2"/>
+<rect x="838" y="0" width="70" height="5" rx="2" fill="#E0A458"/><circle class="d" style="animation-delay:1.6s" cx="1164" cy="42" r="6" fill="#E0A458"/>
+<text x="838" y="48" fill="#E0A458" font-size="15" font-weight="700" letter-spacing="3">PERINTAH</text><text x="838" y="105" fill="#F4F3FF" font-size="29" font-weight="700">Ketik seperti ngobrol</text>
+<text x="838" y="155" fill="#A9ADC9" font-size="19">Kalimat tanpa garis miring</text>
+<text x="838" y="185" fill="#A9ADC9" font-size="19">dipetakan jadi perintah</text>
+</svg>
