@@ -368,6 +368,7 @@ def _load_emotion_speakers() -> dict[str, int]:
 
 
 EMO_SPEAKER = _load_emotion_speakers()
+VOICE_OVERRIDE: int | None = None   # v265: pilihan dari overlay (/suara); None = ikut .env
 
 
 # --- Jembatan Hermes (API server Hermes di WSL, kompatibel OpenAI) ---
@@ -1553,7 +1554,8 @@ def extract_moras(query: dict) -> list[dict]:
 
 
 async def synthesize(client: httpx.AsyncClient, text: str, emotion: str = "neutral") -> tuple[bytes, list[dict]]:
-    speaker = EMO_SPEAKER.get(emotion, SPEAKER)   # v28: gaya suara khusus emosi kalau diatur di .env
+    # v265: suara yang dipilih pengguna (/suara) menang atas .env, termasuk suara khusus emosi, supaya tidak campur karakter
+    speaker = VOICE_OVERRIDE if VOICE_OVERRIDE is not None else EMO_SPEAKER.get(emotion, SPEAKER)
     # v257: VOICEVOX hanya menghitung (idempoten), jadi gangguan sesaat diulang sekali; ReadTimeout tidak diulang (sintesis bisa memang lama)
     q = await iris_http.request_with_retry(
         client, "POST", f"{VOICEVOX_URL}/audio_query", params={"text": text, "speaker": speaker}, retries=1, retry_timeouts=False
@@ -6397,7 +6399,36 @@ def memory_panel(op, i, old, text) -> dict:
     return {"items": mem_load(), "note": note}
 
 
+async def voice_list(ws: WebSocket, client: httpx.AsyncClient) -> None:
+    """v265: daftar gaya suara dari VOICEVOX untuk /suara dan Pengaturan."""
+    voices, error = [], ""
+    try:
+        r = await client.get(f"{VOICEVOX_URL}/speakers", timeout=10)
+        r.raise_for_status()
+        voices = [{"id": int(st["id"]), "name": f"{sp['name']} ({st['name']})"[:80]}
+                  for sp in r.json() for st in sp.get("styles", []) if st.get("type", "talk") == "talk"]
+    except Exception as e:
+        _log(f"[WARN] daftar suara: {e!r}", flush=True)
+        error = "VOICEVOX tidak menjawab"
+    await safe_send(ws, {"type": "voices", "voices": voices, "error": error,
+                         "current": VOICE_OVERRIDE if VOICE_OVERRIDE is not None else SPEAKER})
+
+
+async def on_voice(session: "WsSession", msg: dict) -> None:
+    global VOICE_OVERRIDE
+    if "id" not in msg:
+        session.spawn(voice_list(session.ws, session.client))
+        return
+    vid = msg.get("id")   # None = kembali ke .env
+    if vid is not None and (type(vid) is not int or not 0 <= vid <= 100000):
+        return
+    if vid != VOICE_OVERRIDE:
+        VOICE_OVERRIDE = vid
+        SPEAK_CACHE.clear()
+
+
 WS_HANDLERS = {
+    "voice": on_voice,
     "memory": on_memory,
     "user": WsSession.on_user,
     "stt": WsSession.on_stt,

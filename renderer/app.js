@@ -1870,7 +1870,7 @@ function fixSegmentOrder(m) {
 let wsRetry = 0;   // jumlah gagal sambung berturut-turut (untuk jeda bertahap)
 function connect() {
   ws = new WebSocket(wsUrl());
-  ws.onopen = () => { wsRetry = 0; dot.classList.add('on'); connRender(); greetOnce(); };
+  ws.onopen = () => { wsRetry = 0; dot.classList.add('on'); connRender(); if (voiceSaved() !== null) send({ type: 'voice', id: voiceSaved() }); send({ type: 'voice' }); greetOnce(); };
   // jeda sambung ulang bertahap (2, 4, 8, lalu maksimal 15 detik) supaya server yang sedang sibuk/mati tidak digempur terus
   ws.onclose = () => { for (const id of [...approvalCards.keys()]) closeApprovalCard(id, 'Koneksi terputus, tugas dihentikan', ''); dot.classList.remove('on'); connState = null; connRender(); stopThinking(); statusEl.classList.remove('show'); const jeda = Math.min(2000 * 2 ** wsRetry, 15000); wsRetry++; setTimeout(connect, jeda); };
   ws.onerror = () => {};
@@ -1882,6 +1882,7 @@ function connect() {
     if (m.type === 'done' || m.type === 'error') replyUntil = 0;   // v128
     if (m.type === 'segment') { fixSegmentOrder(m); lastSegAt = performance.now(); if (m.audio && m.jp) vcSet(m.jp, { audio: m.audio, moras: m.moras }); queue.push(m); pump(); if (m.text && !m.local) logIris(m.text, m.jp, m.emotion); }
     else if (m.type === 'voice_cache') vcSet(m.jp, { audio: m.audio, moras: m.moras });
+    else if (m.type === 'voices') onVoices(m);
     else if (m.type === 'funfact') onFunFact(m);
     else if (m.type === 'agent_result') logTask(m.text);
     else if (m.type === 'confirm') onConfirm(m);
@@ -3082,7 +3083,7 @@ const SLASH_ALIAS = {   // ketik alias, perintah aslinya yang muncul (semua alia
   '/clipboard': '/clip', '/screen': '/layar', '/tl': '/terjemah', '/translate': '/terjemah', '/summarize': '/ringkas', '/reverse': '/rea',
   '/break': '/istirahat', '/watch': '/pantau', '/body': '/badan', '/quality': '/kualitas', '/gpu': '/kualitas',
   '/ff': '/funfact', '/tahukah': '/funfact', '/intip': '/sembunyi', '/peek': '/sembunyi', '/time': '/jam', '/export': '/ekspor', '/offer': '/tawar', '/stat': '/statistik', '/stats': '/statistik',
-  '/note': '/catat', '/notes': '/catat', '/tugasku': '/todo', '/tugas': '/todo', '/rekap': '/pagi', '/recap': '/pagi', '/ringkas': '/rangkum', '/vol': '/volume', '/suara': '/volume', '/clear': '/bersih', '/set': '/pengaturan', '/settings': '/pengaturan', '/reload': '/muatulang', '/anim': '/animasi', '/klip': '/animasi', '/framerate': '/fps',
+  '/note': '/catat', '/notes': '/catat', '/tugasku': '/todo', '/tugas': '/todo', '/rekap': '/pagi', '/recap': '/pagi', '/ringkas': '/rangkum', '/vol': '/volume', '/clear': '/bersih', '/set': '/pengaturan', '/settings': '/pengaturan', '/reload': '/muatulang', '/anim': '/animasi', '/klip': '/animasi', '/framerate': '/fps',
   '/gesture': '/gerakan', '/gest': '/gerakan', '/dance': '/nari', '/tari': '/nari', '/word': '/docx', '/merge': '/gabung', '/split': '/pisah', '/rotate': '/rotasi', '/compress': '/kompres', '/resize': '/kecilkan', '/convert': '/ubah', '/format': '/konversi'
 };
 const SLASH_ALIAS_OF = {}; for (const [a, c] of Object.entries(SLASH_ALIAS)) (SLASH_ALIAS_OF[c] = SLASH_ALIAS_OF[c] || []).push(a);
@@ -4199,6 +4200,43 @@ refreshOutfitPop();
 function applyBody() { try { document.getElementById('root').classList.toggle('half', SET.fullBody === false); } catch { /* abaikan */ } const el = gid('sBody'); if (el) el.value = SET.fullBody !== false ? 'full' : 'half'; if (vrm) { fitCamera(true); setPeekDrop(); } }
 gid('sBody').addEventListener('change', () => { SET.fullBody = gid('sBody').value === 'full'; saveSet(); applyBody(); });
 gid('sView').addEventListener('change', () => setView2d(gid('sView').value === '2d'));
+/* ---------- v265: pilih suara VOICEVOX ---------- */
+let voices = [], voiceWant = null;   // voiceWant: argumen /suara yang menunggu daftar dari server
+const VOICE_FAV = [2, 8, 14];   // Shikoku Metan, Kasukabe Tsumugi, Meimei Himari (gaya normal)
+function voiceSaved() {
+  try { const v = localStorage.getItem('iris.voice'); return v !== null && /^\d{1,6}$/.test(v) ? Number(v) : null; } catch { return null; }
+}
+function onVoices(m) {
+  const rank = (v) => { const i = VOICE_FAV.indexOf(v.id); return i < 0 ? VOICE_FAV.length : i; };   // favorit pemilik di atas
+  voices = (Array.isArray(m.voices) ? m.voices : []).slice().sort((x, y) => rank(x) - rank(y));
+  const sel = gid('sVoiceId');
+  if (sel) {
+    sel.replaceChildren(new Option('Bawaan (.env)', ''), ...voices.map((v, i) => new Option((i + 1) + ' · ' + v.name, String(v.id))));
+    sel.value = voiceSaved() === null ? '' : String(voiceSaved());
+    if (m.error) sel.add(new Option(m.error + ', klik lagi', '', false, false));
+  }
+  if (voiceWant === null) return;
+  const arg = voiceWant; voiceWant = null;
+  if (m.error) { addStamp(logAdd('err', m.error + '. Jalankan VOICEVOX dulu.')); return; }
+  if (!arg) { logAdd('task', 'Suara Iris (sekarang: ' + (voices.find((v) => v.id === m.current)?.name || m.current) + '). Ganti: /suara <nomor atau nama>, /suara reset\n' + voices.map((v, i) => (i + 1) + '. ' + v.name).join('\n')); return; }
+  const hit = /^\d+$/.test(arg) ? voices[Number(arg) - 1] : voices.find((v) => v.name.toLowerCase().includes(arg.toLowerCase()));
+  if (!hit) { addStamp(logAdd('err', 'Suara tidak ditemukan. Ketik /suara untuk daftarnya.')); return; }
+  setVoice(hit.id); logAdd('task', 'Suara diganti: ' + hit.name);
+}
+function setVoice(id) {
+  try { if (id === null) localStorage.removeItem('iris.voice'); else localStorage.setItem('iris.voice', String(id)); } catch { /* abaikan */ }
+  send({ type: 'voice', id });
+  voiceCache.clear();   // audio lama memakai suara sebelumnya
+  const sel = gid('sVoiceId'); if (sel) sel.value = id === null ? '' : String(id);
+  say('Kalau suaraku begini, gimana?', 'happy', 4000, 'この声はどうかな？');
+}
+function voiceCmd(arg) {
+  openChat();
+  if (arg.trim().toLowerCase() === 'reset') { setVoice(null); logAdd('task', 'Suara kembali ke bawaan (.env).'); return; }
+  voiceWant = arg.trim(); send({ type: 'voice' });
+}
+gid('sVoiceId').addEventListener('pointerdown', () => { if (!voices.length) send({ type: 'voice' }); });   // VOICEVOX baru siap: minta ulang daftarnya
+gid('sVoiceId').addEventListener('change', () => setVoice(gid('sVoiceId').value === '' ? null : Number(gid('sVoiceId').value)));
 /* ---------- v262: impor model ---------- */
 const BUILTIN_VRM = new Set(OUTFITS.map((o) => o.url.split('/').pop().toLowerCase()));
 async function addImportedVrm() {
@@ -4397,7 +4435,7 @@ window.addEventListener('resize', setWebH);
 let webPillWas = false;
 function webPillRender() {
   webBarRender();
-  try { document.getElementById('root').classList.toggle('webopen', !!(webSt && webSt.open)); document.documentElement.style.setProperty('--webx', webSt && webSt.open && webSt.side !== 'right' ? (((webSt.w || 420) + 12) + 'px') : '0px'); } catch { /* abaikan */ }
+  try { document.getElementById('root').classList.toggle('webopen', !!(webSt && webSt.open)); document.documentElement.style.setProperty('--webx', webSt && webSt.open && webSt.side !== 'right' ? (((webSt.w || 420) + 12 + 280) + 'px') : '0px'); } catch { /* abaikan */ }
   const el = gid('webpill'); if (!el) return;
   // Menu / popover yang sedang terbuka dihitung posisinya SEBELUM pil akun muncul (atau hilang): hitung ulang supaya tidak menimpa pil
   const pillOn = !!(webSt && webSt.open && !webSt.closing);
@@ -7296,7 +7334,8 @@ const HELP = [
   '/nari [1-10|stop]  Iris menari (klip tari_ceria, sekali atau beberapa kali berturut-turut); tidak jalan saat tidur, duduk, mengintip, atau mode fokus',
   '/nari musik [mati|nyala]  Iris menari sekali tiap lagu baru mulai diputar (bawaan mati; butuh pembaca lagu: /lagu nyala)',
   '/bisu             bisukan atau nyalakan suara',
-  '/volume [0-100|+10|-10]  atur volume suara Iris (juga /vol, /suara); tanpa angka = lihat volume sekarang',
+  '/volume [0-100|+10|-10]  atur volume suara Iris (juga /vol); tanpa angka = lihat volume sekarang',
+  '/suara [nomor|nama|reset]  pilih suara Iris (VOICEVOX); tanpa argumen = lihat daftarnya',
   '/tidur            Iris tidur (bangun: klik dia)',
   '/tidur [5-20|10|mati|nyala]  tidur otomatis di waktu acak antara dua angka itu (menit diam)',
   'Tombol mic atau Ctrl+Alt+G  bicara langsung (klik mulai, klik lagi berhenti)',
@@ -7605,7 +7644,8 @@ function slashCmd(text) {
     case 'batal': timer = null; tickTimer(); say('Timer dibatalkan.', 'neutral', 2000, 'タイマー、止めたよ。'); return true;
     case 'bisu': case 'mute': toggleMute(); return true;
     case 'fokus': setQuiet(!quiet); return true;
-    case 'volume': case 'vol': case 'suara': {   // v168: /volume 60 | +10 | -10 | (kosong = lihat)
+    case 'suara': voiceCmd(arg); return true;   // v265
+    case 'volume': case 'vol': {   // v168: /volume 60 | +10 | -10 | (kosong = lihat)
       const m = arg.match(/^([+-]?)\s*(\d{1,3})%?$/); openChat();
       if (!arg) { logAdd('task', '🔊 Volume suara Iris: ' + SET.vol + '%' + (muted ? ' (sedang bisu, /bisu untuk menyalakan)' : '') + '. Ubah: /volume 0-100, +10, -10'); return true; }
       if (!m) { addStamp(logAdd('err', 'Format: /volume 0-100, /volume +10, /volume -10')); return true; }
@@ -9158,7 +9198,7 @@ function webRightRect() {
     const wb = gid('webbar'), b = (wb && wb.classList.contains('show')) ? wb.getBoundingClientRect() : null;
     if (b && b.width > 2) return { left: b.left, right: b.right, top: b.top };
     const wh = Math.max(200, Math.min(webSt.h || 520, window.innerHeight - 64));
-    return { left: 440, right: 440 + (webSt.w || 420), top: window.innerHeight - 12 - wh - 34 };
+    return { left: 720, right: 720 + (webSt.w || 420), top: window.innerHeight - 12 - wh - 34 };
   } catch { return null; }
 }
 function railDodge() {   // kartu widget (#cxRail) ikut tertutup panel /chrome di kanan: geser ke kanan panel kalau ada ruang (properti translate, tidak mengganggu posisi dari ctx.js)
@@ -9577,7 +9617,9 @@ function tabrakPilih(daftar) {
   });
   return sembunyi;
 }
+const tabrakHitung = new WeakMap();
 function tabrakJaga() {
+  if (performance.now() < 4000) return;   // saat baru dibuka tata letak masih bergerak
   const daftar = [];
   TABRAK_URUT.forEach((sel, grup) => {
     for (const el of document.querySelectorAll(sel)) {
@@ -9587,7 +9629,13 @@ function tabrakJaga() {
     }
   });
   const sembunyi = tabrakPilih(daftar);
-  daftar.forEach((d, i) => d.el.classList.toggle('irisTabrak', sembunyi.has(i)));
+  daftar.forEach((d, i) => {
+    const mau = sembunyi.has(i);
+    if (mau === d.el.classList.contains('irisTabrak')) { tabrakHitung.delete(d.el); return; }
+    const n = (tabrakHitung.get(d.el) || 0) + 1;
+    if (n < 3) { tabrakHitung.set(d.el, n); return; }   // abaikan tabrakan sesaat
+    tabrakHitung.delete(d.el); d.el.classList.toggle('irisTabrak', mau);
+  });
 }
 document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '.irisTabrak, .irisTabrak * { visibility: hidden !important; pointer-events: none !important; }' }));
 setInterval(tabrakJaga, 200);

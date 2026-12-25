@@ -64,7 +64,8 @@ console.log(COMPANION_TOKEN
   ? `Token /ws: terbaca (${COMPANION_TOKEN.length} karakter, sidik ${tokenFp(COMPANION_TOKEN)}) dari ${COMPANION_TOKEN_SRC}; Electron berjalan di ${process.platform}`
   : `Token /ws: tidak ada (COMPANION_TOKEN kosong; dicari di ${COMPANION_TOKEN_SRC}; Electron di ${process.platform}). Server harus tanpa token juga, atau koneksi ditolak.`);
 
-const BASE_W = 440;    // lebar jendela lama: padding kiri 12 + ruang kiri + karakter 320 + padding kanan 12
+const CARD_ROOM = 280;   // ruang tetap di KIRI untuk kartu widget, supaya jendela tidak pernah diubah ukurannya saat kartu dibuka
+const BASE_W = 440 + CARD_ROOM;    // lebar jendela lama: padding kiri 12 + ruang kiri + karakter 320 + padding kanan 12
 const RIGHT_PAD = 200; // v31c: ruang kosong tambahan di KANAN karakter (tembus klik) supaya bubble bisa muncul di samping kepala saat karakter di pojok kiri layar. Samakan dengan --rpad di index.html
 const WIN_W = BASE_W + RIGHT_PAD;
 const WIN_H = 620; // lebih tinggi dari sebelumnya (560) untuk ruang avatar
@@ -120,8 +121,8 @@ let webPanel = null, webAcct = null, webLast = 1, webExtra = 0, webHover = false
 let webX = WEB_MARGIN, webAnimIv = null, webClosing = false, webOpenT = null;
 // v48: sisi panel /chrome. 'left' = di kiri karakter (jendela melebar ke kiri); 'right' = di kanan karakter (jendela melebar ke kanan), dipakai kalau tidak ada ruang di kiri (Iris mentok kiri layar)
 let webSide = 'left';
-const WEB_RIGHT_X = 440;   // x panel di mode kanan = BASE_W (tepi kanan karakter 428 + jarak 12)
-const webHome = () => (webSide === 'right' ? WEB_RIGHT_X : WEB_MARGIN);
+const WEB_RIGHT_X = BASE_W;   // x panel di mode kanan = BASE_W (tepi kanan karakter 428 + jarak 12)
+const webHome = () => (webSide === 'right' ? WEB_RIGHT_X : WEB_MARGIN + CARD_ROOM);
 const webLeftExtra = () => (webSide === 'left' ? webExtra : 0);   // lebar tambahan yang menggeser pojok kiri jendela
 const WEB_SETTLE = 220;   // ms jeda antara mengubah lebar jendela dan membuat / membuang panel
 const webSessions = new Set();
@@ -258,24 +259,7 @@ function animateWebGrow(grow, ms, done, ease) {
   }, 16);
 }
 // kartu widget dibuka: jendela dilebarkan ke KIRI (karakter menempel di kanan, jadi tidak bergeser), supaya kartu tidak menimpa chip atau karakter
-const CARD_ROOM = 280;
-let cardExtra = 0;
-function cardRoom(on) {
-  if (!win || win.isDestroyed()) { cardExtra = 0; return; }
-  const b = win.getBounds();
-  if (!on) {
-    if (!cardExtra) return;
-    const ex = cardExtra; cardExtra = 0;
-    win.setBounds({ x: b.x + ex, y: b.y, width: b.width - ex, height: b.height });
-    return;
-  }
-  if (cardExtra || webExtra || dragIv || sit.on || peek.out || peek.anim) return;
-  const wa = screen.getDisplayMatching(b).workArea;
-  const dw = Math.min(CARD_ROOM, b.x - wa.x);
-  if (dw < 40) return;   // karakter mepet kiri layar: tidak ada ruang
-  cardExtra = dw;
-  win.setBounds({ x: b.x - dw, y: b.y, width: b.width + dw, height: b.height });
-}
+function cardRoom() { /* ruang kartu sudah permanen (BASE_W): jangan ubah ukuran jendela */ }
 ipcMain.on('card-room', (e, on) => { if (fromOverlay(e)) cardRoom(!!on); });
 
 function webWiden() {
@@ -1719,9 +1703,9 @@ function loadSavedPos() {
     // pakai posisi tersimpan hanya kalau minimal separuh jendela masih ada di dalam sebuah layar
     // (monitor bisa dicabut / resolusi berubah)
     const a = screen.getDisplayMatching({ x: s.x, y: s.y, width: WIN_W, height: WIN_H }).workArea;
-    const ix = Math.min(s.x + BASE_W, a.x + a.width) - Math.max(s.x, a.x);
+    const ix = Math.min(s.x - CARD_ROOM + BASE_W, a.x + a.width) - Math.max(s.x - CARD_ROOM, a.x);
     const iy = Math.min(s.y + WIN_H, a.y + a.height) - Math.max(s.y, a.y);
-    if (ix >= BASE_W / 2 && iy >= WIN_H / 2) return clampToWork({ x: s.x, y: s.y, width: WIN_W, height: WIN_H }, a);   // v46: ditarik masuk ke dalam area kerja
+    if (ix >= BASE_W / 2 && iy >= WIN_H / 2) return clampToWork({ x: s.x - CARD_ROOM, y: s.y, width: WIN_W, height: WIN_H }, a);   // v46: ditarik masuk ke dalam area kerja
   } catch { /* belum ada file / rusak: pakai pojok kanan bawah */ }
   return null;
 }
@@ -1731,7 +1715,7 @@ function savePos() {
   let b = (peek.out && peek.home) ? peek.home : win.getBounds();   // v21: saat bersembunyi simpan posisi ASAL, bukan posisi di tepi layar
   if (sit.on) { const wa = screen.getDisplayMatching(b).workArea; b = { x: b.x, y: wa.y + wa.height - b.height }; }   // v22: saat duduk simpan posisi lantai, bukan posisi di atas jendela lain
   // simpan posisi saat chat tertutup, supaya buka-tutup chat tidak menggeser posisi tersimpan
-  try { fs.writeFileSync(stateFile(), JSON.stringify({ x: b.x + webLeftExtra() + cardExtra, y: b.y + chatShift })); } catch { /* abaikan */ }
+  try { fs.writeFileSync(stateFile(), JSON.stringify({ x: b.x + webLeftExtra() + CARD_ROOM, y: b.y + chatShift })); } catch { /* abaikan */ }
 }
 
 /* ---------- tampil / sembunyi (tanpa merebut fokus dari game) ---------- */
@@ -2372,7 +2356,7 @@ function sitReject(rects, i, cx, charBottom, wa) {
 }
 // force = true: dipanggil saat /duduk nyala. Iris langsung naik ke tepi atas jendela terdekat yang layak (tanpa harus dilepas dekat tepi atasnya).
 async function sitSnap(force) {
-  if (!sit.enabled || !win || win.isDestroyed() || sit.on || cardExtra || (webExtra && !webIdleWide())) return false;
+  if (!sit.enabled || !win || win.isDestroyed() || sit.on || (webExtra && !webIdleWide())) return false;
   webIdleNarrow();
   const rects = await sitRects();
   if (!rects || !rects.length || !win || win.isDestroyed() || !sit.enabled || sit.on) return false;
@@ -3312,7 +3296,7 @@ const DOCK_LEFT_PX = 60;
 ipcMain.handle('win-side', (e) => {
   if (!fromOverlay(e)) return { left: false };
   const b = win.getBounds(), wa = screen.getDisplayMatching(b).workArea;
-  return { left: b.x - wa.x < DOCK_LEFT_PX, off: peek.out ? 0 : Math.max(0, Math.round(wa.x - b.x)) };   // v49: saat mengintip di tepi, jendela jauh di luar layar; jangan dipakai untuk menggeser bar
+  return { left: b.x + CARD_ROOM - wa.x < DOCK_LEFT_PX, off: peek.out ? 0 : Math.max(0, Math.round(wa.x - b.x)) };   // v49: saat mengintip di tepi, jendela jauh di luar layar; jangan dipakai untuk menggeser bar
 });
 ipcMain.handle('win-vis', (e) => {   // palet Ctrl+K: bagian jendela yang benar-benar terlihat di area kerja layar (px jendela). screenX/screenY di renderer tidak bisa diandalkan untuk jendela transparan di layar berskala
   if (!fromOverlay(e)) return null;

@@ -216,7 +216,7 @@ module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE
   }
   // v248d: lyRank mengembalikan DAFTAR hasil yang lolos (terbaik dulu, maks 8) supaya pengguna bisa memilih "versi lain"; tiap hasil membawa meta {n: judul, a: artis, d: durasi rilisan (detik)}.
   // loose = pencarian manual: artis tidak disaring dan selisih panjang tidak membatasi (hanya mengurutkan).
-  async function lyRank(title, artist, dur, tol, full, loose, rawQ) {
+  async function lyRank(title, artist, dur, tol, full, loose, rawQ, strict) {
     let list = null;
     if (rawQ) list = await getJSON('https://lrclib.net/api/search?q=' + enc(rawQ), 9000);
     else {
@@ -229,7 +229,7 @@ module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE
     const ok = (Array.isArray(list) ? list : []).filter((it) => it && (it.syncedLyrics || it.plainLyrics || it.instrumental)).filter((it) => {
       if (loose) return true;
       const ia = norm(it.artistName), artistOk = na ? (ia.includes(na) || na.includes(ia)) : norm(it.trackName) === nt;   // tanpa artis: judul harus sama persis
-      return artistOk || (norm(it.trackName) === nt && diff(it) <= 4);   // artis tidak cocok -> hanya diterima bila judul sama persis dan panjangnya hampir sama
+      return artistOk || (!strict && norm(it.trackName) === nt && diff(it) <= 4);   // artis tidak cocok -> hanya diterima bila judul sama persis dan panjangnya hampir sama
     }).filter((it) => loose || !dur || diff(it) <= tol);
     const seen = new Set(), out = [];
     const sc = (it) => (it.syncedLyrics ? 30 : 0) - Math.min(diff(it), 60) * 2 + (nt && norm(it.trackName) === nt ? 10 : 0) - (it.instrumental ? 5 : 0);
@@ -314,9 +314,10 @@ module.exports = function setupCtx({ ipcMain, fromOverlay, getWin, spawn, PS_EXE
           const parts = manual.split(/\s+[-–—]\s+/);
           if (!ranked.length && parts.length === 2) ranked = await lyRank(parts[1], parts[0], dur, 1e9, true, true);
         } else {
-          const cands = lyCandidates(q.t, q.a, web);
+          const strict = !web && !!cleanArtist(q.a);   // pemutar musik (Spotify dll.): nama artis bisa dipercaya, jangan ambil lagu artis lain yang judulnya sama
+          const cands = lyCandidates(q.t, q.a, web).filter((c) => !strict || c.a);
           if (!cands.length) return { ok: true, found: false };
-          for (let i = 0; i < cands.length && !ranked.length; i++) ranked = await lyRank(cands[i].t, cands[i].a, dur, web ? 45 : 25, i === 0, false);
+          for (let i = 0; i < cands.length && !ranked.length; i++) ranked = await lyRank(cands[i].t, cands[i].a, dur, web ? 45 : 25, i === 0, false, undefined, strict);
         }
         if (lyCache.size >= 40) lyCache.delete(lyCache.keys().next().value);
         lyCache.set(key, ranked);

@@ -2273,7 +2273,7 @@ export function init(a) {
     });
     pop.addEventListener('dragend', () => { dragId = ''; popBusy = false; clr(); renderPop(false); });
   }
-  document.addEventListener('pointerdown', (e) => { if (pop.classList.contains('open') && !e.target.closest('#cxPop, #cxRail')) closePop(); }, true);
+  document.addEventListener('pointerdown', (e) => { if (pop.classList.contains('open') && !e.target.closest('#cxPop, #cxRail, #barWrap, #log')) closePop(); }, true);
   const c = api();
   try { if (typeof c.onCtxProbe === 'function') c.onCtxProbe(onProbe); } catch { /* abaikan */ }
   try {   // v168: /todo dan /tugas disatukan di sini. Daftar lama app.js v160 (localStorage 'iris.todo') dipindah sekali, lalu kuncinya diganti nama (tidak dihapus).

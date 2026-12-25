@@ -536,7 +536,7 @@
   /* fase 4e: bilah alat panel (mundur, maju, muat ulang, beranda, alamat, tutup), melayang 6 px di atas panel dan ikut meluncur masuk / keluar. Tinggi panel dibagi dengan main.js lewat --webh */
   /* v133: bilah + panel = SATU kartu. Bilah hanya melengkung di atas (14 px, sama dengan setBorderRadius panel di main.js), tanpa celah ke panel, garis tipis aksen + bayangan lembut.
      Tinggi 48 = 34 px bilah kelihatan + 14 px yang terselip DI BAWAH panel asli: sudut atas panel yang membulat jadi terisi warna bilah (bukan bolong tembus pandang). Garis pemisah + garis kemajuan ada di y = 33 px. */
-  #webbar { position: absolute; left: 12px; width: var(--webw, 420px); height: 48px; box-sizing: border-box; bottom: calc(12px + var(--webh, 520px) - 14px); z-index: 11;
+  #webbar { position: absolute; left: 292px; width: var(--webw, 420px); height: 48px; box-sizing: border-box; bottom: calc(12px + var(--webh, 520px) - 14px); z-index: 11;
     display: flex; align-items: center; gap: 2px; padding: 0 6px 14px 20px; border-radius: 14px 14px 0 0; background: var(--panel); border: 1px solid rgba(var(--acc-rgb), 0.5); border-bottom: 0; color: var(--ink);
     box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.3), 0 0 14px rgba(var(--acc-rgb), 0.12); -webkit-app-region: no-drag;
     transform: translateY(calc(var(--webh, 520px) + 6px)) scale(.1); transform-origin: 100% 100%; opacity: 0; pointer-events: none; transition: transform .4s cubic-bezier(.6, -0.3, .74, .05), opacity .16s ease-in .04s; will-change: transform, opacity; overflow: hidden; }   /* v54: bilah mengecil ke pojok kanan-bawah panel (dekat karakter), sejalan dengan panel yang tumbuh dari situ */
@@ -597,9 +597,9 @@
   /* v49: bar dan chat DIPERSEMPIT dari kiri (tepi kanan tetap), bukan digeser: garis petunjuk hijau (#barHint) dihitung dari tepi kanan bar, jadi tetap di bawah karakter */
   #root.dockleft #barWrap, #root.dockleft #log { width: calc(100% - var(--offl, 0px)); }
   /* v48: panel /chrome di KANAN karakter (Iris mentok kiri layar). Jendela melebar ke kanan, jadi lebar #root dikunci ke lebar jendela lama (440 + rpad) dan semua isinya tidak bergeser; menu dan popover di kiri panel seperti biasa */
-  #root.webright { right: auto; width: calc(440px + var(--rpad)); }
+  #root.webright { right: auto; width: calc(720px + var(--rpad)); }
   #root.webopen.webright #menu, #root.webopen.webright .pop { left: 2px; }
-  html.webright #webbar { left: 440px; }
+  html.webright #webbar { left: 720px; }
   html.webright #webbar:not(.show) { transform: translateY(calc(var(--webh, 520px) + 6px)) scale(.1); transform-origin: 0 100%; }
   /* v53f: menu dan popover menempel di kiri karakter lewat CSS murni (tanpa hitungan JS yang bisa basi). Karakter selalu rata kanan di dalam #root:
      tepi kiri kotak karakter = 100% - rpad - 12 (padding) - 320 (lebar #char). Batas kiri: tepi kiri jendela (2px), atau kanan panel /chrome yang sedang terbuka (--webx).
@@ -3963,6 +3963,8 @@
   html:root[data-theme="violet"] #root #cxRail .cxChip:hover { border-color: #3dd6c6; }
   html:root[data-theme="violet"] :is(#logBody, .pop)::-webkit-scrollbar-thumb { background: rgba(139, 124, 255, .45); border-radius: 8px; }
 
+  /* jendela 280 px lebih lebar di kiri (CARD_ROOM di main.js): elemen yang dipatok dari kiri digeser supaya tetap di dekat karakter */
+  #root:not(.webright) #sysHud { left: 294px; }
 </style>
 <style>
   /* panel /ingatan dan /papan: latar ikut wallpaper tema */
@@ -4049,6 +4051,7 @@
     <label class="dup row sw" title="Mood Iris naik turun menurut interaksi dan bertahan antarhari">Mood Iris <input type="checkbox" id="sMood"></label>
     <label class="dup row" title="Kualitas gambar. Otomatis menurunkan sendiri kalau laptop lag (juga lewat /kualitas)">Kualitas <select id="sQual" class="num sel"><option value="auto">Otomatis</option><option value="tinggi">Tinggi</option><option value="normal">Normal</option><option value="hemat">Hemat</option></select></label>
     <label class="dup row" title="Setengah badan = dari pinggang ke atas (karakter besar, seperti dulu). Tubuh penuh = sampai kaki (juga lewat /badan)">Tampilan <select id="sBody" class="num sel"><option value="half">Setengah badan</option><option value="full">Tubuh penuh</option></select></label>
+    <label class="dup row" title="Juga lewat /suara">Suara Iris <select id="sVoiceId" class="num sel"><option value="">Bawaan (.env)</option></select></label>
     <label class="dup row" title="Juga lewat /2d dan /3d">Gaya karakter <select id="sView" class="num sel"><option value="3d">3D (VRM)</option><option value="2d">2D (Live2D / sprite)</option></select></label>
     <div class="dup row">Impor <span><button type="button" class="pill" data-impor="vrm">3D (.vrm)</button> <button type="button" class="pill" data-impor="live2d">Live2D</button> <button type="button" class="pill" data-impor="sprite">Gambar 2D</button></span></div>
     <label class="dup row">Model Live2D <select id="sL2d" class="num sel"></select></label>
