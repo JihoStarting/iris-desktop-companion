@@ -87,24 +87,33 @@
 <sub>Karakter 2D dan Live2D belum diuji di overlay.</sub>
 
 <details>
-<summary><b>Semua pembaruan 18 sampai 25 Desember 2026</b></summary>
-<br>
+<summary><b>Rincian pembaruan Desember 2026</b></summary>
+
+#### Karakter dan suara
 
 - **Pilih suara Iris (v265)**: `/suara` menampilkan daftar suara VOICEVOX, `/suara <nomor atau nama>` menggantinya, `/suara acak` memilih suara lain secara acak, `/suara reset` kembali ke `.env`. Nama boleh diketik sebagian dengan urutan kata bebas. Bisa juga dari Pengaturan.
-- **Perbaikan overlay (25 Desember)**: widget yang saling bertabrakan, berkedip, lalu hilang saat aplikasi dibuka dan saat beralih ke bar input.
 - **Karakter 2D dan Live2D (v259 sampai v264)** *(belum diuji di overlay)*: `/2d` dan `/3d`, model Live2D Cubism 3/4, serta impor dan hapus model dari Pengaturan. Lihat [Karakter 2D, Live2D, dan impor model](#karakter-2d).
-- **`iris_rs` diperluas** dengan entropi, API-hash, spamsum, dekoder aset, dan Zstd; syarat Rust naik ke 1.87.
+
+#### Overlay dan perintah
+
+- **Perbaikan overlay (25 Desember)**: widget yang saling bertabrakan, berkedip, lalu hilang saat aplikasi dibuka dan saat beralih ke bar input.
 - **Lirik di kartu Lagu (v247 sampai v249b):** lirik berwaktu dari LRCLIB dengan sorotan baris, geseran per lagu, lirik di chip (opsional), pencarian manual dan versi lain, romaji / terjemah Indonesia (opt-in lewat 9Router lokal), serta penanganan video kompilasi YouTube. Perintah `/lagu` kini punya 40 lebih bentuk, lihat [Perintah `/lagu` lengkap](docs/PERINTAH.md#perintah-lagu-lengkap-v249).
 - **Ketik biasa jadi perintah (v245, v246):** kalimat tanpa `/` dipetakan ke perintah yang sama; kalimat bebas dipahami model lewat `/niat`.
+- **Tampilan dan tes (v258):** kartu Lagu, Sistem, dan lainnya dibuat tidak terpotong tepi layar *(belum diuji)*; ditambah tes keamanan `main.js` dan panduan [Tes dan CI](docs/TESTING.md).
+
+#### Keamanan
+
 - **Pengerasan keamanan (v249c):** path UNC ditolak (cegah bocor hash NTLM; `IRIS_ALLOW_UNC=1` membukanya), pemeriksa kode izin otomatis menolak operasi berukuran raksasa, berkas `/transkrip` yang menyamar sebagai media ditolak, dan LibreOffice yang menggantung dimatikan beserta anak prosesnya.
-- **README diperluas:** bagian [Alat unggulan](#alat-unggulan) (alur `/rea` dan terjemah layar), [Aliran data](#aliran-data), [Model ancaman](#model-ancaman), [Cek pasca-instal](#cek-pasca-instal), pohon diagnosis masalah, dan [referensi cepat protokol](#protokol).
+
+#### Di balik layar
+
+- **`iris_rs` diperluas** dengan entropi, API-hash, spamsum, dekoder aset, dan Zstd; syarat Rust naik ke 1.87.
 - **Kode tertata ulang** di `backend/`, `electron/`, dan `renderer/`; data dan log runtime pindah ke `storage/data/` dan `storage/logs/`.
 - **`/statistik llm`**, **model cadangan** opsional (`NINEROUTER_FALLBACK_MODEL`), dan **`/tekateki harian`** (v240).
 - **CCTV God Eye** didokumentasikan penuh (peta, dinding, rekam gerakan, kiosk), dan **`iris_rs/`** (akselerator Rust opsional untuk pemindai string `/rea`).
+- **README diperluas:** bagian [Alat unggulan](#alat-unggulan) (alur `/rea` dan terjemah layar), [Aliran data](#aliran-data), [Model ancaman](#model-ancaman), [Cek pasca-instal](#cek-pasca-instal), pohon diagnosis masalah, dan [referensi cepat protokol](#protokol).
 
-- **Tampilan dan tes (v258):** kartu Lagu, Sistem, dan lainnya dibuat tidak terpotong tepi layar *(belum diuji)*; ditambah tes keamanan `main.js` dan panduan [Tes dan CI](docs/TESTING.md).
-
-Rinciannya di [Changelog](docs/CHANGELOG.md) dan [docs/CCTV.md](docs/CCTV.md).
+Selengkapnya di [Changelog](docs/CHANGELOG.md) dan [docs/CCTV.md](docs/CCTV.md).
 
 </details>
 
@@ -112,46 +121,22 @@ Rinciannya di [Changelog](docs/CHANGELOG.md) dan [docs/CCTV.md](docs/CCTV.md).
 
 ## Sekilas
 
-<table>
-<tr>
-<td align="center" width="25%"><a href="#mulai-cepat"><b>🚀 Mulai</b></a><br><sub>Lite sekitar 5 menit</sub></td>
-<td align="center" width="25%"><a href="#karakter-2d"><b>🎭 Karakter</b></a><br><sub>3D, 2D, Live2D</sub></td>
-<td align="center" width="25%"><a href="#cctv"><b>📡 God Eye</b></a><br><sub>CCTV, peta, rekam</sub></td>
-<td align="center" width="25%"><a href="#keamanan"><b>🛡️ Keamanan</b></a><br><sub>Lima lapis pengaman</sub></td>
-</tr>
-</table>
+<p align="center">
+  <img src="docs/img/sekilas/anatomi.svg" width="100%" alt="Wajah: overlay Electron. Otak: server FastAPI. Tangan: Hermes Agent di sandbox.">
+</p>
 
-<table>
-<tr>
-<td width="33%" valign="top">
+<p align="center">
+<a href="#mulai-cepat"><img src="docs/img/sekilas/mulai.svg" width="24%" alt="Mulai cepat: Lite, sekitar 5 menit"></a>
+<a href="#karakter-2d"><img src="docs/img/sekilas/karakter.svg" width="24%" alt="Karakter: 3D, 2D, dan Live2D"></a>
+<a href="#cctv"><img src="docs/img/sekilas/cctv.svg" width="24%" alt="God Eye: CCTV, peta, rekaman"></a>
+<a href="#keamanan"><img src="docs/img/sekilas/keamanan.svg" width="24%" alt="Keamanan: Lima lapis pengaman"></a>
+</p>
 
-**Wajah dan suara**<br>
-Overlay Electron dengan avatar 3D (VRM) atau 2D (Live2D / sprite) yang melayang di atas aplikasi lain. Suara VOICEVOX, nada mengikuti emosi, lip-sync.
+Sekitar 37.800 baris di 16 berkas inti. Kesehatan layanan bisa dicek lewat `/health`, RAM lewat `/sistem`, pemakaian model lewat `/statistik llm`. Tiap area diberi label Lulus, Sebagian, atau Belum diuji di [Status](#status).
 
-</td>
-<td width="33%" valign="top">
-
-**Otak**<br>
-`server.py` (FastAPI + WebSocket) menyambung LLM, suara, agen, dokumen, dan OCR. Hanya mendengar di `127.0.0.1`.
-
-</td>
-<td width="33%" valign="top">
-
-**Tangan**<br>
-Hermes Agent di WSL2, terminalnya di sandbox Docker **tanpa jaringan**. Tindakan berisiko menunggu kartu izin darimu.
-
-</td>
-</tr>
-</table>
-
-| | |
-|---|---|
-| **Modular** | Tiap fitur gagal sendiri-sendiri; hanya chat dan avatar yang wajib |
-| **Skala** | Sekitar 37.800 baris di 16 berkas inti, 15 dokumen, 91 saluran IPC `invoke` / `send` di dua jembatan (54 di overlay, 37 di CCTV)|
-| **Pemantauan** | Pemakaian LLM per hari dan per fitur (`/statistik llm`), RAM (`/sistem`), kesehatan layanan (`/health`) |
-| **Status** | Tiap area berlabel Lulus, Sebagian, atau Belum diuji di [Status](#status) |
-
-### Pilih jalurmu
+<details>
+<summary><b>Cari bagian menurut kebutuhanmu</b></summary>
+<br>
 
 | Kamu ingin... | Mulai dari |
 |---|---|
@@ -168,6 +153,8 @@ Hermes Agent di WSL2, terminalnya di sandbox Docker **tanpa jaringan**. Tindakan
 | Ada yang error | [Pemecahan masalah](#pemecahan-masalah) |
 | Membaca atau mengembangkan kodenya | [Pengembangan](#pengembangan) |
 
+</details>
+
 > [!NOTE]
 > Proyek pribadi yang terus berkembang. Sebagian fitur sudah terbukti di PC pengembang, sebagian baru ditulis dan ditandai *(eksperimental)*. Daftarnya ada di [Status pengujian](docs/STATUS.md).
 
@@ -175,11 +162,9 @@ Hermes Agent di WSL2, terminalnya di sandbox Docker **tanpa jaringan**. Tindakan
 
 ## Prinsip rancangan
 
-- Selain chat dan avatar, semuanya opsional. Suara, agen, mikrofon, OCR, atau CCTV yang tidak terpasang tidak membuat server berhenti.
-- Server hanya mendengar di `127.0.0.1`. Ke mana teks dan gambar dikirim tergantung endpoint LLM yang kamu pasang: model lokal berarti data tetap di PC.
-- Pengamannya bertumpuk: token, sandbox, kartu izin, data tidak tepercaya diperlakukan sebagai data, dan fitur privasi mati bawaan. Satu lapis boleh bocor.
-- Fitur yang belum dicoba di PC diberi label eksperimental, tidak dianggap matang.
-- Yang dicatat hanya angka (pemakaian LLM, RAM, kesehatan layanan), tidak pernah isi percakapan.
+Iris tetap hidup dengan chat dan avatar saja. Suara, agen, mikrofon, OCR, dan CCTV boleh tidak terpasang tanpa membuat server berhenti.
+
+Pengamannya bertumpuk (token, sandbox, kartu izin, dan fitur privasi yang mati sejak awal) karena satu lapis bisa bocor. Server hanya mendengar di `127.0.0.1`, tetapi teks dan gambar tetap mengikuti endpoint LLM yang kamu pilih. Yang dicatat hanya angka, bukan isi percakapan, dan fitur yang belum dicoba di PC diberi label eksperimental.
 
 <img src="docs/img/divider.svg" width="100%" alt="">
 
@@ -219,6 +204,10 @@ Daftar lengkapnya ada di [docs/FITUR.md](docs/FITUR.md).
 
 Hanya chat dan karakter yang wajib. Sisanya gagal sendiri-sendiri, dengan pesan yang menyebut apa yang kurang.
 
+<details>
+<summary><b>Kebutuhan tiap fitur</b></summary>
+<br>
+
 | Fitur | Yang dibutuhkan | Kalau tidak ada |
 |---|---|---|
 | **Chat dan karakter** | Endpoint LLM kompatibel OpenAI (`NINEROUTER_URL`) dan `assets/models/iris.vrm` | Tidak jalan: kebutuhan minimum |
@@ -232,6 +221,8 @@ Hanya chat dan karakter yang wajib. Sisanya gagal sendiri-sendiri, dengan pesan 
 | `/rea` | Pustaka standar Python; folder `rea_triage_split/` harus ada | `/rea` tidak tersedia |
 | `/rea` lebih cepat | Opsional: modul Rust `iris_rs` yang kamu kompilasi sendiri | Otomatis memakai kode Python, hasil sama, lebih lambat pada berkas besar |
 | Mini-browser (`/chrome`) | Bawaan Electron | Bukan masalah |
+
+</details>
 
 <img src="docs/img/divider.svg" width="100%" alt="">
 
@@ -534,6 +525,10 @@ Ganti gaya lewat `/2d`, `/3d`, atau **Pengaturan → Gaya karakter**.
   <img src="docs/img/architecture.svg" alt="Diagram arsitektur: overlay Electron terhubung lewat WebSocket ke server.py, yang menghubungi 9Router, VOICEVOX, dan Hermes Agent lewat HTTP" width="100%">
 </p>
 
+<details>
+<summary><b>Diagram rinci Windows dan WSL2</b></summary>
+<br>
+
 ```mermaid
 flowchart LR
   subgraph WIN["Windows"]
@@ -554,6 +549,8 @@ flowchart LR
   H --> D
   O -.->|"IPC"| C
 ```
+
+</details>
 
 | Layanan | Port bawaan | Variabel | Wajib? |
 |---|---|---|:-:|
@@ -576,24 +573,24 @@ Satu pesan melewati beberapa lapisan sebelum Iris menjawab. Awalan `/agen` membe
 
 | Lapisan | Berkas utama | Baris | Tugas |
 |---|---|--:|---|
-| **Python** | `backend/server.py` | 6.748 | WebSocket, LLM, suara, agen, izin, kesehatan |
+| **Python** | `backend/server.py` | 6.779 | WebSocket, LLM, suara, agen, izin, kesehatan |
 | | `backend/iris_docs.py` | 2.761 | Foto ke PDF / Word, alat PDF, konversi, notulen, surat |
 | | `backend/iris_translate_img.py` | 1.767 | OCR dan penggambar ulang terjemahan layar |
 | | `backend/iris_games.py` | 1.147 | `/tekateki` (なぞなぞ): bank teka-teki, pembuat dan pemeriksa jawaban lewat LLM, tantangan harian, skor |
 | | `backend/iris_web.py` | 396 | Klien baca-saja jembatan mini-browser untuk Hermes (`state`, `text`, `elements`, `shot`) dengan pembersih isi web |
-| **Renderer** | `renderer/app.js` | 9.593 | Avatar VRM, bubble, perintah `/`, palet, monitor |
-| | `renderer/index.html` | 4.152 | Markup dan CSS overlay |
+| **Renderer** | `renderer/app.js` | 9.650 | Avatar VRM, bubble, perintah `/`, palet, monitor |
+| | `renderer/index.html` | 4.155 | Markup dan CSS overlay |
 | | `renderer/ctx.js` | 2.424 | Widget HUD: jam, cuaca, agenda, tugas, timer, lagu, aplikasi, status Iris |
-| **Electron** | `electron/main.js` | 3.933 | Jendela, tray, pintasan, IPC, keamanan jendela |
+| **Electron** | `electron/main.js` | 3.917 | Jendela, tray, pintasan, IPC, keamanan jendela |
 | | `electron/cctv/cctv-main.js` | 1.566 | `ffmpeg`, katalog, peta, klip gerakan, hitung kendaraan |
 | | `electron/cctv/cctv-core.js` | 359 | Pengurai portal dan alamat siaran, penyaring alamat lokal |
-| | `electron/ctx-main.js` | 491 | Sisi main widget HUD: cuaca, kalender, sistem, media, lirik |
+| | `electron/ctx-main.js` | 492 | Sisi main widget HUD: cuaca, kalender, sistem, media, lirik |
 | | `electron/cctv/cctv-alat.js` | 119 | Alat CLI: `cek` (diagnosis portal) dan `siapkan` (unduh model) |
 | | `electron/preload.js` | 137 | Jembatan sempit renderer ke main |
 | | `electron/cctv/cctv-preload.js` | 63 | Jembatan sempit jendela CCTV ke main |
 | **Jendela CCTV** | `electron/cctv/cctv.html` | 2.100 | Dinding, peta God Eye, penanda, klip, HUD |
 
-Angka baris dihitung ulang dengan `wc -l` dari berkas yang diunggah pada 24 Desember 2026. Modul `/rea` dan peluncur tidak termasuk.
+Angka baris dihitung ulang dengan `wc -l` dari berkas yang diunggah pada 27 Desember 2026. Modul `/rea` dan peluncur tidak termasuk.
 
 | Antarmuka | Rincian |
 |---|---|
@@ -616,6 +613,10 @@ Agen punya akses ke komputermu, jadi pengamannya dibuat berlapis.
 
 <p align="center"><img src="docs/img/security.svg" width="100%" alt="Lima lapis pengaman IRIS"></p>
 
+<details>
+<summary><b>Cara kerja tiap lapis</b></summary>
+<br>
+
 | Lapis | Pengaman | Cara kerjanya |
 |:-:|---|---|
 | **01** | Jaringan | Server hanya di `127.0.0.1`; `COMPANION_TOKEN` wajib (minimal 16 karakter), server berhenti bila kosong atau terlalu pendek |
@@ -623,6 +624,8 @@ Agen punya akses ke komputermu, jadi pengamannya dibuat berlapis.
 | **03** | Persetujuan | Tindakan berisiko ditahan dulu: kartu Izinkan sekali / Tolak (dua klik); tanpa jawaban berarti ditolak |
 | **04** | Isi tidak tepercaya | Isi web, file, dan dokumen diperlakukan sebagai data, bukan perintah |
 | **05** | Privasi | Fitur yang menyentuh privasi mati secara bawaan |
+
+</details>
 
 > [!WARNING]
 > Pengaman ini punya batas. Agen pernah melaporkan "berhasil dihapus" padahal tidak ada tindakan; Iris menambah `[Verifikasi Iris]` untuk path di folder kerja, tetapi tetap cek dengan `dir` atau `ls`. Riwayat dan memori tersimpan polos di disk, jadi jangan taruh folder proyek di drive yang tersinkron ke cloud.

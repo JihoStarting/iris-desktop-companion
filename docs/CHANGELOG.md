@@ -23,6 +23,11 @@
 </sub></p>
 <!-- iris-docs-nav:end -->
 
+## Pilih suara Iris (v265)
+
+- `/suara` menampilkan daftar suara VOICEVOX; `/suara <nomor atau nama>` menggantinya, `/suara acak` memilih acak, `/suara reset` kembali ke `.env`.
+
+
 ---
 
 ## Riwayat pembaruan

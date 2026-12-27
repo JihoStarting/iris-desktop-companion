@@ -39,7 +39,8 @@ Ketik di kotak input overlay. Ketik `/help` untuk daftar lengkap di aplikasi. Pe
 | `/chrome`, `/akun` | Mini-browser multi-akun, lihat [bagiannya](PANDUAN.md#mini-browser-chrome) |
 | `/lokal daftar` | Daftar aplikasi yang boleh dibuka; ketik nomor atau nama untuk membukanya |
 | `/ringkas <link video> [fokus]` (alias `/summarize`) | Hermes mengambil transkrip video lalu merangkumnya; tanpa link memakai link di clipboard |
-| `/vagen [nyala\|mati]` (alias `/suara`) | Ucapan berbentuk perintah (timer, tema, layar, dan sebagainya) atau tugas (buka, cari, cek, dan sebagainya) otomatis dijalankan; tanpa argumen menampilkan daftar contoh. Kalimat tanya tetap jadi obrolan biasa |
+| `/vagen [nyala\|mati]` | Ucapan berbentuk perintah (timer, tema, layar, dan sebagainya) atau tugas (buka, cari, cek, dan sebagainya) otomatis dijalankan; tanpa argumen menampilkan daftar contoh. Kalimat tanya tetap jadi obrolan biasa |
+| `/suara [nomor\|nama\|acak\|reset]` | Pilih suara Iris (VOICEVOX); tanpa argumen menampilkan daftarnya (v265) |
 | `/niat [nyala\|mati\|agen nyala\|mati\|luas nyala\|mati\|uji <kalimat>]` (alias `/pahami`) | **AI perintah (v246).** Ketik bebas seperti ngobrol tanpa `/`, mis. `ingatkan aku 10 menit lagi buat angkat jemuran`, `bangunin aku jam setengah 6 pagi besok`, `tolong ganti tema jadi gelap dan kecilin suaramu`, atau `carikan file proposal KKNT di folder Download`. Pola lokal v245 dicoba dulu (cepat, tanpa model); bila tidak cocok dan kalimatnya berbau perintah, model memilih: perintah `/` dari daftar, tugas agen, atau obrolan biasa. Chat menampilkan `dijalankan sebagai: ...` supaya kelihatan apa yang terjadi. Perintah yang menghapus atau mengosongkan data, menjadwalkan agen, atau membuka alat RE **tidak pernah** dijalankan otomatis (ditampilkan, ketik sendiri). Tugas agen memakai kalimatmu apa adanya lewat jalur `/agen` biasa, jadi kartu konfirmasi dan izin Hermes tetap berlaku. Ragu, galat, atau waktu habis = obrolan biasa. `uji <kalimat>` menampilkan usul model tanpa menjalankannya; `luas` menanyakan hampir semua kalimat pendek ke model (lebih lambat dan boros kuota); awali `\` untuk memaksa obrolan biasa. Bawaan nyala |
 | `/status` | Tampilkan hasil `/health` (VOICEVOX, 9Router, Hermes, token) |
 | `/kualitas [auto\|tinggi\|normal\|hemat]` | Atur kualitas gambar; tanpa argumen melaporkan tingkat sekarang. Perintah ini juga mengosongkan batas bawah otomatis yang dinaikkan setelah WebGL hilang |
@@ -241,7 +242,7 @@ Beberapa perintah punya nama lain (kebanyakan bahasa Inggris atau singkatan). Me
 | `/todo` | `/tugasku`, `/tugas` |
 | `/pagi` | `/rekap`, `/recap` |
 | `/rangkum` | `/ringkas` |
-| `/volume` | `/vol`, `/suara` |
+| `/volume` | `/vol` |
 | `/bersih` | `/clear` |
 | `/pengaturan` | `/set`, `/settings` |
 | `/muatulang` | `/reload` |
