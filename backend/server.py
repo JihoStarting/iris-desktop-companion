@@ -6405,11 +6405,17 @@ async def voice_list(ws: WebSocket, client: httpx.AsyncClient) -> None:
     try:
         r = await client.get(f"{VOICEVOX_URL}/speakers", timeout=10)
         r.raise_for_status()
+        speakers = r.json()
         voices = [{"id": int(st["id"]), "name": f"{sp['name']} ({st['name']})"[:80]}
-                  for sp in r.json() for st in sp.get("styles", []) if st.get("type", "talk") == "talk"]
+                  for sp in speakers for st in sp.get("styles", [])
+                  if (st.get("type") or "talk") not in ("sing", "singing_teacher", "frame_decode")]
     except Exception as e:
         _log(f"[WARN] daftar suara: {e!r}", flush=True)
         error = "VOICEVOX tidak menjawab"
+    else:
+        if not voices:
+            types = sorted({str(st.get("type")) for sp in speakers for st in sp.get("styles", [])})
+            _log(f"[WARN] daftar suara kosong: {VOICEVOX_URL} memberi {len(speakers)} karakter, tipe gaya {types}", flush=True)
     await safe_send(ws, {"type": "voices", "voices": voices, "error": error,
                          "current": VOICE_OVERRIDE if VOICE_OVERRIDE is not None else SPEAKER})
 

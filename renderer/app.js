@@ -4202,13 +4202,15 @@ gid('sBody').addEventListener('change', () => { SET.fullBody = gid('sBody').valu
 gid('sView').addEventListener('change', () => setView2d(gid('sView').value === '2d'));
 /* ---------- v265: pilih suara VOICEVOX ---------- */
 let voices = [], voiceWant = null;   // voiceWant: argumen /suara yang menunggu daftar dari server
-const VOICE_FAV = [2, 8, 14];   // Shikoku Metan, Kasukabe Tsumugi, Meimei Himari (gaya normal)
+// hanya suara pilihan pemilik yang ditampilkan (gaya normal); tambah satu baris untuk menambah suara
+const VOICE_LIST = [[2, 'Shikoku Metan'], [8, 'Kasukabe Tsumugi'], [14, 'Meimei Himari']];
 function voiceSaved() {
   try { const v = localStorage.getItem('iris.voice'); return v !== null && /^\d{1,6}$/.test(v) ? Number(v) : null; } catch { return null; }
 }
 function onVoices(m) {
-  const rank = (v) => { const i = VOICE_FAV.indexOf(v.id); return i < 0 ? VOICE_FAV.length : i; };   // favorit pemilik di atas
-  voices = (Array.isArray(m.voices) ? m.voices : []).slice().sort((x, y) => rank(x) - rank(y));
+  const ada = new Set((Array.isArray(m.voices) ? m.voices : []).map((v) => v.id));
+  voices = VOICE_LIST.filter(([id]) => ada.has(id)).map(([id, name]) => ({ id, name }));
+  if (voices.length && voiceSaved() !== null && !voices.some((v) => v.id === voiceSaved())) setVoice(null);   // pilihan lama di luar daftar
   const sel = gid('sVoiceId');
   if (sel) {
     sel.replaceChildren(new Option('Bawaan (.env)', ''), ...voices.map((v, i) => new Option((i + 1) + ' · ' + v.name, String(v.id))));

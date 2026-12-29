@@ -91,7 +91,7 @@
 
 #### Karakter dan suara
 
-- **Pilih suara Iris (v265)**: `/suara` menampilkan daftar suara VOICEVOX, `/suara <nomor atau nama>` menggantinya, `/suara acak` memilih suara lain secara acak, `/suara reset` kembali ke `.env`. Nama boleh diketik sebagian dengan urutan kata bebas. Bisa juga dari Pengaturan.
+- **Pilih suara Iris (v265)**: tiga suara pilihan, yaitu Shikoku Metan, Kasukabe Tsumugi, dan Meimei Himari. `/suara` menampilkan daftarnya, `/suara <nomor atau nama>` menggantinya, `/suara acak` memilih yang lain, `/suara reset` kembali ke `.env`. Bisa juga dari Pengaturan. Daftarnya diubah di `VOICE_LIST` (`renderer/app.js`).
 - **Karakter 2D dan Live2D (v259 sampai v264)** *(belum diuji di overlay)*: `/2d` dan `/3d`, model Live2D Cubism 3/4, serta impor dan hapus model dari Pengaturan. Lihat [Karakter 2D, Live2D, dan impor model](#karakter-2d).
 
 #### Overlay dan perintah

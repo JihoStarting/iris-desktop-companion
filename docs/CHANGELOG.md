@@ -25,7 +25,8 @@
 
 ## Pilih suara Iris (v265)
 
-- `/suara` menampilkan daftar suara VOICEVOX; `/suara <nomor atau nama>` menggantinya, `/suara acak` memilih acak, `/suara reset` kembali ke `.env`.
+- `/suara` menampilkan tiga suara pilihan (Shikoku Metan, Kasukabe Tsumugi, Meimei Himari); `/suara <nomor atau nama>` menggantinya, `/suara acak` memilih acak, `/suara reset` kembali ke `.env`.
+- Perbaikan: daftar suara tidak lagi kosong pada mesin VOICEVOX yang melabeli gaya bicara `streaming_talk`.
 
 
 ---
