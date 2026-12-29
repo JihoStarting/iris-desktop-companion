@@ -99,5 +99,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install pip-audit
-      - run: python -m pip_audit -r requirements.lock.txt --no-deps
+      # Pillow 13.0.0: crash di ImageMath, belum ada rilis perbaikan (dijadwalkan 13.1.0). Proyek ini tidak memakai ImageMath.
+      # HAPUS --ignore-vuln setelah Pillow 13.1.0 terbit dan requirements.lock.txt dinaikkan (dicatat 29 Desember 2026).
+      - run: python -m pip_audit -r requirements.lock.txt --no-deps --ignore-vuln CVE-2026-137940
 
