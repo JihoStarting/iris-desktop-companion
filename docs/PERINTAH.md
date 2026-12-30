@@ -110,6 +110,8 @@ Belum dites di overlay (lihat [Status pengujian](STATUS.md#status-pengujian)). H
 
 Alias bahasa Inggris: `/split`, `/rotate`, `/compress`, `/resize`, `/convert`, `/merge`, `/word`, `/minutes`, `/letter`. `/convert` mengubah format **gambar** (`/ubah`); untuk Word, PDF, dan Excel pakai `/konversi` (alias `/format`).
 
+**Foto HEIC (iPhone).** Butuh paket opsional `pillow-heif` (`.\.venv\Scripts\python.exe -m pip install pillow-heif`), lalu server di-restart. Menyeret file `.heic` / `.heif` ke Iris langsung menjadikannya PDF; tahan **Shift** saat menyeret untuk triase `/rea`.
+
 **Dependensi.** Wajib: `pillow` (dan `pypdf` untuk `/gabung` dan alat PDF). `/konversi` memakai `python-docx` (baca `.docx`), `pypdf` (baca PDF), `reportlab` (tulis PDF), dan `openpyxl` (baca dan tulis `.xlsx`); tiap jalur hanya butuh paketnya sendiri dan memberi pesan yang menyebut paket yang kurang. `xlrd` (baca `.xls` lama) dan LibreOffice (`.doc`, `.xls`, PDF dengan tata letak asli) opsional. Opsional lain, masing-masing hanya membuka satu kemampuan: `reportlab` (`/surat ... pdf`, v154), `python-docx` (`/docx ke`), `pypdfium2` (`/pdf2img` halaman teks atau vektor), `pillow-heif` (foto HEIC), `opencv-python-headless` (pelurusan foto kertas, perataan cahaya, deteksi putar), `pytesseract` + Tesseract (`/pdf dicari`, deteksi orientasi OSD), `faster-whisper` (`/notulen` dari audio). Tanpa yang opsional, fitur terkait memberi pesan jelas atau dilewati; mode scan tetap jalan tanpa OpenCV.
 
 Variabel lingkungan untuk fitur ini ada di tabel [Opsional (`IRIS_*`)](KONFIGURASI.md#opsional-iris_).

@@ -23,6 +23,10 @@
 </sub></p>
 <!-- iris-docs-nav:end -->
 
+## Seret foto HEIC jadi PDF
+
+- File `.heic` / `.heif` yang diseret ke Iris sekarang dijadikan PDF, tidak lagi ditriase `/rea` (Shift + seret tetap ke `/rea`). Butuh `pillow-heif`. Belum diuji di overlay.
+
 ## Pilih suara Iris (v265)
 
 - `/suara` menampilkan tiga suara pilihan (Shikoku Metan, Kasukabe Tsumugi, Meimei Himari); `/suara <nomor atau nama>` menggantinya, `/suara acak` memilih acak, `/suara reset` kembali ke `.env`.

@@ -429,6 +429,8 @@ Kalimat biasa butuh `/alami nyala`. *by: KangJiho*
 | **Suara** | `/stt`, `/vagen`, `/lokal`, `/volume`, `/bisu` (`/mute`), `/vv`, `/suara` |
 | **Sistem** | `/sistem`, `/kualitas` (`/gpu`), `/palet`, `/pengaturan`, `/muatulang`, `/ekspor`, `/uji` |
 
+**Foto HEIC (iPhone).** Butuh paket opsional `pillow-heif` (`.\.venv\Scripts\python.exe -m pip install pillow-heif`), lalu server di-restart. Menyeret file `.heic` / `.heif` ke Iris langsung menjadikannya PDF; tahan **Shift** saat menyeret untuk triase `/rea`.
+
 Alias lengkap ada di [docs/PERINTAH.md](docs/PERINTAH.md#alias-perintah).
 
 <details>
