@@ -2966,8 +2966,16 @@ document.addEventListener('drop', (e) => {
   dragDepth = 0; rootEl.classList.remove('dragging');
   const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
   const toAttach = (f) => { const k = attachKind(f); return !!k && (k === 'image' || (!e.shiftKey && !(k === 'text' && RISKY_DROP.has(extOf(f))))); };
-  const att = files.filter(toAttach);
-  const others = files.filter((f) => !toAttach(f));
+  // foto HEIC / HEIF (iPhone) tidak bisa dibaca peramban: langsung dijadikan PDF oleh server, bukan ditriase /rea. Shift = tetap /rea.
+  const heic = [], rest = [];
+  for (const f of files) {
+    let p = '';
+    if (!e.shiftKey && /^hei[cf]$/.test(extOf(f))) { try { p = window.companion.pathForFile(f); } catch { /* abaikan */ } }
+    if (p) heic.push('"' + p + '"'); else rest.push(f);
+  }
+  if (heic.length) { openChat(); slashCmd('/pdf ' + heic.join(' ')); }
+  const att = rest.filter(toAttach);
+  const others = rest.filter((f) => !toAttach(f));
   if (att.length) addAttachFiles(att);
   if (others.length) dropToRea(others);
 });
