@@ -6,6 +6,8 @@ use std::collections::HashSet;
 use std::panic::catch_unwind;
 use std::time::Instant;
 
+mod tools;
+
 #[inline]
 fn printable(b: u8) -> bool {
     (0x20..=0x7e).contains(&b)
@@ -450,6 +452,7 @@ fn spamsum<'py>(py: Python<'py>, data: &[u8], bs: u64) -> PyResult<(Bound<'py, P
 
 #[pymodule]
 fn iris_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    tools::register(m)?;
     m.add_function(wrap_pyfunction!(strings, m)?)?;
     m.add_function(wrap_pyfunction!(entropy, m)?)?;
     m.add_function(wrap_pyfunction!(add_diff, m)?)?;

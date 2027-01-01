@@ -196,6 +196,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from dotenv import load_dotenv
 
+import iris_tools
 import iris_http   # v257: kebijakan timeout dan retry bersama (iris_http.py)
 import iris_log
 from iris_voice import VoiceRestarter, apply_voice_style, extract_moras
@@ -3423,6 +3424,17 @@ async def handle_funfact(ws: WebSocket, client: httpx.AsyncClient, topic: str, s
 
 
 
+async def handle_tool(ws: WebSocket, cmd: str, arg: str) -> None:
+    """/carifile, /proses, /buka, /jenis: hasil teks saja, tanpa model dan tanpa suara."""
+    try:
+        out = await asyncio.to_thread(iris_tools.run, cmd, arg)
+    except Exception as e:
+        _log(f"[WARN] /{cmd} gagal: {e!r}")
+        out = f"/{cmd} gagal: {e}"
+    await safe_send(ws, {"type": "segment", "text": out, "jp": "", "emotion": "neutral", "audio": None, "moras": []})
+    await safe_send(ws, {"type": "done", "interrupted": False})
+
+
 async def handle_command_lines(ws: WebSocket, client: httpx.AsyncClient, lines: list[str]) -> None:
     try:
         for ln in lines:
@@ -6145,6 +6157,14 @@ class WsSession:
             await safe_send(ws, {"type": "error", "message": "Sebagian gambar diabaikan (format atau ukuran tidak valid)"})
         if images and not text:
             text = DEFAULT_IMG_PROMPT
+        tool_m = iris_tools.CMD_RE.match(unwrap_explain(text).strip()) if (text and not has_att) else None
+        if tool_m:
+            if self.current and not self.current.done():
+                await safe_send(ws, {"type": "error", "message": "Tunggu balasan atau tugas yang sedang berjalan selesai dulu."})
+                return
+            self.current_is_agent = False
+            self.current = asyncio.create_task(handle_tool(ws, tool_m.group(1), tool_m.group(2) or ""))
+            return
         cmd_m = MEMORY_CMD_RE.match(unwrap_explain(text)) if (text and not has_att) else None
         if cmd_m:
             if self.current and not self.current.done():
