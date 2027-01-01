@@ -3871,7 +3871,15 @@ function toggleMenuStyle() {
 }
 function placeFloat(el) {
   if (el === menuEl && applyMenuStyle()) { placeMind(); return; }
-  placeFloatBase(el); nearChar(el);
+  placeFloatBase(el);
+  if (el === clipPop) {   // tawaran (mis. Unduhan): strip ringkas selebar bar input, tepat di atasnya
+    el.style.removeProperty('width');
+    if (el.classList.contains('offer')) {
+      const b = gid('bar').getBoundingClientRect(), pl = el.offsetParent ? el.offsetParent.getBoundingClientRect().left : 0;
+      if (b.width > 100) { el.style.left = Math.round(b.left - pl) + 'px'; el.style.setProperty('width', Math.round(b.width) + 'px', 'important'); return; }
+    }
+  }
+  nearChar(el);
 }
 /* v53b: jendela bisa berubah ukuran setelah menu terbuka (panel /chrome baru ditutup dan jendela masih menyempit, karakter bergeser). Tanpa ini menu tertinggal
    di posisi lama yang jauh dari karakter. Susun ulang saat ukuran berubah, dan sekali lagi sebentar setelah terbuka. */
@@ -4998,6 +5006,7 @@ function onClipOffer(raw) {
   if (asleep || quiet || peekMode || peeking || current) return;
   if ([menuEl, setPop, timerPop, outfitPop, clipPop].some((p) => p.classList.contains('open'))) return;
   clipOfferAt = now; clipOfferText = t;
+  clipPop.classList.remove('offer');
   clipPop.querySelector('h4').textContent = 'Teks disalin';
   gid('clipPrev').textContent = t.length > 120 ? t.slice(0, 120) + '…' : t;
   const box = gid('clipChips'); box.textContent = '';
@@ -5680,6 +5689,7 @@ function openOfferPop(text, chips, ms, title = 'Tawaran') {
     b.addEventListener('click', () => { closePops(); try { fn(); } catch { /* abaikan */ } });
     box.appendChild(b);
   }
+  clipPop.classList.add('offer');
   openPop(clipPop); clearTimeout(popT); popT = setTimeout(closePopsAuto, ms || 15000);
 }
 const AREA_ACTIONS = [

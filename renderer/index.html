@@ -313,6 +313,10 @@
     color: var(--ink); word-break: break-word; animation: pop .18s ease-out;
   }
   .msg.iris p { white-space: pre-wrap; overflow-wrap: anywhere; }
+  #root #clipPop.offer.open { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 10px; }
+  #root #clipPop.offer h4 { display: none; }
+  #root #clipPop.offer #clipPrev { flex: 1 1 140px; min-width: 0; max-height: 2.6em; }
+  #root #clipPop.offer #clipChips { display: flex; flex-flow: row wrap; gap: 6px; }
   @keyframes pop { from { opacity: 0; transform: translateY(4px) scale(0.98); } to { opacity: 1; transform: none; } }
   .msg.user { align-self: flex-end; background: linear-gradient(135deg, var(--bub1), var(--bub2)); border-bottom-right-radius: 4px; color: #fff; }
   .msg.iris { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
