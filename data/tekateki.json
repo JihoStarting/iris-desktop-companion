@@ -5,8 +5,12 @@
       "id": "id-001",
       "bahasa": "id",
       "pertanyaan": "Makin banyak diambil, makin besar. Apa itu?",
-      "jawaban": ["lubang"],
-      "varian": ["lobang"],
+      "jawaban": [
+        "lubang"
+      ],
+      "varian": [
+        "lobang"
+      ],
       "petunjuk": [
         "Biasanya ada di tanah.",
         "Orang membuatnya dengan menggali.",
@@ -18,8 +22,14 @@
       "id": "id-002",
       "bahasa": "id",
       "pertanyaan": "Aku punya kota tapi tidak ada rumah, punya gunung tapi tidak ada pohon, punya air tapi tidak ada ikan. Aku apa?",
-      "jawaban": ["peta"],
-      "varian": ["peta dunia", "atlas", "map"],
+      "jawaban": [
+        "peta"
+      ],
+      "varian": [
+        "peta dunia",
+        "atlas",
+        "map"
+      ],
       "petunjuk": [
         "Sering dipakai saat bepergian.",
         "Bentuknya selembar kertas atau tampilan di layar ponsel.",
@@ -31,8 +41,12 @@
       "id": "id-003",
       "bahasa": "id",
       "pertanyaan": "Apa yang selalu naik tapi tidak pernah turun?",
-      "jawaban": ["umur"],
-      "varian": ["usia"],
+      "jawaban": [
+        "umur"
+      ],
+      "varian": [
+        "usia"
+      ],
       "petunjuk": [
         "Bertambah setiap ulang tahun.",
         "Tidak ada yang bisa menghentikannya.",
@@ -44,8 +58,16 @@
       "id": "id-004",
       "bahasa": "id",
       "pertanyaan": "Punya kepala dan ekor tapi tidak punya badan. Apa itu?",
-      "jawaban": ["koin"],
-      "varian": ["uang logam", "uang koin", "logam", "receh", "recehan"],
+      "jawaban": [
+        "koin"
+      ],
+      "varian": [
+        "uang logam",
+        "uang koin",
+        "logam",
+        "receh",
+        "recehan"
+      ],
       "petunjuk": [
         "Ada di dompet atau celengan.",
         "Sering dilempar untuk menentukan pilihan.",
@@ -57,8 +79,12 @@
       "id": "id-005",
       "bahasa": "id",
       "pertanyaan": "Apa yang makin basah kalau dipakai untuk mengeringkan?",
-      "jawaban": ["handuk"],
-      "varian": ["anduk"],
+      "jawaban": [
+        "handuk"
+      ],
+      "varian": [
+        "anduk"
+      ],
       "petunjuk": [
         "Ada di kamar mandi.",
         "Dipakai setelah mandi.",
@@ -72,8 +98,17 @@
       "pertanyaan": "パンはパンでも、食べられないパンは？",
       "baca": "パンはパンでも、たべられないパンは？",
       "terjemah": "Sama-sama 「pan」, tapi pan apa yang tidak bisa dimakan?",
-      "jawaban": ["フライパン"],
-      "varian": ["ふらいぱん", "furaipan", "frypan", "fry pan", "wajan", "penggorengan"],
+      "jawaban": [
+        "フライパン"
+      ],
+      "varian": [
+        "ふらいぱん",
+        "furaipan",
+        "frypan",
+        "fry pan",
+        "wajan",
+        "penggorengan"
+      ],
       "petunjuk": [
         "Ada di dapur.",
         "Dipakai untuk menggoreng telur.",
@@ -87,8 +122,18 @@
       "pertanyaan": "上は大水、下は大火事。なーんだ？",
       "baca": "うえはおおみず、したはおおかじ。なーんだ？",
       "terjemah": "Atasnya banjir besar, bawahnya kebakaran besar. Apa itu?",
-      "jawaban": ["お風呂"],
-      "varian": ["おふろ", "風呂", "ふろ", "ofuro", "furo", "bak mandi", "bak air panas"],
+      "jawaban": [
+        "お風呂"
+      ],
+      "varian": [
+        "おふろ",
+        "風呂",
+        "ふろ",
+        "ofuro",
+        "furo",
+        "bak mandi",
+        "bak air panas"
+      ],
       "petunjuk": [
         "Dipakai tiap malam di rumah Jepang.",
         "Airnya dipanaskan dari bawah.",
@@ -102,8 +147,17 @@
       "pertanyaan": "朝は四本足、昼は二本足、夜は三本足。なーんだ？",
       "baca": "あさはよんほんあし、ひるはにほんあし、よるはさんぼんあし。なーんだ？",
       "terjemah": "Pagi berkaki empat, siang berkaki dua, malam berkaki tiga. Apa itu?",
-      "jawaban": ["人間"],
-      "varian": ["にんげん", "人", "ひと", "ningen", "hito", "manusia"],
+      "jawaban": [
+        "人間"
+      ],
+      "varian": [
+        "にんげん",
+        "人",
+        "ひと",
+        "ningen",
+        "hito",
+        "manusia"
+      ],
       "petunjuk": [
         "Ini teka-teki terkenal dari Sphinx.",
         "Pagi, siang, dan malam melambangkan tahap kehidupan.",
@@ -117,8 +171,13 @@
       "pertanyaan": "前から読んでも後ろから読んでも同じ、赤い野菜は？",
       "baca": "まえからよんでもうしろからよんでもおなじ、あかいやさいは？",
       "terjemah": "Dibaca dari depan atau dari belakang hasilnya sama. Sayur merah apa itu?",
-      "jawaban": ["トマト"],
-      "varian": ["とまと", "tomato"],
+      "jawaban": [
+        "トマト"
+      ],
+      "varian": [
+        "とまと",
+        "tomato"
+      ],
       "petunjuk": [
         "Sering ada di salad dan saus.",
         "Warnanya merah dan bentuknya bulat.",
@@ -132,14 +191,323 @@
       "pertanyaan": "雨のあとにかかるけれど、渡れない橋は？",
       "baca": "あめのあとにかかるけれど、わたれないはしは？",
       "terjemah": "Jembatan yang muncul setelah hujan tapi tidak bisa diseberangi. Apa itu?",
-      "jawaban": ["虹"],
-      "varian": ["にじ", "niji", "pelangi"],
+      "jawaban": [
+        "虹"
+      ],
+      "varian": [
+        "にじ",
+        "niji",
+        "pelangi"
+      ],
       "petunjuk": [
         "Warnanya banyak.",
         "Muncul ketika hujan dan matahari bertemu.",
         "Dibaca に-じ, hanya dua kana."
       ],
       "penjelasan": "虹 (niji) adalah pelangi, jembatan warna-warni di langit yang tidak bisa diseberangi."
+    },
+    {
+      "id": "id-006",
+      "bahasa": "id",
+      "pertanyaan": "Punya mata, tapi tidak bisa melihat. Apa itu?",
+      "jawaban": [
+        "jarum"
+      ],
+      "varian": [
+        "jarum jahit"
+      ],
+      "petunjuk": [
+        "Ada di kotak jahit.",
+        "Tajam dan kecil.",
+        "Diawali huruf J."
+      ],
+      "penjelasan": "Jawabannya jarum."
+    },
+    {
+      "id": "id-007",
+      "bahasa": "id",
+      "pertanyaan": "Punya tangan, tapi tidak bisa memegang apa pun. Apa itu?",
+      "jawaban": [
+        "jam"
+      ],
+      "varian": [
+        "arloji",
+        "jam dinding"
+      ],
+      "petunjuk": [
+        "Sering ditempel di tembok.",
+        "Memberi tahu waktu.",
+        "Diawali huruf J."
+      ],
+      "penjelasan": "Jawabannya jam."
+    },
+    {
+      "id": "id-008",
+      "bahasa": "id",
+      "pertanyaan": "Selalu mengikutimu saat terang, menghilang saat gelap. Apa itu?",
+      "jawaban": [
+        "bayangan"
+      ],
+      "varian": [
+        "bayang",
+        "bayang bayang"
+      ],
+      "petunjuk": [
+        "Warnanya gelap.",
+        "Muncul karena cahaya terhalang.",
+        "Diawali huruf B."
+      ],
+      "penjelasan": "Jawabannya bayangan."
+    },
+    {
+      "id": "id-009",
+      "bahasa": "id",
+      "pertanyaan": "Giginya banyak, tapi tidak pernah menggigit. Apa itu?",
+      "jawaban": [
+        "sisir"
+      ],
+      "varian": [
+        "sisir rambut"
+      ],
+      "petunjuk": [
+        "Dipakai di depan cermin.",
+        "Untuk merapikan rambut.",
+        "Diawali huruf S."
+      ],
+      "penjelasan": "Jawabannya sisir."
+    },
+    {
+      "id": "id-010",
+      "bahasa": "id",
+      "pertanyaan": "Makin lama bekerja, badannya makin pendek. Apa itu?",
+      "jawaban": [
+        "lilin"
+      ],
+      "varian": [
+        "lilin ulang tahun"
+      ],
+      "petunjuk": [
+        "Dicari saat listrik mati.",
+        "Punya sumbu.",
+        "Diawali huruf L."
+      ],
+      "penjelasan": "Jawabannya lilin."
+    },
+    {
+      "id": "id-011",
+      "bahasa": "id",
+      "pertanyaan": "Punyamu, tapi orang lain yang lebih sering memakainya. Apa itu?",
+      "jawaban": [
+        "nama"
+      ],
+      "varian": [
+        "namamu"
+      ],
+      "petunjuk": [
+        "Kamu mendapatkannya sejak lahir.",
+        "Dipakai untuk memanggilmu.",
+        "Diawali huruf N."
+      ],
+      "penjelasan": "Jawabannya nama."
+    },
+    {
+      "id": "id-012",
+      "bahasa": "id",
+      "pertanyaan": "Harus dipecahkan dulu baru bisa dimasak. Apa itu?",
+      "jawaban": [
+        "telur"
+      ],
+      "varian": [
+        "telor",
+        "telur ayam"
+      ],
+      "petunjuk": [
+        "Punya cangkang.",
+        "Dalamnya ada kuning.",
+        "Diawali huruf T."
+      ],
+      "penjelasan": "Jawabannya telur."
+    },
+    {
+      "id": "id-013",
+      "bahasa": "id",
+      "pertanyaan": "Bisa menjawab tanpa punya mulut. Apa itu?",
+      "jawaban": [
+        "gema"
+      ],
+      "varian": [
+        "gaung",
+        "echo"
+      ],
+      "petunjuk": [
+        "Sering ada di gua.",
+        "Suaramu sendiri yang kembali.",
+        "Diawali huruf G."
+      ],
+      "penjelasan": "Jawabannya gema."
+    },
+    {
+      "id": "id-014",
+      "bahasa": "id",
+      "pertanyaan": "Punya leher, tapi tidak punya kepala. Apa itu?",
+      "jawaban": [
+        "botol"
+      ],
+      "varian": [
+        "botol minum"
+      ],
+      "petunjuk": [
+        "Bisa diisi air.",
+        "Biasanya bertutup.",
+        "Diawali huruf B."
+      ],
+      "penjelasan": "Jawabannya botol."
+    },
+    {
+      "id": "id-015",
+      "bahasa": "id",
+      "pertanyaan": "Kakinya empat, tapi tidak pernah berjalan. Apa itu?",
+      "jawaban": [
+        "meja"
+      ],
+      "varian": [
+        "meja makan"
+      ],
+      "petunjuk": [
+        "Ada di ruang kelas.",
+        "Tempat menaruh buku.",
+        "Diawali huruf M."
+      ],
+      "penjelasan": "Jawabannya meja."
+    },
+    {
+      "id": "ja-006",
+      "bahasa": "ja",
+      "pertanyaan": "いすはいすでも、冷たくて甘いいすは？",
+      "baca": "いすはいすでも、つめたくてあまいいすは？",
+      "terjemah": "Sama-sama 「isu」, tapi isu apa yang dingin dan manis?",
+      "jawaban": [
+        "アイス"
+      ],
+      "varian": [
+        "あいす",
+        "aisu",
+        "es krim"
+      ],
+      "petunjuk": [
+        "Disimpan di freezer.",
+        "Bisa meleleh.",
+        "Diawali ア (a)."
+      ],
+      "penjelasan": "Jawabannya アイス (aisu)."
+    },
+    {
+      "id": "ja-007",
+      "bahasa": "ja",
+      "pertanyaan": "世界の真ん中にいる虫は？",
+      "baca": "せかいのまんなかにいるむしは？",
+      "terjemah": "Serangga apa yang ada di tengah-tengah dunia?",
+      "jawaban": [
+        "蚊"
+      ],
+      "varian": [
+        "か",
+        "ka",
+        "nyamuk"
+      ],
+      "petunjuk": [
+        "Lihat huruf kata せかい.",
+        "Suka menggigit.",
+        "Bunyinya cuma satu suku kata."
+      ],
+      "penjelasan": "Jawabannya 蚊 (ka)."
+    },
+    {
+      "id": "ja-008",
+      "bahasa": "ja",
+      "pertanyaan": "切っても切っても、切れないものは？",
+      "baca": "きってもきっても、きれないものは？",
+      "terjemah": "Apa yang dipotong berkali-kali tetap tidak terpotong?",
+      "jawaban": [
+        "水"
+      ],
+      "varian": [
+        "みず",
+        "mizu",
+        "air"
+      ],
+      "petunjuk": [
+        "Bentuknya mengikuti wadah.",
+        "Bisa diminum.",
+        "Diawali み (mi)."
+      ],
+      "penjelasan": "Jawabannya 水 (mizu)."
+    },
+    {
+      "id": "ja-009",
+      "bahasa": "ja",
+      "pertanyaan": "皮をむくと、泣かされる野菜は？",
+      "baca": "かわをむくと、なかされるやさいは？",
+      "terjemah": "Sayur apa yang membuatmu menangis saat dikupas?",
+      "jawaban": [
+        "玉ねぎ"
+      ],
+      "varian": [
+        "たまねぎ",
+        "タマネギ",
+        "tamanegi",
+        "bawang bombai",
+        "bawang"
+      ],
+      "petunjuk": [
+        "Ada di dapur.",
+        "Berlapis-lapis.",
+        "Diawali た (ta)."
+      ],
+      "penjelasan": "Jawabannya 玉ねぎ (タマネギ)."
+    },
+    {
+      "id": "ja-010",
+      "bahasa": "ja",
+      "pertanyaan": "逆さになると、軽くなる海の生き物は？",
+      "baca": "さかさになると、かるくなるうみのいきものは？",
+      "terjemah": "Hewan laut apa yang jadi ringan kalau dibalik?",
+      "jawaban": [
+        "イルカ"
+      ],
+      "varian": [
+        "いるか",
+        "iruka",
+        "lumba lumba",
+        "lumba-lumba"
+      ],
+      "petunjuk": [
+        "Baca namanya dari belakang.",
+        "Pintar dan suka melompat.",
+        "Diawali イ (i)."
+      ],
+      "penjelasan": "Jawabannya イルカ (iruka)."
+    },
+    {
+      "id": "ja-011",
+      "bahasa": "ja",
+      "pertanyaan": "上から読んでも下から読んでも同じ、毎朝とどく紙は？",
+      "baca": "うえからよんでもしたからよんでもおなじ、まいあさとどくかみは？",
+      "terjemah": "Kertas apa yang datang tiap pagi dan sama dibaca dari depan atau belakang?",
+      "jawaban": [
+        "新聞紙"
+      ],
+      "varian": [
+        "しんぶんし",
+        "shinbunshi",
+        "koran"
+      ],
+      "petunjuk": [
+        "Isinya berita.",
+        "Tulisannya banyak.",
+        "Diawali し (shi)."
+      ],
+      "penjelasan": "Jawabannya 新聞紙 (shinbunshi)."
     }
   ]
 }
