@@ -399,6 +399,19 @@ Ketik di kotak input overlay, atau tekan `Ctrl+K` untuk mencari. `/help` (alias 
 
 <a id="perintah-baru"></a>
 
+### Alat berkas dan sistem (Januari 2027)
+
+Hasilnya teks di panel chat, tanpa memanggil model dan tanpa suara.
+
+| Perintah | Fungsi |
+|---|---|
+| `/carifile <nama>` | Cari file menurut nama di `IRIS_SEARCH_ROOT` (bawaan: folder pengguna). Semua kata harus ada di nama file; 8 hasil teratas, batas sekitar 4 detik |
+| `/proses` | 8 pemakai RAM terbesar, digabung per nama proses |
+| `/jenis <path file>` | Kenali format di awal maupun yang tertanam di dalam file (64 MB pertama, maksimal 20 temuan) |
+| `/buka <aplikasi>` | Buka aplikasi dari Start Menu, termasuk aplikasi Store |
+
+`/carifile`, `/proses`, dan `/jenis` butuh modul Rust [`iris_rs`](#akselerator-rust); `/buka` tidak.
+
 ### Tambahan 21 Desember 2026 *(belum diuji di overlay)*
 
 | Fitur | Cara pakai | Kalimat biasa |
@@ -824,10 +837,10 @@ Urutannya bebas, tiap langkah boleh dilewati.
 `HERMES_WIN_HOME` penting karena Hermes berjalan di WSL: `~/Downloads` miliknya adalah folder Linux, bukan Download di Windows.
 
 <details>
-<summary><b>Opsional: akselerator Rust (<code>iris_rs</code>)</b></summary>
+<summary id="akselerator-rust"><b>Opsional: akselerator Rust (<code>iris_rs</code>)</b></summary>
 <br>
 
-Modul kecil (PyO3 + maturin) untuk `/rea`: `strings` (pemindai string ASCII dan UTF-16LE), `entropy`, `add_diff` (pemburu ADD di `_xor_hunt`), `u32_hits` (kata literal API-hash ARM), `spamsum` (hash fuzzy CTPH), `u32_find` (literal API-hash x86), `lz4_block`, `dxt_decode`, `bc45_decode` (aset game), dan `zstd_frame` (Zstd tanpa dictionary, lewat crate `ruzstd`). Hasilnya sama dengan versi Python; hanya kecepatan pada berkas besar yang berubah. Ukur dengan `tools/dev/bench_rs.py`; tes kesamaan ada di `tests/test_iris_rs_*.py` (dilewati bila modul belum dikompilasi ulang). Belum dikompilasi? `_strings` otomatis memakai Python, jadi langkah ini boleh dilewati.
+Modul kecil (PyO3 + maturin) untuk `/carifile`, `/proses`, `/jenis` (`find_files`, `top_processes`, `signatures`) dan untuk `/rea`: `strings` (pemindai string ASCII dan UTF-16LE), `entropy`, `add_diff` (pemburu ADD di `_xor_hunt`), `u32_hits` (kata literal API-hash ARM), `spamsum` (hash fuzzy CTPH), `u32_find` (literal API-hash x86), `lz4_block`, `dxt_decode`, `bc45_decode` (aset game), dan `zstd_frame` (Zstd tanpa dictionary, lewat crate `ruzstd`). Hasilnya sama dengan versi Python; hanya kecepatan pada berkas besar yang berubah. Ukur dengan `tools/dev/bench_rs.py`; tes kesamaan ada di `tests/test_iris_rs_*.py` (dilewati bila modul belum dikompilasi ulang). Belum dikompilasi? `_strings` otomatis memakai Python, jadi langkah ini boleh dilewati.
 
 **Prasyarat:** Rust 1.87 atau lebih baru (syarat `ruzstd` 0.9.1) ([rustup](https://rustup.rs)), Python 3.9 atau lebih baru (syarat `pyo3` 0.30), dan Build Tools for Visual Studio 2022 dengan komponen *Desktop development with C++*. VS Code saja tidak cukup karena Rust di Windows memakai `link.exe` milik Microsoft.
 
@@ -839,7 +852,7 @@ Modul kecil (PyO3 + maturin) untuk `/rea`: `strings` (pemindai string ASCII dan 
 .\.venv\Scripts\python.exe -c "import iris_rs; print(iris_rs.strings(b'abcdefg hello'))"
 ```
 
-Modul terpasang di `.venv` (bukan di repositori; `iris_rs/target/` ada di `.gitignore`), jadi kompilasi ulang setelah mengubah `iris_rs/src/lib.rs` atau di komputer lain. Galat `link.exe` / `msvcrt.lib`: lihat [Pemecahan masalah](#pemecahan-masalah).
+Modul terpasang di `.venv` (bukan di repositori; `iris_rs/target/` ada di `.gitignore`), jadi kompilasi ulang setelah mengubah berkas di `iris_rs/src/` atau di komputer lain. Galat `link.exe` / `msvcrt.lib`: lihat [Pemecahan masalah](#pemecahan-masalah).
 
 </details>
 
@@ -877,6 +890,7 @@ Semua pengaturan dibaca dari `.env` (folder proyek atau folder user Windows; `~/
 | Variabel | Bawaan | Fungsi |
 |---|---|---|
 | `COMPANION_TOKEN` | kosong | **Wajib**, minimal 16 karakter. Token WebSocket overlay ke server |
+| `IRIS_SEARCH_ROOT` | folder pengguna | Folder awal pencarian `/carifile` |
 | `COMPANION_ALLOW_NO_TOKEN` | mati | `1` mengizinkan `/ws` tanpa token. Hanya untuk pengembangan dan tes |
 | `COMPANION_HOST` / `COMPANION_PORT` | `127.0.0.1` / `8765` | Alamat server; host non-loopback memicu peringatan |
 | `NINEROUTER_URL` / `NINEROUTER_API_KEY` | `http://localhost:20128/v1` / kosong | Endpoint LLM; kunci wajib bila endpoint memintanya |
