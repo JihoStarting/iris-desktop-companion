@@ -3431,7 +3431,7 @@ async def handle_tool(ws: WebSocket, cmd: str, arg: str) -> None:
     except Exception as e:
         _log(f"[WARN] /{cmd} gagal: {e!r}")
         out = f"/{cmd} gagal: {e}"
-    await safe_send(ws, {"type": "segment", "text": out, "jp": "", "emotion": "neutral", "audio": None, "moras": []})
+    await safe_send(ws, {"type": "segment", "text": out, "tool": True, "jp": "", "emotion": "neutral", "audio": None, "moras": []})
     await safe_send(ws, {"type": "done", "interrupted": False})
 
 

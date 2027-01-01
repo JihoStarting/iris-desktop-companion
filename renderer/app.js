@@ -1880,7 +1880,8 @@ function connect() {
     try { m = JSON.parse(e.data); } catch { return; }
     if (!m || typeof m !== 'object' || Array.isArray(m)) return;
     if (m.type === 'done' || m.type === 'error') replyUntil = 0;   // v128
-    if (m.type === 'segment') { fixSegmentOrder(m); lastSegAt = performance.now(); if (m.audio && m.jp) vcSet(m.jp, { audio: m.audio, moras: m.moras }); queue.push(m); pump(); if (m.text && !m.local) logIris(m.text, m.jp, m.emotion); }
+    if (m.type === 'segment' && m.tool) { lastSegAt = performance.now(); logIris(m.text); showBubble('Hasilnya ada di chat ya.', '', 'neutral'); hideBubbleLater(2500); }   // hasil alat: langsung tampil, tanpa diketik pelan
+    else if (m.type === 'segment') { fixSegmentOrder(m); lastSegAt = performance.now(); if (m.audio && m.jp) vcSet(m.jp, { audio: m.audio, moras: m.moras }); queue.push(m); pump(); if (m.text && !m.local) logIris(m.text, m.jp, m.emotion); }
     else if (m.type === 'voice_cache') vcSet(m.jp, { audio: m.audio, moras: m.moras });
     else if (m.type === 'voices') onVoices(m);
     else if (m.type === 'funfact') onFunFact(m);
@@ -2163,6 +2164,32 @@ function placeBubble() {
         }
       }
     } catch { /* abaikan */ }
+  }
+  // bubble tidak boleh menimpa kolom widget (#cxRail): coba di kiri widget, lalu di kanannya, lalu di bawah dagu
+  const rail = document.getElementById('cxRail');
+  if (rail && rail.childElementCount && !rail.classList.contains('cxoff') && !(mEl && mEl.classList.contains('open'))) {
+    const k = rail.getBoundingClientRect(), G = 8, MIN_W = 150;
+    const w0 = bubble.offsetWidth, h0 = bubble.offsetHeight, x0 = right + dx - w0, y0 = bottom - h0 + dy;
+    if (k.width > 4 && x0 < k.right + G && x0 + w0 > k.left - G && y0 < k.bottom + G && y0 + h0 > k.top - G) {
+      const tries = [{ l: V.l + M, r: k.left - G }];
+      if (!side) tries.push({ l: k.right + G, r: V.r - M });   // mode samping: kanan widget = wajah, dilewati
+      tries.push({ l: k.right + G, r: V.r - M, chin: headTop + 130 }, { l: V.l + M, r: k.left - G, chin: headTop + 130 });
+      for (const t of tries) {
+        const room = t.r - t.l, roomH = t.chin ? V.b - M - t.chin : Infinity;
+        if (room < MIN_W || roomH < 90) continue;
+        const mw = Math.min(room, maxW);
+        bubble.style.maxWidth = mw + 'px';
+        bubble.style.minWidth = Math.min(220, mw) + 'px';
+        bubble.classList.toggle('narrow', mw < 220);
+        if (t.chin) bubble.style.setProperty('--bubble-max', Math.min(320, Math.floor(roomH)) + 'px');
+        const w = bubble.offsetWidth, h = bubble.offsetHeight;
+        const x = Math.max(t.l, Math.min(right - w, t.r - w));
+        dx = x + w - right;
+        dy = t.chin ? t.chin - (bottom - h) : Math.max(V.t + M, y0 + h0 - h) - (bottom - h);
+        fitted = true;   // ekor disembunyikan karena posisinya sudah digeser
+        break;
+      }
+    }
   }
   bubble.classList.toggle('mindfade', fade);
   bubble.style.setProperty('--bdx', Math.round(dx) + 'px'); bubble.style.setProperty('--bdy', Math.round(dy) + 'px');
