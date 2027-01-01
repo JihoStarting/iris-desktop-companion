@@ -3027,6 +3027,8 @@ input.addEventListener('keydown', async (e) => {   // v245: async (ketikan biasa
   }
   if (!attachments.length && text.startsWith('\\') && text.length > 1) { text = text.slice(1).trim(); input.value = text; plainChat = true; }   // v167; v245: plainChat = jangan dicek sebagai perintah: awalan \ = kirim sebagai chat biasa, lewati pengenal perintah browser
   else if (!attachments.length && !text.startsWith('/') && !kanaGame && !cardGame) {   // v167: perintah mini-browser tanpa garis miring
+    const fq = fileIntent(text);   // by: KangJiho: nama file dicari di laptop, bukan di Google
+    if (fq) { input.value = ''; stopAll(); logUser(text); send({ type: 'user', text: '/carifile ' + fq }); return; }
     const wi = webIntent(text);
     if (wi) { input.value = ''; stopAll(); logUser(text); runWebIntent(wi); return; }
     const tp = trafficPlace(text);
@@ -5977,6 +5979,13 @@ function newIntent(n, body) {
   if ((m = d.match(/^(matikan|nyalakan|hidupkan) (?:tawaran |pantauan |pantau )?(?:unduhan|download)$/))) return '/unduhan ' + (m[1] === 'matikan' ? 'mati' : 'nyala');
   m = String(body).replace(/[?.!]+$/, '').replace(/ (?:dong|ya|yuk|deh|sih)$/i, '').match(/^(?:tolong )?cari(?:kan)? (?:(?:di )?(?:dalam )?isi (?:dokumen|file|berkas)|(?:dokumen|file|berkas) yang (?:isinya|berisi|membahas)) (?:tentang )?(.+)$/i);
   return m ? '/cariisi ' + m[1].trim() : '';
+}
+// by: KangJiho: "cari file X" / "cari server.py" = pencarian file lokal. "di google" dan pencarian isi dokumen tidak ikut.
+function fileIntent(text) {
+  const t = String(text || '').trim().replace(/[?!.]+$/, '').replace(/\s+(?:dong|ya|yuk|deh|sih)$/i, '');
+  if (/\s(?:di|pakai|lewat)\s+(?:google|internet|web|browser)$/i.test(t)) return '';
+  const m = t.match(/^(?:(?:iris|tolong)[,\s]+)*cari(?:kan|in)?\s+(?:(?:file|berkas)\s+(?!yang\s)(.+)|([\w()\[\]-]+(?:\.[\w-]+)*\.(?:py|js|jsx|ts|json|md|txt|pdf|docx?|xlsx?|pptx?|csv|zip|rar|7z|exe|png|jpe?g|mp3|mp4|mkv|rs|cs|ps1|bat|ini|log|html|css|apk|iso)))$/i);
+  return m ? (m[1] || m[2]).trim() : '';
 }
 function voiceRoute(raw) {
   const body = stripLead(raw);
