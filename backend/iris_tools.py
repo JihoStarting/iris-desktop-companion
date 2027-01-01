@@ -2,9 +2,11 @@
 
 by: KangJiho
 """
+import hashlib
 import os
 import re
 import subprocess
+import time
 from pathlib import Path
 
 try:
@@ -14,10 +16,12 @@ try:
 except ImportError:
     iris_rs = None
 
-CMD_RE = re.compile(r"^/(carifile|proses|buka|jenis)(?:\s+(.*))?$", re.I | re.S)
+CMD_RE = re.compile(r"^/(carifile|proses|buka|jenis|besar|duplikat|port|hash|cariteks)(?:\s+(.*))?$", re.I | re.S)
 
 
 _store: dict[str, str] = {}
+# aplikasi bawaan Windows: tetap bisa dibuka walau daftar Start Menu gagal dibaca (daftar tetap, bukan path dari pengguna)
+BUILTIN = {"notepad": "notepad.exe", "calculator": "calc.exe", "kalkulator": "calc.exe", "paint": "mspaint.exe", "explorer": "explorer.exe"}
 NOISE = {"site-packages", ".platformio", ".venv", "venv", "dist-packages", "hermes-backup"}
 
 
@@ -47,17 +51,123 @@ def _apps() -> dict[str, str]:
     return out
 
 
+def _size(n: float) -> str:
+    return f"{n / 2**30:.1f} GB" if n >= 2**30 else f"{n / 2**20:.1f} MB"
+
+
+def _files(root: str, end: float):
+    """(path, ukuran) semua file di bawah root; tautan dan junction tidak diikuti."""
+    stack = [root]
+    while stack and time.monotonic() < end:
+        try:
+            with os.scandir(stack.pop()) as entries:
+                for e in entries:
+                    try:
+                        st = e.stat(follow_symlinks=False)
+                        if e.is_symlink() or getattr(st, "st_file_attributes", 0) & 0x400:
+                            continue
+                        if e.is_dir(follow_symlinks=False):
+                            stack.append(e.path)
+                        else:
+                            yield e.path, st.st_size
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+
+
+def _sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while block := f.read(2**20):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _duplikat(root: str) -> str:
+    end = time.monotonic() + 30
+    by_size: dict[int, list[str]] = {}
+    for path, size in _files(root, end):
+        if size >= 2**20:
+            by_size.setdefault(size, []).append(path)
+    groups = []
+    for size, paths in sorted(by_size.items(), key=lambda x: -x[0] * (len(x[1]) - 1)):
+        if len(paths) < 2 or time.monotonic() >= end or len(groups) >= 5:
+            continue
+        seen: dict[str, list[str]] = {}
+        for p in paths:
+            try:
+                seen.setdefault(_sha256(p), []).append(p)
+            except OSError:
+                continue
+        groups += [(size, same) for same in seen.values() if len(same) > 1]
+    rows = [f"{len(same)} salinan, {_size(size)} per file:\n    " + "\n    ".join(same[:4]) for size, same in groups]
+    note = "\n(waktu habis, hasil belum lengkap)" if time.monotonic() >= end else ""
+    return ("\n".join(rows) or "Tidak ada file kembar (di atas 1 MB).") + note
+
+
+def _port(arg: str) -> str:
+    if not (arg.isdigit() and 0 < int(arg) < 65536):
+        return "Pakai: /port <nomor>, misalnya /port 8765"
+    ps = (f"Get-NetTCPConnection -LocalPort {int(arg)} -State Listen -ErrorAction SilentlyContinue | "
+          "ForEach-Object { $p = Get-Process -Id $_.OwningProcess; \"$($p.ProcessName) (PID $($p.Id)) di $($_.LocalAddress)\" }")
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, encoding="utf-8",
+                       errors="replace", timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if r.stdout.strip():
+        return f"Port {arg} dipakai:\n{r.stdout.strip()}"
+    return f"Tidak ada proses yang mendengarkan di port {arg}."
+
+
 def run(cmd: str, arg: str) -> str:
     cmd, arg = cmd.lower(), arg.strip().strip('"')
     if cmd == "buka":
+        if arg.casefold() in BUILTIN:
+            os.startfile(BUILTIN[arg.casefold()])  # noqa: S606 - daftar tetap
+            return f"Membuka {arg}."
         apps = _apps()
         hit = [n for n in apps if n.casefold() == arg.casefold()] or [n for n in apps if arg and arg.casefold() in n.casefold()]
         if len(hit) != 1:
             return ("Pilih salah satu: " + ", ".join(sorted(hit)[:10])) if hit else "Aplikasi tidak ketemu. Pakai: /buka <nama aplikasi>"
         os.startfile(apps[hit[0]])  # noqa: S606 - hanya isi Start Menu
         return f"Membuka {hit[0]}."
+    if cmd == "port":
+        return _port(arg)
+    if cmd == "duplikat":
+        root = arg or os.getenv("IRIS_SEARCH_ROOT", "").strip() or str(Path.home())
+        if not os.path.isdir(root):
+            return "Folder tidak ditemukan."
+        return _duplikat(root)
+    if cmd == "hash":
+        m = re.match(r'^(.*?)"?(?:\s+([0-9a-fA-F]{64}))?$', arg)
+        path, want = m.group(1).strip(), m.group(2)
+        if not os.path.isfile(path):
+            return "Pakai: /hash <path file> [sha256 pembanding]"
+        got = _sha256(path)
+        verdict = "" if not want else ("\nCocok." if got == want.lower() else "\nTIDAK cocok.")
+        return f"SHA256 {got}{verdict}"
     if iris_rs is None:
         return "Modul Rust belum di-build ulang (iris_rs)."
+    if cmd in ("besar", "cariteks") and not hasattr(iris_rs, "grep_files"):
+        return "Modul Rust belum di-build ulang (iris_rs)."
+    if cmd == "besar":
+        root = arg or os.getenv("IRIS_SEARCH_ROOT", "").strip() or str(Path.home())
+        if not os.path.isdir(root):
+            return "Folder tidak ditemukan."
+        items, cut = iris_rs.dir_sizes(root, 20.0)
+        rows = [f"{_size(v)}  {k}" for k, v in items] or ["Folder kosong atau tidak bisa dibaca."]
+        if cut:
+            rows.append("(belum selesai dihitung dalam 20 detik, angkanya sebagian)")
+        return "\n".join([f"Paling besar di {root}:", *rows])
+    if cmd == "cariteks":
+        text, _, folder = arg.partition(" di ")
+        root = folder.strip().strip('"') or os.getenv("IRIS_SEARCH_ROOT", "").strip() or str(Path.home())
+        if not text or not os.path.isdir(root):
+            return "Pakai: /cariteks <teks> [di <folder>]"
+        found, cut = iris_rs.grep_files(root, text.strip(), 10, 10.0)
+        rows = [f"{p}:{n}\n    {line}" for p, n, line in found] or ["Tidak ketemu."]
+        if cut:
+            rows.append("(hasil dipotong, persempit folder atau kata kuncinya)")
+        return "\n".join(rows)
     if cmd == "proses":
         used, total, top = iris_rs.top_processes(8)
         rows = [f"{name}: {mem / 2**20:,.0f} MB ({count} proses)" for name, mem, count in top]

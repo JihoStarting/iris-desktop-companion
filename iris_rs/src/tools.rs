@@ -73,6 +73,83 @@ fn top_processes(py: Python<'_>, n: usize) -> (u64, u64, Vec<(String, u64, u32)>
     })
 }
 
+/// dir_sizes(root, seconds) -> ([(isi_teratas, byte)], terpotong): ukuran tiap file/folder langsung di bawah root.
+#[pyfunction]
+fn dir_sizes(py: Python<'_>, root: String, seconds: f64) -> (Vec<(String, u64)>, bool) {
+    py.detach(|| {
+        let end = Instant::now() + Duration::from_secs_f64(seconds.clamp(0.1, 120.0));
+        let (total, cut) = (Mutex::new(std::collections::HashMap::<String, u64>::new()), AtomicBool::new(false));
+        let base = std::path::Path::new(&root);
+        WalkBuilder::new(base).standard_filters(false).follow_links(false).build_parallel().run(|| {
+            Box::new(|entry| {
+                if Instant::now() > end {
+                    cut.store(true, Ordering::Relaxed);
+                    return WalkState::Quit;
+                }
+                let Ok(e) = entry else { return WalkState::Continue };
+                if e.file_type().is_some_and(|t| t.is_file()) {
+                    let top = e.path().strip_prefix(base).ok().and_then(|p| p.components().next());
+                    if let (Some(top), Ok(meta)) = (top, e.metadata()) {
+                        *total.lock().unwrap().entry(top.as_os_str().to_string_lossy().into_owned()).or_default() += meta.len();
+                    }
+                }
+                WalkState::Continue
+            })
+        });
+        let mut list: Vec<_> = total.into_inner().unwrap().into_iter().collect();
+        list.sort_by(|a, b| b.1.cmp(&a.1));
+        list.truncate(10);
+        (list, cut.load(Ordering::Relaxed))
+    })
+}
+
+const TEXT_EXT: [&str; 16] = ["py", "rs", "js", "ts", "json", "html", "css", "md", "txt", "toml", "yaml", "yml", "cs", "ps1", "bat", "csv"];
+
+/// grep_files(root, query, limit, seconds) -> ([(path, baris, isi)], terpotong). File .env tidak pernah dibaca.
+#[pyfunction]
+fn grep_files(py: Python<'_>, root: String, query: String, limit: usize, seconds: f64) -> (Vec<(String, usize, String)>, bool) {
+    py.detach(|| {
+        let needle = query.to_lowercase();
+        if needle.is_empty() || limit == 0 {
+            return (Vec::new(), false);
+        }
+        let end = Instant::now() + Duration::from_secs_f64(seconds.clamp(0.1, 60.0));
+        let (found, cut) = (Mutex::new(Vec::new()), AtomicBool::new(false));
+        WalkBuilder::new(root)
+            .standard_filters(false)
+            .follow_links(false)
+            .filter_entry(|e| !e.file_name().to_str().is_some_and(|n| SKIP.contains(&n) || n == ".venv" || n.starts_with(".env")))
+            .build_parallel()
+            .run(|| {
+                Box::new(|entry| {
+                    if Instant::now() > end {
+                        cut.store(true, Ordering::Relaxed);
+                        return WalkState::Quit;
+                    }
+                    let Ok(e) = entry else { return WalkState::Continue };
+                    let ext = e.path().extension().and_then(|x| x.to_str()).unwrap_or("").to_lowercase();
+                    if !TEXT_EXT.contains(&ext.as_str()) || !e.metadata().is_ok_and(|m| m.is_file() && m.len() <= 2 << 20) {
+                        return WalkState::Continue;
+                    }
+                    let Ok(text) = std::fs::read_to_string(e.path()) else { return WalkState::Continue };
+                    // satu temuan per file supaya hasilnya tidak didominasi satu berkas
+                    if let Some((i, line)) = text.lines().enumerate().find(|(_, l)| l.to_lowercase().contains(&needle)) {
+                        let mut f = found.lock().unwrap();
+                        if f.len() >= limit {
+                            cut.store(true, Ordering::Relaxed);
+                            return WalkState::Quit;
+                        }
+                        f.push((e.path().to_string_lossy().into_owned(), i + 1, line.trim().chars().take(100).collect::<String>()));
+                    }
+                    WalkState::Continue
+                })
+            });
+        let mut out = found.into_inner().unwrap();
+        out.sort();
+        (out, cut.load(Ordering::Relaxed))
+    })
+}
+
 // tanda minimal 4 byte supaya pemindaian isi file tidak penuh positif palsu
 const MAGIC: [(&[u8], &str); 16] = [
     (b"\x89PNG\r\n\x1a\n", "PNG"), (b"\xff\xd8\xff\xe0", "JPEG"), (b"GIF89a", "GIF"), (b"PK\x03\x04", "ZIP"),
@@ -94,6 +171,8 @@ fn signatures(py: Python<'_>, data: &[u8], limit: usize) -> Vec<(usize, &'static
 
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(find_files, m)?)?;
+    m.add_function(wrap_pyfunction!(dir_sizes, m)?)?;
+    m.add_function(wrap_pyfunction!(grep_files, m)?)?;
     m.add_function(wrap_pyfunction!(top_processes, m)?)?;
     m.add_function(wrap_pyfunction!(signatures, m)?)
 }
