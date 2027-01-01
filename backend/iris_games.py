@@ -635,7 +635,9 @@ class GameTekaTeki:
                 self.stat["dimainkan"] = [i for i in self.stat["dimainkan"] if i not in ids]
                 baru = pool
             # v102: utamakan yang tidak ada di jendela anti-ulang; bila habis, pakai semua yang tersedia
-            jauh = [t for t in baru if t.id not in self.stat["riwayat"]]
+            # jendela paling lebar setengah bank: kalau bank kecil, soal yang baru muncul tidak keluar lagi di putaran berikutnya
+            baru_saja = set(self.stat["riwayat"][-max(1, min(RIWAYAT_MAKS, len(pool) // 2)):])
+            jauh = [t for t in baru if t.id not in baru_saja]
 
             teka = self.rng.choice(jauh or baru)
             self.stat["riwayat"].append(teka.id)
