@@ -2488,6 +2488,7 @@ function copyText(text, btn) {
   else fallback();
 }
 function logTask(text) {
+  peekSurface();
   irisBlock = null;   // ucapan Iris berikutnya mulai di kotak baru, di bawah kartu ini
   const d = document.createElement('div'); d.className = 'msg task';
   const cap = document.createElement('div'); cap.className = 'cap';
@@ -2965,6 +2966,7 @@ document.addEventListener('drop', (e) => {
   e.preventDefault();
   dragDepth = 0; rootEl.classList.remove('dragging');
   const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+  if (files.length) peekSurface();
   const toAttach = (f) => { const k = attachKind(f); return !!k && (k === 'image' || (!e.shiftKey && !(k === 'text' && RISKY_DROP.has(extOf(f))))); };
   // foto HEIC / HEIF (iPhone) tidak bisa dibaca peramban: langsung dijadikan PDF oleh server, bukan ditriase /rea. Shift = tetap /rea.
   const heic = [], rest = [];
@@ -7111,6 +7113,14 @@ if (window.companion && typeof window.companion.onSit === 'function') {
   });
 }
 function peekReveal() { peekTalkUntil = 0; if (peeking && canPeek()) { peekHoverAt = 0; window.companion.peek(false); } }
+// hasil tugas saat Iris di tepi layar: dia keluar dan panel chat dibuka sendiri, lalu ditutup lagi kalau dibiarkan (setelah itu kembali ke tepi seperti biasa)
+let peekAutoChat = 0;
+const PEEK_AUTO_MS = 30000;
+function peekSurface() {
+  if (!(peekMode || peeking) || logEl.classList.contains('open')) return;
+  openChat();
+  peekAutoChat = performance.now();
+}
 function peekStart() {
   if (!canPeek()) return;
   if (logEl.classList.contains('open')) closeChat();   // urutan IPC terjaga: chat-open(false) sampai dulu, baru peek(true)
@@ -7158,6 +7168,11 @@ setInterval(() => {
   if (peeking) {
     if (peekHoverAt && performance.now() - peekHoverAt >= PEEK_DWELL) peekReveal();   // kursor menempel di karakter cukup lama
     return;
+  }
+  if (peekAutoChat) {
+    if (!logEl.classList.contains('open')) peekAutoChat = 0;   // sudah ditutup sendiri
+    else if (!overUI && !overChar && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')
+      && performance.now() - Math.max(peekAutoChat, lastInteract, peekTouchAt) > PEEK_AUTO_MS) { peekAutoChat = 0; closeChat(); }
   }
   if (!peekMode || quiet) return;
   const busy = playing || thinkHold || rec || dragging || logEl.classList.contains('open') || document.querySelector('.pop.open') || overUI || (overChar && (!PIXEL_HIT || hitAlpha >= ALPHA_HIT));   // v35b: hanya piksel karakter yang dihitung, bukan seluruh kotak kanvasnya (kotak itu lebar dan kosong di sekeliling badan)
@@ -8028,6 +8043,7 @@ function revealPill(p) {   // tombol "Tampilkan": buka lokasi file p di Explorer
   return b;
 }
 function logExportCard(p) {
+  peekSurface();
   const { d, cap } = taskCardShell();
   const t = document.createElement('span'); t.textContent = 'Ekspor tersimpan';
   const b = revealPill(p);
@@ -8305,6 +8321,7 @@ function notulenItemsBlock(items) {
   return box;
 }
 function logDocCard(label, p, m) {
+  peekSurface();
   const { d, cap } = taskCardShell();
   const t = document.createElement('span'); t.textContent = label + (m.appended ? ' (salinan baru) tersimpan' : ' tersimpan');
   cap.appendChild(t);

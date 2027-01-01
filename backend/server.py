@@ -1553,6 +1553,10 @@ def extract_moras(query: dict) -> list[dict]:
     return out
 
 
+# penguat volume per id suara VOICEVOX (1.0 = asli); Meimei Himari lebih pelan dari yang lain
+VOICE_GAIN = {14: 1.5}
+
+
 async def synthesize(client: httpx.AsyncClient, text: str, emotion: str = "neutral") -> tuple[bytes, list[dict]]:
     # v265: suara yang dipilih pengguna (/suara) menang atas .env, termasuk suara khusus emosi, supaya tidak campur karakter
     speaker = VOICE_OVERRIDE if VOICE_OVERRIDE is not None else EMO_SPEAKER.get(emotion, SPEAKER)
@@ -1563,6 +1567,8 @@ async def synthesize(client: httpx.AsyncClient, text: str, emotion: str = "neutr
     q.raise_for_status()
     query = q.json()
     apply_voice_style(query, emotion)   # v28: kecepatan, nada, intonasi menurut emosi
+    if speaker in VOICE_GAIN:
+        query["volumeScale"] = query.get("volumeScale", 1.0) * VOICE_GAIN[speaker]
     s = await iris_http.request_with_retry(
         client, "POST", f"{VOICEVOX_URL}/synthesis", params={"speaker": speaker}, json=query, retries=1, retry_timeouts=False
     )
