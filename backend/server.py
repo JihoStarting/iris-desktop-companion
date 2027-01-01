@@ -198,6 +198,7 @@ from dotenv import load_dotenv
 
 import iris_http   # v257: kebijakan timeout dan retry bersama (iris_http.py)
 import iris_log
+from iris_voice import VoiceRestarter, apply_voice_style, extract_moras
 from iris_log import log_print as _log   # v257: pengganti print() (konsol sama, plus berkas log berotasi di storage/logs)
 
 # .env dimuat SEBELUM modul pendamping diimpor: iris_games / iris_translate_img membaca sebagian variabel saat diimpor (mis. IRIS_TL_MAX_PIXELS).
@@ -321,37 +322,6 @@ def env_float(name: str, default: float) -> float:
 # --- v28: gaya suara per emosi ---
 # Dipakai di synthesize(): nilai relatif terhadap bawaan VOICEVOX (kecepatan 1.0, nada 0.0, intonasi 1.0). "neutral" tidak diubah.
 # speed dan intonation = pengali; pitch = penambah. Lip-sync ikut benar karena extract_moras() dibaca SETELAH query diubah.
-VOICE_STYLE_ON = os.getenv("IRIS_VOICE_STYLE", "1").strip() != "0"
-EMO_VOICE = {
-    "happy":     {"speed": 1.05, "pitch": 0.03,  "intonation": 1.15},
-    "sad":       {"speed": 0.92, "pitch": -0.04, "intonation": 0.85},
-    "angry":     {"speed": 1.05, "pitch": -0.02, "intonation": 1.25},
-    "surprised": {"speed": 1.08, "pitch": 0.06,  "intonation": 1.30},
-    "shy":       {"speed": 0.95, "pitch": 0.02,  "intonation": 0.90},
-    # v41: emosi tambahan
-    "tease":     {"speed": 1.03, "pitch": 0.03,  "intonation": 1.20},
-    "smug":      {"speed": 0.97, "pitch": -0.01, "intonation": 1.20},
-    "excited":   {"speed": 1.12, "pitch": 0.05,  "intonation": 1.30},
-    "worried":   {"speed": 0.97, "pitch": 0.01,  "intonation": 1.05},
-    "sleepy":    {"speed": 0.88, "pitch": -0.03, "intonation": 0.75},
-    "confused":  {"speed": 0.96, "pitch": 0.03,  "intonation": 1.10},
-}
-
-
-def _clamp(v: float, lo: float, hi: float) -> float:
-    return max(lo, min(hi, v))
-
-
-def apply_voice_style(query: dict, emotion: str) -> None:
-    """Ubah audio_query VOICEVOX sesuai emosi (di tempat). Tidak melakukan apa-apa kalau dimatikan atau emosinya netral."""
-    p = EMO_VOICE.get(emotion)
-    if not VOICE_STYLE_ON or not p:
-        return
-    query["speedScale"] = _clamp((query.get("speedScale") or 1.0) * p["speed"], 0.5, 2.0)
-    query["pitchScale"] = _clamp((query.get("pitchScale") or 0.0) + p["pitch"], -0.15, 0.15)
-    query["intonationScale"] = _clamp((query.get("intonationScale") or 1.0) * p["intonation"], 0.0, 2.0)
-
-
 def _load_emotion_speakers() -> dict[str, int]:
     """VOICEVOX_SPEAKER_<EMOSI> (mis. VOICEVOX_SPEAKER_SHY=36): id gaya suara khusus untuk emosi itu. Tidak valid = diabaikan."""
     out: dict[str, int] = {}
@@ -1197,6 +1167,7 @@ _INVIS_RE = re.compile("[" + _INVIS_CHARS + "]")
 _CTRL_INVIS_RE = re.compile("[" + _CTRL_CHARS + _INVIS_CHARS + "]")
 
 BASE_DIR = Path(__file__).resolve().parent.parent   # folder proyek (server.py ada di backend/)
+VOICE_RESTARTER = VoiceRestarter(BASE_DIR, VOICEVOX_URL, _log)
 
 # Data runtime pribadi dipusatkan di storage/data (berkas lama dipindah otomatis sekali).
 DATA_DIR = BASE_DIR / "storage" / "data"
@@ -1533,24 +1504,15 @@ async def clean_lines(source):
 # ----------------------------------------------------------------------------
 # TTS (VOICEVOX)
 # ----------------------------------------------------------------------------
-def extract_moras(query: dict) -> list[dict]:
-    """Ubah audio_query jadi timeline vokal [{vowel, start, end}] untuk lip-sync.
-    Perkiraan waktu (detik), sudah memperhitungkan speedScale."""
-    speed = query.get("speedScale") or 1.0
-    t = (query.get("prePhonemeLength") or 0.0) / speed
-    out = []
-    for phrase in query.get("accent_phrases", []):
-        for mora in phrase.get("moras", []):
-            cons = mora.get("consonant_length") or 0.0
-            vowel_len = mora.get("vowel_length") or 0.0
-            start = t + cons / speed
-            end = t + (cons + vowel_len) / speed
-            out.append({"vowel": mora.get("vowel", ""), "start": round(start, 3), "end": round(end, 3)})
-            t = end
-        pause = phrase.get("pause_mora")
-        if pause:
-            t += (pause.get("vowel_length") or 0.0) / speed
-    return out
+VOICE_RESTART_MSG = "Suara sedang mati. VOICEVOX kunyalakan ulang, tunggu sekitar 30 detik."
+
+
+async def revive_voice(ws: WebSocket, e: Exception) -> bool:
+    """Nyalakan lagi VOICEVOX kalau tidak tersambung. True = baru saja dinyalakan dan overlay sudah diberi tahu."""
+    if not isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout)) or not VOICE_RESTARTER.try_restart():
+        return False
+    await safe_send(ws, {"type": "error", "message": VOICE_RESTART_MSG})
+    return True
 
 
 # penguat volume per id suara VOICEVOX (1.0 = asli); Meimei Himari lebih pelan dari yang lain
@@ -1573,6 +1535,7 @@ async def synthesize(client: httpx.AsyncClient, text: str, emotion: str = "neutr
         client, "POST", f"{VOICEVOX_URL}/synthesis", params={"speaker": speaker}, json=query, retries=1, retry_timeouts=False
     )
     s.raise_for_status()
+    VOICE_RESTARTER.mark_ok()
     return s.content, extract_moras(query)
 
 
@@ -2834,7 +2797,8 @@ async def process_line(ws: WebSocket, client: httpx.AsyncClient, line: str, thou
             wav, moras = await synthesize(client, jp, emotion)
             audio_b64 = base64.b64encode(wav).decode("ascii")
         except Exception as e:  # VOICEVOX bermasalah: tetap kirim teks
-            await safe_send(ws, {"type": "error", "message": f"VOICEVOX: {e!r}"})
+            if not await revive_voice(ws, e):
+                await safe_send(ws, {"type": "error", "message": f"VOICEVOX: {e!r}"})
 
     seg = {
         "type": "segment", "text": idn, "jp": jp,
@@ -2872,6 +2836,7 @@ async def handle_speak(ws: WebSocket, client: httpx.AsyncClient, jp: str, idn: s
             SPEAK_CACHE[cache_key] = hit
         except Exception as e:  # VOICEVOX mati: tetap kirim teks supaya bubble muncul
             _log(f"[WARN] speak: VOICEVOX gagal: {e!r}", flush=True)
+            await revive_voice(ws, e)
     audio_b64, moras = hit if hit else (None, [])
     if prefetch:
         if audio_b64:
@@ -3268,7 +3233,8 @@ async def handle_game_replies(ws: WebSocket, client: httpx.AsyncClient, replies:
                     wav, moras = await synthesize(client, jp, emo)
                     audio_b64 = base64.b64encode(wav).decode("ascii")
                 except Exception as e:   # VOICEVOX mati: teks tetap tampil
-                    await safe_send(ws, {"type": "error", "message": f"VOICEVOX: {e!r}"})
+                    if not await revive_voice(ws, e):
+                        await safe_send(ws, {"type": "error", "message": f"VOICEVOX: {e!r}"})
             seg = {"type": "segment", "text": b.teks, "jp": jp, "emotion": emo, "audio": audio_b64, "moras": moras}
             if b.klip:
                 seg["clip"] = b.klip   # nama klip VRMA; overlay memutarnya kalau ada
@@ -3326,7 +3292,7 @@ if ig is not None:
         GAME = None
 # v79: pemeriksaan kedua oleh model (benar / salah + kalimat wajar). FUNFACT_VERIFY=0 mematikan.
 FUNFACT_VERIFY = os.getenv("FUNFACT_VERIFY", "1").strip().lower() not in ("0", "false", "off", "no", "")
-FUNFACT_VERIFY_RESERVE = 12.0    # sisa waktu yang disisihkan untuk verifikasi dari FUNFACT_TIMEOUT
+FUNFACT_VERIFY_RESERVE = 7.0    # sisa waktu yang disisihkan untuk verifikasi dari FUNFACT_TIMEOUT
 FUNFACT_VERIFY_PROMPT = (
     "Periksa fun fact berikut dengan teliti.\nFakta: {fact}\n"
     "Balas HANYA satu baris. Tulis OK kalau faktanya benar dan umum diketahui DAN kalimat Indonesianya wajar, memakai istilah baku "
@@ -3397,9 +3363,9 @@ async def handle_funfact(ws: WebSocket, client: httpx.AsyncClient, topic: str, s
         t0 = time.monotonic()
         first = None
 
-        async def generate():
+        async def generate(model: str):
             nonlocal first
-            async for line in clean_lines(stream_lines(client, messages, FUNFACT_MODEL, tag="funfact")):
+            async for line in clean_lines(stream_lines(client, messages, model, tag="funfact")):
                 if first is None:
                     first = time.monotonic() - t0
                 got.append(line)
@@ -3409,7 +3375,17 @@ async def handle_funfact(ws: WebSocket, client: httpx.AsyncClient, topic: str, s
             return None
 
         try:
-            m = await asyncio.wait_for(generate(), max(5.0, FUNFACT_TIMEOUT - (FUNFACT_VERIFY_RESERVE if FUNFACT_VERIFY else 0.0)))
+            async def generate_with_fallback():
+                try:
+                    return await generate(FUNFACT_MODEL)
+                except Exception as e:   # 429 / tidak tersambung: coba model cadangan sekali (batas waktu tetap sama)
+                    if not FALLBACK_MODEL or FALLBACK_MODEL == FUNFACT_MODEL:
+                        raise
+                    _log(f"[funfact] {type(e).__name__} dari '{FUNFACT_MODEL}', mencoba cadangan '{FALLBACK_MODEL}'")
+                    got.clear()
+                    return await generate(FALLBACK_MODEL)
+
+            m = await asyncio.wait_for(generate_with_fallback(), max(5.0, FUNFACT_TIMEOUT - (FUNFACT_VERIFY_RESERVE if FUNFACT_VERIFY else 0.0)))
         except asyncio.TimeoutError:
             ket = (f"baris pertama baru datang setelah {first:.1f} dtk tapi bukan format FAKTA" if first is not None
                    else "belum ada satu baris pun dari model")
@@ -6716,6 +6692,8 @@ async def service_state(request: Request):
             _svc_off_until[t] = time.monotonic() + SVC_OFF_TTL_SEC
         else:
             _svc_off_until.pop(t, None)
+    if "voicevox" in targets:
+        VOICE_RESTARTER.blocked = state == "off"   # sengaja dimatikan lewat launcher: jangan dinyalakan lagi
     _health_cache["data"] = None   # paksa pemeriksaan ulang pada /health berikutnya
     return {"ok": True, "off": sorted(k for k in _svc_off_until if svc_is_off(k))}
 
