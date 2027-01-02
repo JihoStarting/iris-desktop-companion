@@ -3424,14 +3424,22 @@ async def handle_funfact(ws: WebSocket, client: httpx.AsyncClient, topic: str, s
 
 
 
-async def handle_tool(ws: WebSocket, cmd: str, arg: str) -> None:
-    """/carifile, /proses, /buka, /jenis: hasil teks saja, tanpa model dan tanpa suara."""
+async def handle_tool(ws: WebSocket, client: httpx.AsyncClient, cmd: str, arg: str) -> None:
+    """/carifile, /proses, /buka, /jenis, dst.: hasil teks tanpa model, lalu satu kalimat suara VOICEVOX."""
+    failed = False
     try:
         out = await asyncio.to_thread(iris_tools.run, cmd, arg)
     except Exception as e:
         _log(f"[WARN] /{cmd} gagal: {e!r}")
         out = f"/{cmd} gagal: {e}"
+        failed = True
+    # teks dikirim lebih dulu supaya hasil tidak menunggu sintesis suara
     await safe_send(ws, {"type": "segment", "text": out, "tool": True, "jp": "", "emotion": "neutral", "audio": None, "moras": []})
+    # hasil (path, angka) tidak dibacakan; cukup kalimat pendek yang tetap, jadi tersimpan di SPEAK_CACHE
+    if failed:
+        await handle_speak(ws, client, "ごめんね、うまくいかなかったみたい。", "Maaf, sepertinya gagal. Cek chat ya.", "sad", False, True)
+    else:
+        await handle_speak(ws, client, "結果をチャットに出したよ。", "Hasilnya ada di chat ya.", "happy")
     await safe_send(ws, {"type": "done", "interrupted": False})
 
 
@@ -6163,7 +6171,7 @@ class WsSession:
                 await safe_send(ws, {"type": "error", "message": "Tunggu balasan atau tugas yang sedang berjalan selesai dulu."})
                 return
             self.current_is_agent = False
-            self.current = asyncio.create_task(handle_tool(ws, tool_m.group(1), tool_m.group(2) or ""))
+            self.current = asyncio.create_task(handle_tool(ws, client, tool_m.group(1), tool_m.group(2) or ""))
             return
         cmd_m = MEMORY_CMD_RE.match(unwrap_explain(text)) if (text and not has_att) else None
         if cmd_m:

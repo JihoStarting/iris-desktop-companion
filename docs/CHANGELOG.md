@@ -23,6 +23,10 @@
 </sub></p>
 <!-- iris-docs-nav:end -->
 
+## Suara untuk perintah alat (iris_rs)
+
+- `/carifile`, `/proses`, `/jenis`, `/besar`, `/cariteks` (juga `/buka`, `/port`, `/duplikat`, `/hash`) kini mengucapkan satu kalimat lewat VOICEVOX setelah hasilnya tampil di chat. Perubahan di `backend/server.py` (`handle_tool`). Belum diuji di overlay.
+
 ## Seret foto HEIC jadi PDF
 
 - File `.heic` / `.heif` yang diseret ke Iris sekarang dijadikan PDF, tidak lagi ditriase `/rea` (Shift + seret tetap ke `/rea`). Butuh `pillow-heif`. Belum diuji di overlay.
