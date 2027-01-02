@@ -23,6 +23,10 @@
 </sub></p>
 <!-- iris-docs-nav:end -->
 
+## Iris membacakan ringkasan hasil alat
+
+- Perintah seperti `/proses` dan `/carifile` kini dibacakan ringkasannya, dan kartu hasilnya punya tombol putar suara. Belum diuji di overlay.
+
 ## Sensor rahasia sebelum ke model
 
 - Kunci API, token, sandi, OTP, dan nomor kartu yang cocok pola diganti `[DISEMBUNYIKAN]` sebelum teks dikirim ke model lewat 9Router, juga pada konteks yang dikirim ke Hermes (`backend/iris_redact.py`). Teks tugas `/agen`, gambar, dan berkas yang dibaca agen sendiri tidak disensor. Matikan dengan `IRIS_REDACT=0`. Belum diuji di overlay.

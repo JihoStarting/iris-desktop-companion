@@ -1880,7 +1880,7 @@ function connect() {
     try { m = JSON.parse(e.data); } catch { return; }
     if (!m || typeof m !== 'object' || Array.isArray(m)) return;
     if (m.type === 'done' || m.type === 'error') replyUntil = 0;   // v128
-    if (m.type === 'segment' && m.tool) { lastSegAt = performance.now(); logIris(m.text); showBubble('Hasilnya ada di chat ya.', '', 'neutral'); hideBubbleLater(2500); }   // hasil alat: langsung tampil, tanpa diketik pelan
+    if (m.type === 'segment' && m.tool) { lastSegAt = performance.now(); logIris(m.text, m.jp, m.emotion, m.say); }   // hasil alat: langsung tampil, tanpa diketik pelan
     else if (m.type === 'segment') { fixSegmentOrder(m); lastSegAt = performance.now(); if (m.audio && m.jp) vcSet(m.jp, { audio: m.audio, moras: m.moras }); queue.push(m); pump(); if (m.text && !m.local) logIris(m.text, m.jp, m.emotion); }
     else if (m.type === 'voice_cache') vcSet(m.jp, { audio: m.audio, moras: m.moras });
     else if (m.type === 'voices') onVoices(m);
@@ -2389,7 +2389,7 @@ function irisMsgText(el) {
   return c.textContent.trim();
 }
 function irisMsgVoice(el) {
-  return [...el.querySelectorAll(':scope > p[data-jp]')].map((p) => ({ text: p.textContent.trim(), jp: p.dataset.jp, emo: p.dataset.emo || 'neutral' })).filter((x) => x.jp);
+  return [...el.querySelectorAll(':scope > p[data-jp]')].map((p) => ({ text: p.dataset.say || p.textContent.trim(), jp: p.dataset.jp, emo: p.dataset.emo || 'neutral' })).filter((x) => x.jp);
 }
 function copyPlain(text, btn) {
   const ok = () => flashBtn(btn, '✓');
@@ -2654,7 +2654,7 @@ function onApprovalEnd(m) {   // server menutup kartu: approved/denied (sudah di
   closeApprovalCard(String(m.id || ''), text, m.state === 'approved' ? '#7ee2a0' : '');
 }
 function logErr(text) { irisBlock = null; addStamp(logAdd('err', text)); }
-function logIris(text, jp, emo) {
+function logIris(text, jp, emo, say) {
   if (!irisBlock) {
     irisBlock = document.createElement('div');
     irisBlock.className = 'msg iris';
@@ -2663,6 +2663,7 @@ function logIris(text, jp, emo) {
   }
   const p = document.createElement('p');
   setLinked(p, text);
+  if (say) p.dataset.say = String(say);   // hasil alat: bubble saat diputar ulang memakai ringkasan, bukan seluruh daftar
   if (jp) { p.dataset.jp = String(jp); p.dataset.emo = String(emo || 'neutral'); const bv = irisBlock.querySelector('.act.voice'); if (bv) bv.hidden = false; }   // v80: dipakai tombol putar suara
   irisBlock.insertBefore(p, irisBlock.querySelector(':scope > .foot') || irisBlock.querySelector('.ts'));
   logScroll();

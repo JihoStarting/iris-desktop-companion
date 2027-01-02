@@ -118,6 +118,57 @@ def _port(arg: str) -> str:
     return f"Tidak ada proses yang mendengarkan di port {arg}."
 
 
+def ringkas(cmd: str, out: str) -> tuple[str, str]:
+    """(kalimat Jepang untuk VOICEVOX, padanan Indonesia) dari teks hasil run(); pola tak dikenal = kalimat umum."""
+    cmd, lines = cmd.lower(), out.split("\n")
+
+    def find(rx: str):
+        return re.search(rx, out, re.M)
+
+    if cmd == "proses" and (r := find(r"^RAM ([\d.]+) / ([\d.]+) GB")) and (t := find(r"^(.+?): ([\d,]+) MB \(")):
+        pct = round(float(r[1]) / max(float(r[2]), 0.1) * 100)
+        name, mb = t[1].removesuffix(".exe")[:40], t[2].replace(",", "")
+        return (f"メモリは{pct}パーセント使用中。一番多いのは{name}で、{mb}メガバイトだよ。",
+                f"RAM terpakai {pct}%. Paling besar {name}, {mb} MB.")
+    if cmd == "carifile":
+        if out.startswith("Tidak ketemu"):
+            return "ファイルは見つからなかったよ。", "Filenya tidak ketemu."
+        if t := find(r"^1\. (.+)$"):
+            n = sum(1 for x in lines if re.match(r"\d+\. ", x))
+            name = t[1][:60]
+            return f"{n}件表示したよ。一番上は{name}だよ。", f"Kutampilkan {n} hasil. Teratas {name}."
+    if cmd == "besar" and len(lines) > 1 and (t := re.match(r"([\d.]+) (GB|MB)  (.+)", lines[1])):
+        unit = "ギガバイト" if t[2] == "GB" else "メガバイト"
+        return (f"一番大きいのは{t[3][:40]}で、{t[1]}{unit}だよ。",
+                f"Paling besar {t[3][:40]}, {t[1]} {t[2]}.")
+    if cmd == "cariteks":
+        if out.startswith("Tidak ketemu"):
+            return "その言葉は見つからなかったよ。", "Teksnya tidak ketemu."
+        if n := sum(1 for x in lines if re.search(r":\d+$", x) and not x.startswith(" ")):
+            return f"{n}か所見つかったよ。", f"Ketemu di {n} tempat."
+    if cmd == "jenis" and (t := find(r"^0x[0-9A-F]{8}  (.+)$")):
+        return f"最初に見つかった形式は{t[1][:40]}だよ。", f"Format pertama yang dikenali: {t[1][:40]}."
+    if cmd == "duplikat":
+        if out.startswith("Tidak ada file kembar"):
+            return "重複ファイルはなかったよ。", "Tidak ada file kembar."
+        if n := sum(1 for x in lines if " salinan, " in x):
+            return f"重複が{n}組見つかったよ。", f"Ketemu {n} kelompok file kembar."
+    if cmd == "port":
+        if t := find(r"^Port (\d+) dipakai:\n(.+?) \(PID"):
+            return f"ポート{t[1]}は{t[2][:40]}が使ってるよ。", f"Port {t[1]} dipakai {t[2][:40]}."
+        if t := find(r"^Tidak ada proses yang mendengarkan di port (\d+)"):
+            return f"ポート{t[1]}は使われていないよ。", f"Port {t[1]} tidak dipakai."
+    if cmd == "hash" and out.startswith("SHA256 "):
+        if "TIDAK cocok" in out:
+            return "ハッシュは一致しないよ。", "Hash-nya TIDAK cocok."
+        if "Cocok." in out:
+            return "ハッシュは一致したよ。", "Hash-nya cocok."
+        return "ハッシュを計算したよ。", "Hash sudah dihitung."
+    if cmd == "buka" and (t := find(r"^Membuka (.+)\.$")):
+        return f"{t[1][:40]}を開くね。", f"Membuka {t[1][:40]}."
+    return "詳しくはチャットを見てね。", "Detailnya ada di chat ya."
+
+
 def run(cmd: str, arg: str) -> str:
     cmd, arg = cmd.lower(), arg.strip().strip('"')
     if cmd == "buka":
