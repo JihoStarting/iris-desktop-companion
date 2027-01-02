@@ -2172,7 +2172,11 @@ function placeBubble() {
     const w0 = bubble.offsetWidth, h0 = bubble.offsetHeight, x0 = right + dx - w0, y0 = bottom - h0 + dy;
     if (k.width > 4 && x0 < k.right + G && x0 + w0 > k.left - G && y0 < k.bottom + G && y0 + h0 > k.top - G) {
       const tries = [{ l: V.l + M, r: k.left - G }];
-      if (!side) tries.push({ l: k.right + G, r: V.r - M });   // mode samping: kanan widget = wajah, dilewati
+      if (!side) {   // mode samping: kanan widget = wajah, dilewati
+        const kanan = { l: k.right + G, r: V.r - M };
+        if (kanan.r - kanan.l >= 220) tries.unshift(kanan);   // cukup lega: bubble tetap di atas karakter, tidak dilempar ke kiri widget
+        else tries.push(kanan);
+      }
       tries.push({ l: k.right + G, r: V.r - M, chin: headTop + 130 }, { l: V.l + M, r: k.left - G, chin: headTop + 130 });
       for (const t of tries) {
         const room = t.r - t.l, roomH = t.chin ? V.b - M - t.chin : Infinity;

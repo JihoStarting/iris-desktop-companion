@@ -23,6 +23,10 @@
 </sub></p>
 <!-- iris-docs-nav:end -->
 
+## Bubble tetap di atas karakter
+
+- Saat bubble menabrak kolom widget, posisi di atas karakter (kanan widget) dicoba lebih dulu kalau lebarnya cukup. Belum diuji di overlay.
+
 ## Iris membacakan ringkasan hasil alat
 
 - Perintah seperti `/proses` dan `/carifile` kini dibacakan ringkasannya, dan kartu hasilnya punya tombol putar suara. Belum diuji di overlay.
