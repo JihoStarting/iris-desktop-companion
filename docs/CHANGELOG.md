@@ -23,6 +23,10 @@
 </sub></p>
 <!-- iris-docs-nav:end -->
 
+## Tawaran jadi kartu kotak
+
+- Tawaran (mis. "File baru") tampil sebagai kartu, ditempatkan di ruang kosong terdekat yang tidak menimpa karakter, bubble, widget, bar, atau chat. Belum diuji di overlay.
+
 ## Mini browser tetap terbuka setelah /cari
 
 - Panel yang dibuka otomatis oleh `/cari` tidak lagi disembunyikan sendiri; tutup dengan ✕ atau `/chrome sembunyi`. Belum diuji di overlay.

@@ -2271,6 +2271,7 @@ function showBubble(text, jp, emotion, isError, stream, thought) {
   bubbleScroll.scrollTop = 0;
   bubble.classList.add('show');
   placeBubble(); placeBubbleSoon();
+  if (clipPop.classList.contains('offer') && clipPop.classList.contains('open')) requestAnimationFrame(() => placeFloat(clipPop));   // bubble baru muncul: kartu tawaran minggir
   setEmotion(emotion);
 }
 function hideBubbleLater(ms = 5000) {
@@ -3881,14 +3882,38 @@ function toggleMenuStyle() {
 function placeFloat(el) {
   if (el === menuEl && applyMenuStyle()) { placeMind(); return; }
   placeFloatBase(el);
-  if (el === clipPop) {   // tawaran (mis. Unduhan): strip ringkas selebar bar input, tepat di atasnya
-    el.style.removeProperty('width');
-    if (el.classList.contains('offer')) {
-      const b = gid('bar').getBoundingClientRect(), pl = el.offsetParent ? el.offsetParent.getBoundingClientRect().left : 0;
-      if (b.width > 100) { el.style.left = Math.round(b.left - pl) + 'px'; el.style.setProperty('width', Math.round(b.width) + 'px', 'important'); return; }
-    }
+  if (el === clipPop) {
+    for (const k of ['left', 'top', 'bottom', 'right', 'max-height']) el.style.removeProperty(k);
+    if (el.classList.contains('offer')) { placeFloatBase(el); placeOffer(el); return; }
   }
   nearChar(el);
+}
+/* kartu tawaran: tempat kosong terdekat dari karakter yang tidak menimpa badan, bubble, widget, bar, atau panel chat */
+function placeOffer(el) {
+  try {
+    const M = 8, w = el.offsetWidth, h = el.offsetHeight, cr = charBox.getBoundingClientRect(), head = cr.right - 152;
+    const v = visRect || { l: 0, t: 0, r: window.innerWidth, b: window.innerHeight };
+    const V = { l: Math.max(0, v.l) + M, t: Math.max(0, v.t) + M, r: Math.min(window.innerWidth, v.r) - M, b: Math.min(window.innerHeight, v.b) - M };
+    const blocks = [{ left: head - 110, right: head + 110, top: cr.top + bubbleOver, bottom: cr.bottom }];
+    for (const [id, cls] of [['bubble', 'show'], ['cxRail', ''], ['bar', ''], ['dock', ''], ['log', 'open']]) {
+      const n = gid(id);
+      if (!n || (cls && !n.classList.contains(cls)) || n.classList.contains('cxoff')) continue;
+      const r = n.getBoundingClientRect();
+      if (r.width > 4 && r.height > 4) blocks.push(r);
+    }
+    const area = (x, y) => blocks.reduce((sum, r) => sum + Math.max(0, Math.min(x + w, r.right + M) - Math.max(x, r.left - M)) * Math.max(0, Math.min(y + h, r.bottom + M) - Math.max(y, r.top - M)), 0);
+    const wx = head, wy = cr.top + cr.height / 2;
+    let best = { x: V.l, y: V.t, o: Infinity, d: Infinity };
+    for (let x = V.l; x <= V.r - w; x += 8) for (let y = V.t; y <= V.b - h; y += 8) {
+      const o = area(x, y), d = Math.hypot(x + w / 2 - wx, y + h / 2 - wy);
+      if (o < best.o || (o === best.o && d < best.d)) best = { x, y, o, d };
+    }
+    const pr = el.offsetParent ? el.offsetParent.getBoundingClientRect() : { left: 0, top: 0 };
+    el.style.setProperty('left', Math.round(best.x - pr.left) + 'px', 'important');
+    el.style.setProperty('top', Math.round(best.y - pr.top) + 'px', 'important');
+    el.style.setProperty('bottom', 'auto', 'important');
+    el.style.setProperty('right', 'auto', 'important');
+  } catch { /* abaikan */ }
 }
 /* v53b: jendela bisa berubah ukuran setelah menu terbuka (panel /chrome baru ditutup dan jendela masih menyempit, karakter bergeser). Tanpa ini menu tertinggal
    di posisi lama yang jauh dari karakter. Susun ulang saat ukuran berubah, dan sekali lagi sebentar setelah terbuka. */
