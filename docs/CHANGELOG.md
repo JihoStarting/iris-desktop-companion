@@ -23,6 +23,10 @@
 </sub></p>
 <!-- iris-docs-nav:end -->
 
+## Sensor rahasia sebelum ke model
+
+- Kunci API, token, sandi, OTP, dan nomor kartu yang cocok pola diganti `[DISEMBUNYIKAN]` sebelum teks dikirim ke model lewat 9Router, juga pada konteks yang dikirim ke Hermes (`backend/iris_redact.py`). Teks tugas `/agen`, gambar, dan berkas yang dibaca agen sendiri tidak disensor. Matikan dengan `IRIS_REDACT=0`. Belum diuji di overlay.
+
 ## Suara untuk perintah alat (iris_rs)
 
 - `/carifile`, `/proses`, `/jenis`, `/besar`, `/cariteks` (juga `/buka`, `/port`, `/duplikat`, `/hash`) kini mengucapkan satu kalimat lewat VOICEVOX setelah hasilnya tampil di chat. Perubahan di `backend/server.py` (`handle_tool`). Belum diuji di overlay.

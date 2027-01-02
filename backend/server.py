@@ -198,6 +198,7 @@ from dotenv import load_dotenv
 
 import iris_tools
 import iris_http   # v257: kebijakan timeout dan retry bersama (iris_http.py)
+import iris_redact
 import iris_log
 from iris_voice import VoiceRestarter, apply_voice_style, extract_moras
 from iris_log import log_print as _log   # v257: pengganti print() (konsol sama, plus berkas log berotasi di storage/logs)
@@ -1435,7 +1436,7 @@ async def _stream_lines_raw(client: httpx.AsyncClient, messages: list[dict], mod
     headers = {"Content-Type": "application/json"}
     if NINEROUTER_KEY:
         headers["Authorization"] = f"Bearer {NINEROUTER_KEY}"
-    payload = {"model": model or MODEL, "messages": messages, "stream": True}
+    payload = {"model": model or MODEL, "messages": iris_redact.redact_messages(messages), "stream": True}
 
     buf = ""
     extra = {"timeout": iris_http.timeout("default", read=read_timeout)} if read_timeout else {}   # v32
@@ -2499,7 +2500,7 @@ async def ask_hermes(client: httpx.AsyncClient, task: str, context: str = "", pr
         headers["Authorization"] = f"Bearer {HERMES_KEY}"
     task = await rea_stage_task(task)   # v82: /rea menyalin file luar sandbox ke folder sandbox dulu
     task = sandbox_prepare_task_rea(task)   # v71 (v99.3: blok triase dikecualikan): tolak path di luar sandbox, petakan path sandbox (no-op kalau HERMES_SANDBOX!=1)
-    task_msg = build_hermes_message(task, context, prev_note)
+    task_msg = build_hermes_message(task, iris_redact.redact(context), iris_redact.redact(prev_note))
     payload = {
         "model": "hermes-agent",
         "stream": False,
