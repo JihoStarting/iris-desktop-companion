@@ -23,6 +23,10 @@
 </sub></p>
 <!-- iris-docs-nav:end -->
 
+## Mini browser tetap terbuka setelah /cari
+
+- Panel yang dibuka otomatis oleh `/cari` tidak lagi disembunyikan sendiri; tutup dengan ✕ atau `/chrome sembunyi`. Belum diuji di overlay.
+
 ## Iris membacakan seluruh daftar
 
 - `/proses`, `/carifile`, dan `/besar` dibacakan semua itemnya, tiga per potongan. Belum diuji di overlay.

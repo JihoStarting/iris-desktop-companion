@@ -1423,11 +1423,8 @@ async function webAct(verb, args) {
   if (verb === 'cek') return webCheck(args);
   if (verb === 'cari') {
     if (!rest) return { ok: false, msg: 'Format: /cari <kata pencarian>' };
-    const wasUp = webPanelIsUp();
     try { await webAutoOpen('https://www.google.com/'); } catch (e) { return { ok: false, msg: 'Gagal membuka panel: ' + String((e && e.message) || e) }; }
-    const r = await webRun('cari google', 'google.com', (wc, ctl) => webSearchGoogle(wc, ctl, rest.slice(0, 300)));
-    if (!wasUp && webPanel && !webBusy) closeWebPanel('sembunyi');
-    return r;
+    return webRun('cari google', 'google.com', (wc, ctl) => webSearchGoogle(wc, ctl, rest.slice(0, 300)));   // panel dibiarkan terbuka: hasilnya masih dibaca sambil mendengarkan Iris
   }
   if (verb === 'putar') {
     if (!rest) return { ok: false, msg: 'Format: /putar <judul atau kata kunci>' };
