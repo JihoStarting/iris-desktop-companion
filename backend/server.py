@@ -3435,13 +3435,14 @@ async def handle_tool(ws: WebSocket, client: httpx.AsyncClient, cmd: str, arg: s
         out = f"/{cmd} gagal: {e}"
         failed = True
     if failed:
-        jp, idn, emo = "ごめんね、うまくいかなかったみたい。", "Maaf, sepertinya gagal. Cek chat ya.", "sad"
+        parts, emo = [("ごめんね、うまくいかなかったみたい。", "Maaf, sepertinya gagal. Cek chat ya.")], "sad"
     else:
-        jp, idn = iris_tools.ringkas(cmd, out)
+        parts = iris_tools.bacakan(cmd, out)
         emo = "happy"
     # teks dikirim lebih dulu supaya hasil tidak menunggu sintesis suara; jp dan say dipakai tombol putar suara
-    await safe_send(ws, {"type": "segment", "text": out, "tool": True, "jp": jp, "say": idn, "emotion": emo, "audio": None, "moras": []})
-    await handle_speak(ws, client, jp, idn, emo, False, failed)
+    await safe_send(ws, {"type": "segment", "text": out, "tool": True, "jp": parts[0][0], "parts": [{"jp": jp, "say": idn} for jp, idn in parts], "emotion": emo, "audio": None, "moras": []})
+    for jp, idn in parts:   # per potongan: suara pertama cepat keluar, Stop menghentikan sisanya
+        await handle_speak(ws, client, jp, idn, emo, False, failed)
     await safe_send(ws, {"type": "done", "interrupted": False})
 
 

@@ -23,6 +23,10 @@
 </sub></p>
 <!-- iris-docs-nav:end -->
 
+## Iris membacakan seluruh daftar
+
+- `/proses`, `/carifile`, dan `/besar` dibacakan semua itemnya, tiga per potongan. Belum diuji di overlay.
+
 ## Bubble tetap di atas karakter
 
 - Saat bubble menabrak kolom widget, posisi di atas karakter (kanan widget) dicoba lebih dulu kalau lebarnya cukup. Belum diuji di overlay.

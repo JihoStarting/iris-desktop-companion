@@ -169,6 +169,33 @@ def ringkas(cmd: str, out: str) -> tuple[str, str]:
     return "詳しくはチャットを見てね。", "Detailnya ada di chat ya."
 
 
+def bacakan(cmd: str, out: str) -> list[tuple[str, str]]:
+    """Seluruh daftar hasil sebagai (Jepang, Indonesia), tiga item per potongan; selain daftar = satu kalimat dari ringkas()."""
+    cmd = cmd.lower()
+    head, items = ("", ""), []
+    if cmd == "proses" and (r := re.search(r"^RAM ([\d.]+) / ([\d.]+) GB", out)):
+        pct = round(float(r[1]) / max(float(r[2]), 0.1) * 100)
+        head = (f"メモリは{pct}パーセント使用中。", f"RAM terpakai {pct}%.")
+        for name, mb in re.findall(r"^(.+?): ([\d,]+) MB \(", out, re.M):
+            name, mb = name.removesuffix(".exe")[:40], mb.replace(",", "")
+            items.append((f"{name}、{mb}メガバイト。", f"{name} {mb} MB"))
+    elif cmd == "carifile":
+        items = [(f"{name[:60]}。", name[:60]) for name in re.findall(r"^\d+\. (.+)$", out, re.M)]
+        head = (f"{len(items)}件表示するね。", f"Ada {len(items)} hasil.")
+    elif cmd == "besar":
+        units = {"GB": "ギガバイト", "MB": "メガバイト"}
+        items = [(f"{name[:40]}、{n}{units[u]}。", f"{name[:40]} {n} {u}")
+                 for n, u, name in re.findall(r"^([\d.]+) (GB|MB)  (.+)$", out, re.M)]
+        head = ("大きい順に言うね。", "Dari yang paling besar.")
+    if not items:
+        return [ringkas(cmd, out)]
+    parts = []
+    for i in range(0, len(items), 3):
+        jp, idn = "".join(x[0] for x in items[i:i + 3]), ", ".join(x[1] for x in items[i:i + 3]) + "."
+        parts.append((head[0] + jp, f"{head[1]} {idn}") if i == 0 else (jp, idn))
+    return parts
+
+
 def run(cmd: str, arg: str) -> str:
     cmd, arg = cmd.lower(), arg.strip().strip('"')
     if cmd == "buka":
